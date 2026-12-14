@@ -1,4 +1,4 @@
-"""Handle the WAGON spawn shortcut in the active player Blueprint."""
+"""Handle the vehicle spawn shortcut in the active player Blueprint."""
 from struct import pack_into
 
 from CookedEdits import Graph, NULL, SELF, boolean, byte, integer, scalar, vector
@@ -31,7 +31,7 @@ def factory_entry(package, stock):
 
 
 def loadout_entry(package, stock):
-    """Prepare the new WAGON after its stock attachment properties initialize."""
+    """Prepare the new vehicle after its stock attachment properties initialize."""
     graph = Graph(package, "Vehicle_DemoBase", graph_script(package, stock, 45083))
     graph.imports([], [("EqualEqual_BoolBool", "KismetMathLibrary"),
                        ("BooleanAND", "KismetMathLibrary")])
@@ -88,8 +88,8 @@ def graph_script(package, stock, stock_at):
     return start
 
 
-def bind_wagon(package, stock, vehicle, factory, loadout,
-               spawn_keys=("One", "NumPadOne"), local_prefix="Wagon"):
+def bind_vehicle(package, stock, vehicle, factory, loadout,
+               spawn_keys=("One", "NumPadOne"), local_prefix="Vehicle"):
     graph = Graph(package, "BP_Hero", graph_script(package, stock, 25173))
     graph.imports([], [
         ("GetPlayerController", "GameplayStatics"), ("GetPlayerPawn", "GameplayStatics"),
@@ -104,7 +104,7 @@ def bind_wagon(package, stock, vehicle, factory, loadout,
     keys = (*spawn_keys, "LeftControl", "RightControl")
     package.append_names([actor, item, placement, *dict.fromkeys(keys), "SpawnPropetries", "SetPhysics",
                           "AttachItem", "socWindshield", "ExecuteUbergraph_Vehicle_DemoBase"])
-    wagon = graph.local(actor)
+    vehicle_actor = graph.local(actor)
     glass = graph.local(item)
     transform = graph.local(placement)
     cls = load_class(graph, vehicle)
@@ -125,7 +125,7 @@ def bind_wagon(package, stock, vehicle, factory, loadout,
     graph.program += branch_false(original, owned)
     return_at = original
     graph.program += graph.store_obj(actor, graph.call("GetActorOfClass", SELF, cls))
-    exists = graph.call("IsValid", wagon)
+    exists = graph.call("IsValid", vehicle_actor)
     next_at = graph.end + graph.program.vm + 5 + exists.vm + 5
     graph.program += branch_false(next_at, exists) + jump(return_at)
 
@@ -165,21 +165,21 @@ def bind_wagon(package, stock, vehicle, factory, loadout,
         graph.program += branch_false(next_at, exists) + jump(ready)
     # The final candidate may also be blocked.
     graph.program += branch_false(return_at, exists)
-    graph.program += graph.store_obj(actor, graph.call("FinishSpawningActor", wagon, transform))
+    graph.program += graph.store_obj(actor, graph.call("FinishSpawningActor", vehicle_actor, transform))
     graph.program += branch_false(return_at, exists)
-    graph.program += graph.on(wagon, "SetPhysics", boolean(False))
-    graph.program += graph.on(wagon, "ExecuteUbergraph_Vehicle_DemoBase", integer(factory))
-    graph.program += graph.on(wagon, "SpawnPropetries")
-    graph.program += graph.on(wagon, "ExecuteUbergraph_Vehicle_DemoBase", integer(loadout))
+    graph.program += graph.on(vehicle_actor, "SetPhysics", boolean(False))
+    graph.program += graph.on(vehicle_actor, "ExecuteUbergraph_Vehicle_DemoBase", integer(factory))
+    graph.program += graph.on(vehicle_actor, "SpawnPropetries")
+    graph.program += graph.on(vehicle_actor, "ExecuteUbergraph_Vehicle_DemoBase", integer(loadout))
     spawn_glass = graph.call("BeginDeferredActorSpawnFromClass", SELF, load_class(graph, WINDSHIELD_ITEM),
                              transform, byte(2), NULL)
     valid = graph.call("IsValid", glass)
     finish = graph.store_obj(item, graph.call("FinishSpawningActor", glass, transform))
-    attach = graph.on(glass, "AttachItem", wagon, NULL, graph.literal_name("socWindshield"))
+    attach = graph.on(glass, "AttachItem", vehicle_actor, NULL, graph.literal_name("socWindshield"))
     graph.program += graph.store_obj(item, spawn_glass)
     done = graph.end+graph.program.vm+10+valid.vm*2+finish.vm+attach.vm
     graph.program += branch_false(done, valid) + finish + branch_false(done, valid) + attach
-    graph.program += graph.on(wagon, "SetPhysics", boolean(True)) + jump(return_at)
+    graph.program += graph.on(vehicle_actor, "SetPhysics", boolean(True)) + jump(return_at)
     graph.finish([(actor, "Actor", "CallFunc_GetPlayerController_ReturnValue"),
                   (item, "Actor", "CallFunc_GetPlayerController_ReturnValue")],
                  transform_local=placement)
@@ -200,8 +200,8 @@ def hook_player_tick(package, target):
     return existing
 
 
-def reserve_wagon_chord(package, script, spawn_keys=("One", "NumPadOne")):
-    """Suppress regular slot bindings for the wagon spawn keys while Ctrl is held."""
+def reserve_vehicle_chord(package, script, spawn_keys=("One", "NumPadOne")):
+    """Suppress regular slot bindings for the vehicle_actor spawn keys while Ctrl is held."""
     graph = Graph(package, "CONT_Hero", script)
     graph.imports([], [("IsInputKeyDown", "PlayerController"),
                        ("BooleanOR", "KismetMathLibrary")])

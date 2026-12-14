@@ -1,0 +1,65 @@
+"""Run with python tests/stock_export.py <path to original WindowsNoEditor.pak>."""
+from pathlib import Path
+import sys, tempfile, zipfile, json
+from unittest.mock import patch
+
+def test_export(stock, folder):
+    from studio import Studio, tk, fd, stock_assets, export, read_pak, package, boxes, read_lod, STOCK
+    assert stock.name == STOCK
+    root = tk.Tk()
+    root.withdraw()
+    app = Studio(root, stock_assets(stock), stock.parent)
+    assert not app.settings()['active']
+    for tab in range(5):
+        app.tabs.select(tab)
+        root.update()
+    obj = folder / 'shell.obj'
+    obj.write_text("""v -2 -1 0
+v 2 -1 0
+v 2 1 0
+v 0 0 1
+vt 0 0
+vt 0 1
+vt 1 0
+f 1/1 2/2 3/3
+f 1/1 2/2 4/3
+f 1/1 3/2 4/3
+f 3/1 2/2 4/3
+""")
+    app.mode.current(1)
+    with patch.object(fd,'askopenfilename',return_value=str(obj)):
+        app.load()
+    app.set(app.scale,'105 100 100')
+    app.apply()
+    uid = 'VWSTOCK01'
+    for skin in (False, True):
+        if skin:
+            from PIL import Image
+            image = folder / 'skin.png'
+            Image.new('RGB',(16,16),'red').save(image)
+            app.set_image(str(image))
+            app.box_new()
+            app.update()
+        dest = folder/'result.pak'
+        assert export(app.files,app.car.get(),uid,app.groups,app.settings(),dest,stock.parent)==[]
+        files = read_pak(dest)
+        label = 'SM_Car_'+uid+'_Body'
+        mesh = package(files,label)[1]
+        assert sum(len(t) for _,t in read_lod(mesh,label)[3])==4
+        assert boxes(mesh)==app.collision
+        assert any('T_'+uid+'Skin.ubulk' in k for k in files)==skin
+        assert not any('/Hamster/' in k or '/Wagon/' in k for k in files)
+        manifest = next(v for k,v in files.items() if k.endswith('.json'))
+        assert json.loads(manifest)['mods']==[]
+        print('Verified',dest.stat().st_size,'bytes, texture',skin)
+    root.destroy()
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.0.zip') as archive:
+            assert archive.testzip() is None
+            assert not any(n.endswith('.pak') for n in archive.namelist())
+            archive.extractall(folder)
+        sys.path.insert(0,tmp)
+        test_export(Path(sys.argv[1]).resolve(),folder)

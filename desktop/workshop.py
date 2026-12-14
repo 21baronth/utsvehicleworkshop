@@ -4,9 +4,11 @@ import math,tempfile,os
 import tkinter as tk
 from tkinter import ttk,filedialog as fd,messagebox
 BASE=Path(__file__).resolve().parent
-DONOR='UnderTheSand_Wagon_v0.3.6_23_P.pak'
-names={'Outback':'SM_Car_Wagon_Body','Huntress':'SM_Car_Huntress_Body'}
-slots={'paint':0,'glass':1,'headlight':3,'indicator':4,'reverse':5,'brake':6,'chrome':8}
+names={'Hamster':'SM_Car_Hamster_Body'}
+def mesh_label(car,part):
+    if part=='Windshield':return 'SM_Item_Windshield_'+car
+    return names[car].removesuffix('Body')+part
+slots={'paint':0,'glass':1,'headlight':3,'indicator':4,'reverse':5,'brake':6}
 def bounds(points):return [(min(a),max(a)) for a in zip(*points)]
 def fit(faces,box,axis,values,flip):
     sx,sy,sz,dx,dy,dz=values

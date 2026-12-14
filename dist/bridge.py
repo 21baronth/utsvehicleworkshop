@@ -18,11 +18,14 @@ def patched(self,*a,**kw):
  return oldopen(self,*a,**kw)
 Path.open=patched
 palette=['#dc8844','#547984','#78878a','#ffefce','#e9913a','#e7ddd4','#d64e32','#495960','#afbabf']
+files=None
 def run(state,build=False):
- car=state['car'];files=read_pak(Path('donor.pak'))
+ global files
+ car=state['car']
+ if files is None:files=stock_assets(Path('paks')/STOCK)
  orig={};positions={};coll=[]
  for part in PARTS:
-  name=names[car][:-4]+part;p=package(files,name)[1]
+  name=mesh_label(car,part);p=package(files,name)[1]
   orig[part]=body_triangles(p,name)
   if part=='Body':
    positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}

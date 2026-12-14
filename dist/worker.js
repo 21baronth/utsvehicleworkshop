@@ -1,11 +1,11 @@
 let py,stock,reader=new FileReaderSync()
 self.stockLength=()=>stock.size
 self.stockRead=(start,n)=>new Uint8Array(reader.readAsArrayBuffer(stock.slice(start,start+n)))
-const runtime='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'
+const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./UTS_Vehicle_Workshop_0.2.0.zip')
+ const zip=await fetch('./UTS_Vehicle_Workshop_0.3.0.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
  p.runPython(await (await fetch('./bridge.py')).text())
@@ -16,7 +16,7 @@ onmessage=async({data:{state,assets,build}})=>{
   if(!py)py=await boot()
   const fs=py.FS,write=(name,file)=>fs.writeFile(name,new Uint8Array(reader.readAsArrayBuffer(file)))
   stock=assets.stock
-  write('donor.pak',assets.donor)
+  if(!stock)throw Error('Select the original game PAK first.')
   if(state.skin){await py.loadPackage('pillow');write('skin.png',assets.skin)}
   for(let [name,item] of Object.entries(state.parts)){
    if(!/^[A-Za-z]+$/.test(name)||!['obj','glb','fbx'].includes(item.ext))throw Error('Invalid model')

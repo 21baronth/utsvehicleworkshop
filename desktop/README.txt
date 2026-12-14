@@ -1,10 +1,10 @@
-UTS VEHICLE WORKSHOP 0.2.0   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.3.0   |   Windows   |   Experimental
 
 START
-Extract the ZIP and run Launch.cmd. Tested with Python 3.14 and Tk. PNG/JPG texture support uses Pillow (python -m pip install Pillow). Keep the folder beside UnderTheSandREDUX or select the requested PAKs manually. Use the original UnderTheSand_Wagon_v0.3.6_23_P.pak as build input and the game's UnderTheSandREDUX-WindowsNoEditor.pak. Neither file is bundled. A clean export does not require Wagon at runtime.
+Extract the ZIP and run Launch.cmd. Tested with Python 3.14 and Tk. PNG/JPG texture support uses Pillow (python -m pip install -U Pillow). Select UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak at startup. Only the original Steam game archive is required. No game assets are included.
 
 FIRST BUILD
-1. Choose Outback or Huntress. Changing the template clears imported parts and body socket/box edits. Save your project first.
+1. The stock Hamster supplies the four-door layout, interaction logic, suspension and collision. Opening an older project resets sockets and extra boxes. Check the fit and save a new copy.
 2. Parts lets you start with any existing shell, export a reference OBJ or import your own model. Select each of the eight parts separately. Doors, hood, hatch and windshield use local pivot coordinates and the donor's interaction logic. Exclude separate panels, wheels and service items from the body. Each import fits independently to its reference bounds. Correct the orientation, scale and offsets and press Apply part before switching parts. Whole-part mode discards original details on that part. The paint mode retains non-paint sections. Parts with no paint section default to whole-part mode.
 3. Drag to orbit. Scroll to zoom. In Sockets or Boxes right-drag a marker in the view plane. Use the numeric fields for precise placement, then click Move socket or Update box. Dimensions are full extents in cm. The boxes are body collision only. Original convex hulls and component collision remain. Driver and engine mounting points can be moved. The program retains the standard engine attachment rules and factory engine. It does not implement a custom engine whitelist.
 4. Tune adjusts wheelbase, track, height, drive layout, springs, damping, travel, brakes, steering, gear torque, gear speed thresholds and mass override. Mechanical changes may be superseded by game scripts or other mods. Check wheel clearance, seating, doors and panel fit in game.
@@ -18,7 +18,7 @@ Clean game builds directly from stock and ignores all installed mods. Use it for
 
 IMPORT
 Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX reads baked mesh geometry and common polygon UV arrays, ignoring scene hierarchy and material assignments. No rigging, animations, sparse accessors or compressed GLB geometry. Separate combined models in a modeling tool before import.
-For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse, brake or chrome where the part supports that material slot. Chrome needs the Huntress body. A single external PNG or JPEG can be shared by all UV-mapped imported parts. Embedded textures and MTL files are ignored. The preview approximates texture colors per triangle. The export encodes the UV texture as a separate DXT1 atlas with mipmaps. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
+For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse or brake where supported. Use lighting materials only on the body. A single external PNG or JPEG can be shared by all UV-mapped imported parts. Embedded textures and MTL files are ignored. The preview approximates texture colors per triangle. The export encodes the UV texture as a separate DXT1 atlas with mipmaps. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
 
 VERIFICATION
-The archive writer reopens the PAK, checks its index, payloads, class tag, vehicle asset imports, mesh decoding and spawn reference. The isolated launch test confirmed file access only. Actual spawn, save persistence, game handling and compatibility still require gameplay tests.
+The archive writer reopens the PAK, checks its index, payloads, class tag, vehicle asset imports, mesh decoding and spawn reference. Actual spawn, save persistence, game handling and compatibility still require gameplay tests.

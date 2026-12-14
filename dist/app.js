@@ -1,5 +1,5 @@
 const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Boxes','Tune'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
-let state={uid:id(),car:'Outback',parts:{},settings:{key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
+let state={uid:id(),car:'Hamster',parts:{},settings:{key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
 function status(t){$('#status').textContent=t}
 function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=accept;f.multiple=multiple;f.onchange=()=>{if(f.files.length)cb(multiple?[...f.files]:f.files[0])};f.click()}
 function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
@@ -8,8 +8,12 @@ function select(t,options,i,cb,parent=controls){let el=document.createElement('s
 function numbers(t,v,cb){let r=document.createElement('div');r.className=v.length==3?'row':'';v.forEach((n,i)=>{let a=document.createElement('input');a.type='number';a.step='any';a.value=+Number(n).toFixed(3);a.onchange=()=>{if(Number.isFinite(a.valueAsNumber)){v[i]=a.valueAsNumber;cb(v)}};r.append(a)});label(t).append(r)}
 function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function modal(html){$('#modal').innerHTML=html;if(!dialog.open)dialog.showModal();return $('#modal')}
+function setStock(f){
+ if(worker)worker.terminate()
+ worker=null;busy=false;pending=false;assets.stock=f
+}
 function run(build=false){
- if(!assets.donor)return status('Select Wagon 0.3.6 to preview fitted parts.')
+ if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;status(build?'Building and validating PAK…':'Preparing local preview…')
  if(!worker)worker=new Worker('./worker.js')
@@ -30,8 +34,8 @@ function render(){
  $('#parts').replaceChildren();labels.forEach((n,i)=>button($('#parts'),(state.parts[parts[i]]?'●  ':'○  ')+n,()=>{part=i;tab=0;render()},part===i?'active':''))
  $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{tab=i;selected=0;render()},tab===i?'active':''))
  controls.replaceChildren();markers=[]
- if(!assets.donor){controls.innerHTML='<h3>Load a template</h3><p>Select the Wagon v0.3.6 PAK to fit models, edit sockets and preview collision. Game files stay on your device.</p>'}
- button(controls,assets.donor?'Change template PAK':'Choose Wagon PAK',()=>file('.pak',f=>{assets.donor=f;run()}))
+ if(!assets.stock){controls.innerHTML='<h3>Load the original game</h3><p>Choose UnderTheSandREDUX-WindowsNoEditor.pak in Content/Paks. The editor reads the stock Hamster locally. No mods needed.</p>'}
+ button(controls,assets.stock?'Change game PAK':'Choose game PAK',()=>file('.pak',f=>{setStock(f);render();run()}))
  if(tab===0){
  label('Selected part · '+labels[part]);label(p?assets[key]?.name||'Restore mesh':'Using template geometry')
  if(p){
@@ -49,11 +53,13 @@ function render(){
  numbers('Location XYZ (cm)',s.sockets[keys[selected]],()=>{draw();run()})
  markers=Object.values(s.sockets).map((v,i)=>[v,null,i===selected])
  }else if(tab===2&&s.collision){
- let b=s.collision;selected=Math.min(selected,b.length-1)
+ let b=s.collision;selected=Math.max(0,Math.min(selected,b.length-1))
+ if(b.length){
  select('Body collision',b.map((_,i)=>'Box '+(i+1)),selected,pick)
  ;['Center XYZ (cm)','Size XYZ (cm)','Pitch / yaw / roll'].forEach((t,i)=>numbers(t,b[selected][i],draw))
+ }else label('Stock convex collision retained. Add a box for extra coverage.')
  button(controls,'Add box',()=>{b.push([[0,0,90],[50,50,30],[0,0,0]]);pick(b.length-1)})
- if(b.length>1)button(controls,'Delete box',()=>{b.splice(selected,1);pick(0)})
+ if(b.length)button(controls,'Delete box',()=>{b.splice(selected,1);pick(0)})
  markers=b.map(([v,dim,r],i)=>[v,dim,i===selected,r])
  }else if(tab===3){
  let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
@@ -64,16 +70,16 @@ function render(){
 $('#importer').onclick=()=>file('.obj,.glb,.fbx',f=>{let k=parts[part],ext=f.name.split('.').pop().toLowerCase();assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:part?1:0,scale:'100 100 100',offset:'0 0 0',flip:false};tab=0;render();run()})
 $('#car').onchange=e=>{state.car=e.target.value;delete state.settings.sockets;delete state.settings.collision;selected=0;render();run()}
 $('#build').onclick=()=>{
- let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Choose the template and stock WindowsNoEditor PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
- function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{assets[k]=f;$('#build').click()},multi))}
- source('donor','Wagon v0.3.6');source('stock','Stock WindowsNoEditor')
+ let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
+ function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
+ source('stock','Stock WindowsNoEditor')
  select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
  if(s.active)source('mods','Active patches ('+assets.mods.length+')',true)
  let keys=['F7','F6','F8','F5','F9','F4','F3'];select('On foot · Ctrl +',keys,keys.indexOf(s.key),(_,v)=>s.key=v,m)
  label('Overrides shared player, vehicle base and windshield Blueprints. Back up your save before testing.',m)
- button(m,'Build and download PAK',()=>{if(!assets.donor||!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
+ button(m,'Build and download PAK',()=>{if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
-$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}state=o.state;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
-$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSand_Wagon_v0.3.6_23_P.pak. The first preview downloads the Python browser runtime.</p><p>2. Import separate body, door, hood, hatch and windshield meshes. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
+$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
+$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import separate body, door, hood, hatch and windshield meshes. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
 render()

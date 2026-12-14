@@ -1,12 +1,51 @@
 from workshop import *
 from PakKit import read_base_assets
 from VehicleEdits import rename_asset,patch_windshield_item
-from WagonHotkey import bind_wagon,factory_entry,loadout_entry
+from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry
 from Build_SIERRA import sockets,read_vector,add_collision_boxes
 from Handling import wheel_templates
 import re,json,uuid
 PAKS=BASE.parent/'UnderTheSandREDUX/Content/Paks'
 STOCK='UnderTheSandREDUX-WindowsNoEditor.pak'
+from Build_SIERRA import property_tag
+ROOT='UnderTheSandREDUX/Content/'
+GLASS='SM_Item_Windshield_Hamster'
+SKIN={'MAT_':'PolygonFarm/Materials/Mat_PolygonFarm_01_A',
+      'T_':'PolygonFarm/Textures/T_PolygonFarm_01_A_clean'}
+
+def stock_assets(path):
+    """Read only the vehicle, its interactive panels and skin templates."""
+    doors='_ITEMS/Doors/Hamster/'
+    stems=['_CARS/Hamster/CAR_Hamster','_CARS/Hamster/Meshes/SM_Car_Hamster_Body',
+           '_ITEMS/Windshield/Meshes/'+GLASS,*SKIN.values()]
+    for side in ('FrontLeft','FrontRight','RearLeft','RearRight'):
+        stems.extend([doors+'ITEM_CarDoor_Hamster'+side,doors+'Meshes/SM_Car_Hamster_Door'+side])
+    stems.extend(doors+x for x in ('ITEM_CarHood_Hamster','ITEM_CarTrunkDoor_Hamster',
+                                   'Meshes/SM_Car_Hamster_Hood','Meshes/SM_Car_Hamster_DoorTrunk'))
+    required={ROOT+x+ext:None for x in stems for ext in ('.uasset','.uexp')}
+    required[ROOT+SKIN['T_']+'.ubulk']=None
+    return read_base_assets(path,required)
+
+def remap(p,paths):
+    # Rename only cloned packages. The suspension and gas tank still use stock assets.
+    for source,target in paths.items():
+        rename_asset(p,'/Game/'+source,'/Game/'+target)
+    for source,target in paths.items():
+        rename_asset(p,leaf(source),leaf(target))
+
+def identify(p,uid):
+    p.append_names(['Tags','NameProperty','ArrayProperty',uid])
+    default='Default__CAR_Hamster_C'
+    data=export_bytes(p,default)
+    if 'Tags' in property_list(p,data)[0]:raise ValueError('Unexpected stock vehicle tags')
+    tag=property_tag(p,'Tags','ArrayProperty',pack('i',1)+p.fname(uid),p.fname('NameProperty'))
+    replace_export(p,default,tag+data)
+    # A custom car must not trigger the Hamster discovery achievement.
+    found=export_bytes(p,'ImFound')
+    if unpack('ii',found,24)!=(18,14) or found[42:46]!=b'\x16\x04\x0b\x53':
+        raise ValueError('Unexpected discovery callback in stock vehicle')
+    replace_export(p,'ImFound',found[:24]+pack('ii',3,3)+b'\x04\x0b\x53'+found[46:])
+
 def put(out,stem,p):
     out[stem+'.uasset']=bytes(p.header)
     out[stem+'.uexp']=bytes(p.exports)
@@ -32,7 +71,7 @@ def merge(paks,uid,key,out,active):
     factory,added=factory_entry(b,orig)
     loadout=loadout_entry(b,orig)
     vehicle='/Game/_CARS/'+uid+'/CAR_'+uid
-    bind_wagon(h,package(stock,labels[0])[1],vehicle,factory,loadout,(key,key),uid)
+    bind_vehicle(h,package(stock,labels[0])[1],vehicle,factory,loadout,(key,key),uid)
     prev=unpack('I',w.exports,2553)[0]
     assert w.exports[2552]==6
     struct.pack_into('<I',w.exports,2553,0x8ea)
@@ -58,7 +97,7 @@ def tune(p,settings):
                 pos=wheel(v,'F' if v[0]>0 else 'R',settings)
                 struct.pack_into('<fff',d,property_list(p,d)[0]['RelativeLocation'].value,*pos)
                 replace_export(p,label,d)
-    default=next(n for n in p.names if n in ('Default__CAR_Wagon_C','Default__CAR_Huntress_C'))
+    default='Default__CAR_Hamster_C'
     d=export_bytes(p,default);fields=property_list(p,d)[0];gears=fields['Gears'];at=gears.value+53
     for _ in range(unpack('i',d,gears.value)[0]):
         tags,at=property_list(p,d,at,gears.end);at+=8
@@ -98,16 +137,25 @@ def wheel(v,c,s):
     return x+s.get('Wheelbase',0)*(.5 if c[0]=='F' else -.5),y+s.get('Track',0)*(.5 if y>0 else -.5),z+s.get('Height',0)
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
-    src='Wagon' if car=='Outback' else 'Huntress'
+    if car not in names:raise ValueError('Select the stock Hamster base')
     out={}
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
+    paths={}
     for k in files:
-        if '/'+src+'/' not in k or not k.endswith('.uasset'):continue
-        label=Path(k).stem;stem,p=package(files,label)
-        old=len(p.header)
-        if label=='CAR_'+src:tune(p,settings)
-        if label.startswith('SM_Car_'):
-            part=label.split('_',3)[-1]
+        if not k.endswith('.uasset'):continue
+        source=k[len(ROOT):-7]
+        if source in SKIN.values():continue
+        if 'Hamster' not in source:raise ValueError('Unexpected vehicle asset: '+source)
+        paths[source]=source.replace('Hamster',uid)
+        if leaf(source)==GLASS:paths[source]=f'_CARS/{uid}/Meshes/SM_Car_{uid}_Windshield'
+    for source,target in paths.items():
+        label=leaf(source)
+        _,p=package(files,label)
+        if label=='CAR_Hamster':
+            tune(p,settings)
+            identify(p,uid)
+        if label.startswith('SM_'):
+            part='Windshield' if label==GLASS else label.split('_',3)[-1]
             if part=='Body':
                 for n,start,d in sockets(p):
                     v=read_vector(p,d,'RelativeLocation')
@@ -125,32 +173,24 @@ def compile_car(files,car,uid,groups,settings):
                     mats=[(count,'/Game/_CARS/'+uid+'/Materials/MAT_'+uid+'Skin','Material')]
                 if max(g)>=count+len(mats):raise ValueError('Unsupported material on '+part)
                 render(p,label,g,mats)
-        if src=='Huntress':
-            rename_asset(p,'/Game/_CARS/Wagon/Materials/MAT_WagonAtlas','/Game/_CARS/Huntress/Materials/MAT_HuntressAtlas')
-            rename_asset(p,'MAT_WagonAtlas','MAT_HuntressAtlas')
-        rename_asset(p,src,uid)
-        rename_asset(p,'OUTBACK',uid)
-        rename_asset(p,'HUNTRESS',uid)
-        new=label.replace(src,uid);target=stem.replace(src,uid)
-        if label.startswith('T_'):
-            texture(p,new,len(p.header)-old)
-            out[target+'.ubulk']=files[stem+'.ubulk']
-        if label.startswith('SM_Car_') and 'BodySetup' in p.names:fix_physics_bulk_offset(p)
-        put(out,target,p)
+        remap(p,paths)
+        if label.startswith('SM_') and 'BodySetup' in p.names:fix_physics_bulk_offset(p)
+        put(out,ROOT+target,p)
     return out
 def export(files,car,uid,groups,settings,dest,paks=PAKS):
     out=compile_car(files,car,uid,groups,settings)
     key=settings.get('key','F7')
-    used=merge(paks,uid,key,out,settings.get('active',True))
+    used=merge(paks,uid,key,out,settings.get('active',False))
     out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings={k:v for k,v in settings.items() if k!='skin'},mods=used)).encode()
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         path=Path(tmp)/'check.pak';path.write_bytes(make_patch_pak(out))
         f=read_pak(path);assert f==out
+        originals={'/Game/'+k[len(ROOT):-7] for k in files if k.endswith('.uasset') and 'Hamster' in k}
         for k in f:
             if not k.endswith('.uasset'):continue
             label=Path(k).stem;p=package(f,label)[1]
             if uid in k:
-                assert not any('/Wagon/' in n or '/Huntress/' in n for n in p.imports)
+                if originals.intersection(p.imports):raise ValueError('Unconverted stock reference in '+label)
                 if label.startswith('SM_Car_'):read_lod(p,label)
         car_pkg=package(f,'CAR_'+uid)[1]
         defaults=export_bytes(car_pkg,'Default__CAR_'+uid+'_C')
@@ -165,7 +205,8 @@ def export(files,car,uid,groups,settings,dest,paks=PAKS):
     return used
 def boxes(p):
     d=export_bytes(p,'BodySetup');agg=property_list(p,d)[0]['AggGeom']
-    t=property_list(p,d,agg.value,agg.end)[0]['BoxElems']
+    t=property_list(p,d,agg.value,agg.end)[0].get('BoxElems')
+    if t is None:return []
     at=t.value+53;items=[]
     for _ in range(unpack('I',d,t.value)[0]):
         tags,at=property_list(p,d,at,t.end);at+=8
@@ -175,7 +216,10 @@ def boxes(p):
     return items
 def replace_boxes(p,items):
     d=export_bytes(p,'BodySetup');agg=property_list(p,d)[0]['AggGeom']
-    t=property_list(p,d,agg.value,agg.end)[0]['BoxElems']
+    t=property_list(p,d,agg.value,agg.end)[0].get('BoxElems')
+    if t is None:
+        if items:add_collision_boxes(p,items)
+        return
     del d[t.start:t.end]
     struct.pack_into('<I',d,agg.start+16,agg.end-agg.value-(t.end-t.start))
     replace_export(p,'BodySetup',d)
@@ -183,12 +227,12 @@ def replace_boxes(p,items):
 def custom_atlas(files,out,uid,path):
     from PIL import Image
     im=Image.open(path).convert('RGB')
-    for prefix in ('T_','MAT_'):
-        old=prefix+'WagonAtlas';stem,p=package(files,old)
+    paths={src:f'_CARS/{uid}/Materials/{prefix}{uid}Skin' for prefix,src in SKIN.items()}
+    for prefix,src in SKIN.items():
+        stem,p=package(files,leaf(src))
         size=len(p.header)
-        rename_asset(p,'WagonAtlas',uid+'Skin')
-        rename_asset(p,'/Wagon/','/'+uid+'/')
-        target=stem.replace('WagonAtlas',uid+'Skin').replace('/Wagon/','/'+uid+'/')
+        remap(p,paths)
+        target=ROOT+paths[src]
         if prefix=='T_':
             name=prefix+uid+'Skin';texture(p,name,len(p.header)-size)
             d=export_bytes(p,name);blob=bytearray(files[stem+'.ubulk'])
@@ -199,7 +243,7 @@ def custom_atlas(files,out,uid,path):
                 w,h,_=unpack('III',d,dim)
                 buf=io.BytesIO();im.resize((max(4,w),max(4,h))).save(buf,format='DDS',pixel_format='DXT1')
                 block=buf.getvalue()[128:]
-                assert len(block)==num
+                if len(block)!=num:raise ValueError('DXT1 texture compression requires a newer Pillow. Upgrade with python -m pip install -U Pillow.')
                 if flags==72:d[at+24:dim]=block
                 else:blob[offset:offset+num]=block
                 at=dim+12

@@ -18,10 +18,11 @@ def rotated(v,r):
         if i==2:y,z=y*c+z*s,-y*s+z*c
     return x,y,z
 class Studio(App):
-    def __init__(self,r,files):
+    def __init__(self,r,files,paks=PAKS):
+        self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.2.0')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.3.0')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -41,7 +42,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.2.0')
+        label(left,'VEHICLE WORKSHOP     /     0.3.0')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -85,7 +86,7 @@ class Studio(App):
         button(e,'Generate fresh ID',lambda:self.set(self.uid,'VW'+uuid.uuid4().hex[:10].upper()))
         label(e,'On-foot shortcut   /   Ctrl +')
         self.key=combo(e,['F7','F6','F8','F5','F9','F4','F3'],lambda:None)
-        self.profile=combo(e,['Installed mods','Clean game'],lambda:None)
+        self.profile=combo(e,['Clean game','Installed mods'],lambda:None)
         label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
         button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
         self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
@@ -107,6 +108,7 @@ class Studio(App):
         def dist(k):
             x,y,_=self.project(points[k])
             return math.hypot(event.x-x,event.y-y)
+        if not points:return
         k=min(points,key=dist)
         if dist(k)>25:return
         if tab==1:self.socket.set(k);self.socket_read()
@@ -126,7 +128,7 @@ class Studio(App):
     def reset(self):
         self.parts={};self.cache={};self.orig={};self.marker=None
         for part in PARTS:
-            n=names[self.car.get()].removesuffix('Body')+part;p=package(self.files,n)[1]
+            n=mesh_label(self.car.get(),part);p=package(self.files,n)[1]
             self.orig[part]=body_triangles(p,n)
             if part=='Body':
                 self.positions={k:list(read_vector(p,data,'RelativeLocation')) for k,_,data in sockets(p) if read_vector(p,data,'RelativeLocation') and not k.startswith('Wheel')}
@@ -171,22 +173,28 @@ class Studio(App):
     def socket_reset(self):
         k=self.socket.get();self.positions[k]=self.initial[k][:];self.socket_read();self.update()
     def box_list(self,i):
-        self.box.configure(values=['Body box  %02d'%(j+1) for j in range(len(self.collision))]);self.box.current(i);self.box_read()
+        self.box.configure(values=['Body box  %02d'%(j+1) for j in range(len(self.collision))])
+        if self.collision:self.box.current(i);self.box_read()
+        else:
+            self.box.set('')
+            for w in self.bfields:self.set(w,'')
+            self.draw()
     def box_read(self):
         for w,v in zip(self.bfields,self.collision[self.box.current()]):self.set(w,fmt(v))
         self.draw()
     def box_apply(self):
+        if not self.collision:raise ValueError("Add a box first. Stock convex shapes are retained.")
         item=[vec(w.get(),3) for w in self.bfields]
         if min(item[1])<=0:raise ValueError('Use positive dimensions')
         self.collision[self.box.current()]=item;self.draw()
     def box_new(self):self.collision.append([[0,0,90],[50,50,30],[0,0,0]]);self.box_list(len(self.collision)-1)
     def box_delete(self):
-        if len(self.collision)>1:self.collision.pop(self.box.current());self.box_list(0)
+        if self.collision:self.collision.pop(self.box.current());self.box_list(0)
     def settings(self):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>120 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 120 cm')
-        return dict(s,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==0)
+        return dict(s,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -251,13 +259,19 @@ class Studio(App):
         path=fd.askopenfilename(filetypes=[('Project','*.utsvehicle')])
         if not path:return
         obj=json.loads(Path(path).read_text());s=obj['settings']
+        if obj['car'] not in names:
+            if obj['car'] not in ('Outback','Huntress'):raise ValueError('Unknown vehicle base')
+            messagebox.showinfo('Project upgrade','Imported meshes and tuning kept. Review the fit. Socket and box edits reset for the stock Hamster.')
+            obj['car']='Hamster'
+            self.car.set('Hamster');self.reset()
+            s.update(sockets=self.positions,collision=self.collision)
         self.car.set(obj['car']);self.reset();self.set(self.uid,obj['uid']);self.parts=obj['parts']
-        self.positions=s['sockets'];self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(0 if s['active'] else 1)
+        self.positions=s['sockets'];self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(int(s['active']))
         for k,w in self.tune.items():self.set(w,s.get(k,100))
         self.texture_on.set(True);self.set_image(s['skin']);self.select();self.socket_read();self.box_list(0)
     def export(self):
         self.apply();uid=self.uid.get();settings=self.settings()
-        paks=PAKS
+        paks=self.paks
         if not (paks/STOCK).exists():
             p=fd.askopenfilename(title='Select '+STOCK,filetypes=[('Stock PAK',STOCK)])
             if not p:return
@@ -278,9 +292,9 @@ class Studio(App):
         messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nRuntime test required.')
 if __name__=='__main__':
     root=tk.Tk();root.withdraw()
-    path=next((p for p in [BASE/DONOR,BASE.parent/'Wagon_Work'/DONOR,*list(PAKS.rglob(DONOR))] if p.exists()),None)
-    if not path:path=fd.askopenfilename(title='Select '+DONOR,filetypes=[('Wagon',DONOR)])
+    path=PAKS/STOCK
+    if not path.is_file():path=fd.askopenfilename(title='Select '+STOCK,filetypes=[('Stock PAK',STOCK)])
     if path:
-        try:app=Studio(root,read_pak(Path(path)))
+        try:app=Studio(root,stock_assets(Path(path)),Path(path).parent)
         except Exception as exc:messagebox.showerror('Startup',str(exc) or type(exc).__name__);raise
         root.deiconify();root.mainloop()
