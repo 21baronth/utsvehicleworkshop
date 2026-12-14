@@ -30,8 +30,8 @@ def run(state,build=False):
  s=state['settings']
  if not s.get('sockets'):s['sockets']=positions
  if s.get('collision') is None:s['collision']=coll
- obj=SimpleNamespace(cache={},orig=orig,image=state['skin'],texture_on=SimpleNamespace(get=lambda:True))
- s['skin']='skin.png' if state['skin'] else ''
+ obj=SimpleNamespace(cache={},orig=orig,image=state.get('skin', False),texture_on=SimpleNamespace(get=lambda:True))
+ s['skin']='skin.png' if state.get('skin', False) else ''
  groups={}
  for part,item in state['parts'].items():
   if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
