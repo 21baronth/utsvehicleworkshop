@@ -5,6 +5,10 @@ from unittest.mock import patch
 
 def test_export(stock, folder):
     from studio import Studio, tk, fd, stock_assets, export, read_pak, package, boxes, read_lod, STOCK
+    from standalone import read_base_assets, graph_script
+    from VehicleEdits import Graph, attach_factory_wheels
+    stock_base = read_base_assets(stock, {}, select=lambda k: '/Vehicle_DemoBase.' in k)
+    original = package(stock_base, 'Vehicle_DemoBase')[1]
     assert stock.name == STOCK
     root = tk.Tk()
     root.withdraw()
@@ -43,6 +47,13 @@ f 3/1 2/2 4/3
         dest = folder/'result.pak'
         assert export(app.files,app.car.get(),uid,app.groups,app.settings(),dest,stock.parent)==[]
         files = read_pak(dest)
+        # An export must already contain all eight redirects. A second pass
+        # should recognize them without appending another attachment routine.
+        base = package(files, 'Vehicle_DemoBase')[1]
+        graph = Graph(base, 'Vehicle_DemoBase', graph_script(base, original, 45083))
+        before = bytes(base.exports)
+        attach_factory_wheels(graph)
+        assert graph.program.vm == 0 and bytes(base.exports) == before
         label = 'SM_Car_'+uid+'_Body'
         mesh = package(files,label)[1]
         assert sum(len(t) for _,t in read_lod(mesh,label)[3])==4
@@ -57,7 +68,7 @@ f 3/1 2/2 4/3
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.0.zip') as archive:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.1.zip') as archive:
             assert archive.testzip() is None
             assert not any(n.endswith('.pak') for n in archive.namelist())
             archive.extractall(folder)

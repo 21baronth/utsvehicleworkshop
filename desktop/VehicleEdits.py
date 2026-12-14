@@ -305,20 +305,10 @@ def apply_factory_coat(graph):
     return graph.on(paint, "Init") + graph.on(paint, "LoadColor", color, scalar(0))
 
 
-def patch_factory(package, rear_lamps, sierra99_lamps=None):
-    graph = Graph(package, "Vehicle_DemoBase", 45083)
-    graph.imports([("Class", CORE, name, ENGINE)
-                   for name in ("LightComponentBase", "LightComponent", "LocalLightComponent")], [
-        *SOFT_CLASS_FUNCTIONS, ("FMax", "KismetMathLibrary"), ("FinishAddComponent", "Actor"),
-        ("SetMobility", "SceneComponent"), ("SetCastShadows", "LightComponentBase"),
-        ("SetLightColor", "LightComponent"), ("SetIntensity", "LightComponent"),
-        ("SetAttenuationRadius", "LocalLightComponent"), ("SetOuterConeAngle", "SpotLightComponent"),
-        ("SetInnerConeAngle", "SpotLightComponent"),
-        ("ActorHasTag", "Actor"), ("SelectVector", "KismetMathLibrary"),
-    ])
-    package.append_names(["socTire", "socAirfilter", "ChangeParameterCurrent", "LoadColor", "Init"])
-    package.append_names([REAR_LIGHT_COMPONENT, REAR_LIGHT_COMPONENTS, SIERRA99_TAG,
-                          *(tag for mounts in rear_lamps.values() for tag, _ in mounts)])
+def attach_factory_wheels(graph):
+    """Save each tire on its rim and each rim on the matching vehicle socket."""
+    package = graph.package
+    package.append_names(["socTire", "AttachItem"])
     local = "CallFunc_FinishSpawningActor_ReturnValue"
     wheel_mounts = (
         ("WheelRR", 94802, 0x8f58, 11, 94997, 0x8fd2, 12),
@@ -327,8 +317,17 @@ def patch_factory(package, rear_lamps, sierra99_lamps=None):
         ("WheelFL", 97304, 0x971a, 6, 97499, 0x9794, 4),
     )
     def redirect(offset, resume, original, padding, attach):
-        if package.exports[offset:offset+len(original.disk)] != original.disk:
-            raise ValueError(f"Unexpected factory mount at {offset}")
+        # Other mods may have added graph locals or installed the same redirects.
+        offset += graph.script - 45083
+        current = package.exports[offset:offset+len(original.disk)]
+        if current != original.disk:
+            target = unpack("I", current, 1)[0] if current[:1] == b"\x06" else -1
+            tail = padding.disk + bytes([0x0b])*9
+            limit = graph.script + unpack("I", package.exports, graph.script-4)[0]
+            if (0 <= target < graph.end and current[5:] == tail and
+                    (attach + jump(resume)).disk in package.exports[graph.script:limit]):
+                return
+            raise ValueError(f"Unrecognized wheel attachment code at {offset}. Check installed patches.")
         entry = graph.end+graph.program.vm
         pad = jump(entry) + padding + raw(bytes([0x0b])*9)
         if (len(pad.disk), pad.vm) != (len(original.disk), original.vm):
@@ -346,6 +345,23 @@ def patch_factory(package, rear_lamps, sierra99_lamps=None):
                  tire+wheel+tire_slot, context(package, tire, graph.virtual("AttachItem", wheel, NULL, tire_slot)))
         redirect(wheel_at, wheel_end, context(package, wheel, graph.virtual("SetToCar")),
                  wheel+wheel_slot, context(package, wheel, graph.virtual("AttachItem", SELF, NULL, wheel_slot)))
+
+
+def patch_factory(package, rear_lamps, sierra99_lamps=None):
+    graph = Graph(package, "Vehicle_DemoBase", 45083)
+    graph.imports([("Class", CORE, name, ENGINE)
+                   for name in ("LightComponentBase", "LightComponent", "LocalLightComponent")], [
+        *SOFT_CLASS_FUNCTIONS, ("FMax", "KismetMathLibrary"), ("FinishAddComponent", "Actor"),
+        ("SetMobility", "SceneComponent"), ("SetCastShadows", "LightComponentBase"),
+        ("SetLightColor", "LightComponent"), ("SetIntensity", "LightComponent"),
+        ("SetAttenuationRadius", "LocalLightComponent"), ("SetOuterConeAngle", "SpotLightComponent"),
+        ("SetInnerConeAngle", "SpotLightComponent"),
+        ("ActorHasTag", "Actor"), ("SelectVector", "KismetMathLibrary"),
+    ])
+    package.append_names(["socTire", "socAirfilter", "ChangeParameterCurrent", "LoadColor", "Init"])
+    package.append_names([REAR_LIGHT_COMPONENT, REAR_LIGHT_COMPONENTS, SIERRA99_TAG,
+                          *(tag for mounts in rear_lamps.values() for tag, _ in mounts)])
+    attach_factory_wheels(graph)
 
     forward_body_lights(graph, rear_lamps, sierra99_lamps or rear_lamps)
     execute = graph.end+graph.program.vm

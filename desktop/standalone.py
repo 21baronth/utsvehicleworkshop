@@ -1,9 +1,10 @@
 from workshop import *
 from PakKit import read_base_assets
-from VehicleEdits import rename_asset,patch_windshield_item
-from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry
+from VehicleEdits import rename_asset,patch_windshield_item,attach_factory_wheels
+from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry,graph_script
 from Build_SIERRA import sockets,read_vector,add_collision_boxes
 from Handling import wheel_templates
+from CookedEdits import Graph
 import re,json,uuid
 PAKS=BASE.parent/'UnderTheSandREDUX/Content/Paks'
 STOCK='UnderTheSandREDUX-WindowsNoEditor.pak'
@@ -70,6 +71,9 @@ def merge(paks,uid,key,out,active):
     orig=package(stock,labels[1])[1]
     factory,added=factory_entry(b,orig)
     loadout=loadout_entry(b,orig)
+    wheels=Graph(b,"Vehicle_DemoBase",graph_script(b,orig,45083))
+    attach_factory_wheels(wheels)
+    if wheels.program.vm:wheels.finish()
     vehicle='/Game/_CARS/'+uid+'/CAR_'+uid
     bind_vehicle(h,package(stock,labels[0])[1],vehicle,factory,loadout,(key,key),uid)
     prev=unpack('I',w.exports,2553)[0]

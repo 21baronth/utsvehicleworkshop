@@ -1,7 +1,10 @@
-UTS VEHICLE WORKSHOP 0.3.0   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.3.1   |   Windows   |   Experimental
 
 START
 Extract the ZIP and run Launch.cmd. Tested with Python 3.14 and Tk. PNG/JPG texture support uses Pillow (python -m pip install -U Pillow). Select UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak at startup. Only the original Steam game archive is required. No game assets are included.
+
+UPGRADING TO 0.3.1
+New exports attach all four tires to their rims and the rims to the vehicle so they stay mounted across saves. Rebuild older PAKs with the same VW ID and shortcut. Back up your save and test with a newly spawned vehicle. This update does not repair loose wheels already recorded in a save.
 
 FIRST BUILD
 1. The stock Hamster supplies the four-door layout, interaction logic, suspension and collision. Opening an older project resets sockets and extra boxes. Check the fit and save a new copy.
