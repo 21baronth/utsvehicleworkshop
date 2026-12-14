@@ -1,6 +1,10 @@
 # UTS Vehicle Workshop
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.3.1. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.3.2. Experimental. Test on a backup save.
+
+## Version 0.3.2
+
+Re-export your project to restore visible damage on custom windshields. The exporter maps the original crack texture across the fitted glass, even on models without UVs. Keep the same VW ID and shortcut.
 
 ## Version 0.3.1
 
@@ -14,7 +18,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.3.1.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.3.2.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

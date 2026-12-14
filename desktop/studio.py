@@ -22,7 +22,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.3.1')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.3.2')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -42,7 +42,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.3.1')
+        label(left,'VEHICLE WORKSHOP     /     0.3.2')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -204,9 +204,19 @@ class Studio(App):
         box=bounds(p for k,f in flatten(orig) if k==0 or mode!=0 or not orig.get(0) for p in f)
         seq=[(str(i),points) for i,(_,points,_) in enumerate(rows)]
         geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),item['flip'])
+        if part=='Windshield':
+            # The stock crack mask uses height for U and reversed width for V.
+            # Project after fitting so both faces agree, even on UV-less OBJs.
+            _,(left,right),(bottom,top)=bounds(v[0] for tris in geo.values() for tri in tris for v in tri)
+            (u0,u1),(v0,v1)=bounds(v[2] for tri in orig[0] for v in tri)
+            def glass_uv(p):
+                return (u0+(u1-u0)*(p[2]-bottom)/max(top-bottom,1e-9),
+                        v0+(v1-v0)*(right-p[1])/max(right-left,1e-9))
         for i,tri in geo.items():
             mat,_,uv=rows[int(i)];slot=slots.get(mat,0);face=tri[0]
-            if part=='Windshield':slot=0
+            if part=='Windshield':
+                slot=0
+                face=tuple((p,n,glass_uv(p)) for p,n,_ in face)
             elif self.texture_on.get() and self.image and uv and mat not in ('glass','headlight','brake','indicator','reverse','chrome'):
                 slot=99;order=(0,1,2) if item['flip'] else (0,2,1)
                 face=tuple((v[0],v[1],tuple(uv[j])) for j,v in zip(order,face))

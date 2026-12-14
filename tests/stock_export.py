@@ -35,6 +35,13 @@ f 3/1 2/2 4/3
         app.load()
     app.set(app.scale,'105 100 100')
     app.apply()
+    app.part.set('Windshield')
+    app.select()
+    app.mode.current(1)
+    glass = folder/'glass.obj'
+    glass.write_text("v 1 -2 0\nv 1 2 0\nv -1 2 1\nv -1 -2 1\nf 1 2 3\nf 1 3 4\n")
+    with patch.object(fd,'askopenfilename',return_value=str(glass)):
+        app.load()
     uid = 'VWSTOCK01'
     for skin in (False, True):
         if skin:
@@ -58,6 +65,16 @@ f 3/1 2/2 4/3
         mesh = package(files,label)[1]
         assert sum(len(t) for _,t in read_lod(mesh,label)[3])==4
         assert boxes(mesh)==app.collision
+        from mesh import mesh_info
+        label = 'SM_Car_'+uid+'_Windshield'
+        points,_,uv,_,materials = mesh_info(package(files,label)[1],label)
+        assert materials == ['M_Glass_Shattered_04']
+        assert len(set(uv)) == 4
+        # Height drives U, and the left edge gets the highest V.
+        for axis,channel in ((2,0),(1,1)):
+            pairs = sorted((p[axis],t[channel]) for p,t in zip(points,uv))
+            delta = pairs[-1][1]-pairs[0][1]
+            assert (0.40 < delta < 0.41) if channel==0 else (delta == -1)
         assert any('T_'+uid+'Skin.ubulk' in k for k in files)==skin
         assert not any('/Hamster/' in k or '/Wagon/' in k for k in files)
         manifest = next(v for k,v in files.items() if k.endswith('.json'))
@@ -68,7 +85,7 @@ f 3/1 2/2 4/3
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.1.zip') as archive:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.2.zip') as archive:
             assert archive.testzip() is None
             assert not any(n.endswith('.pak') for n in archive.namelist())
             archive.extractall(folder)
