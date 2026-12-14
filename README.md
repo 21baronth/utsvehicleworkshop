@@ -4,6 +4,8 @@ Build independent vehicle mods for UNDER the SAND using a dedicated class and VW
 
 ## Browser
 
+[Open Vehicle Workshop](https://21baronth.github.io/utsvehicleworkshop/)
+
 Serve the dist directory over HTTPS or run `python -m http.server 8080 --directory dist` and open http://localhost:8080. The first preview loads Pyodide 0.27.7 from jsDelivr. Game archives are processed in the browser. The web project format embeds your custom meshes and texture but excludes game PAKs.
 
 ## Desktop
