@@ -1,0 +1,286 @@
+from standalone import *
+from formats import model
+from itertools import product
+from copy import deepcopy
+PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield']
+ANCHOR=dict(zip(PARTS[1:],['socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor','socWindshield']))
+def vec(text,n):
+    v=list(map(float,text.replace(',',' ').split()))
+    if len(v)!=n or any(not math.isfinite(x) or abs(x)>5000 for x in v):raise ValueError('Enter '+str(n)+' finite coordinates')
+    return v
+def fmt(v):return '   '.join('%g'%round(x,4) for x in v)
+def rotated(v,r):
+    x,y,z=v
+    for i,angle in enumerate(r):
+        c=math.cos(math.radians(angle));s=math.sin(math.radians(angle))
+        if i==0:x,z=x*c-z*s,x*s+z*c
+        if i==1:x,y=x*c-y*s,x*s+y*c
+        if i==2:y,z=y*c+z*s,-y*s+z*c
+    return x,y,z
+class Studio(App):
+    def __init__(self,r,files):
+        self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
+        self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.2.0')
+        style=ttk.Style();style.theme_use('clam')
+        style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
+        style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
+        style.map('TNotebook.Tab',background=[('selected','#965126')])
+        style.configure('TButton',padding=7,background='#345160')
+        style.map('TButton',background=[('active','#446e80')])
+        style.configure('Build.TButton',background='#df9b50',foreground='#152433',font=('Segoe UI',11,'bold'))
+        style.configure('TEntry',fieldbackground='#101c24',insertcolor='white')
+        style.map('TCombobox',fieldbackground=[('readonly','#304753')],foreground=[('readonly','white')])
+        style.map('TCheckbutton',background=[('active','#274251')])
+        left=ttk.Frame(r,padding=14);left.pack(side='left',fill='y')
+        def label(parent,t):ttk.Label(parent,text=t,foreground='#ddb078').pack(anchor='w',pady=(7,3))
+        def button(parent,t,fn,style='TButton'):ttk.Button(parent,text=t,style=style,command=lambda:self.guard(fn)).pack(fill='x',pady=3)
+        def combo(parent,options,fn):
+            w=ttk.Combobox(parent,state='readonly',values=options,width=32);w.pack(fill='x',pady=3)
+            if options:w.current(0)
+            w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
+        def entry(parent,t):
+            w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
+        label(left,'VEHICLE WORKSHOP     /     0.2.0')
+        self.car=combo(left,list(names),self.reset)
+        self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
+        a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
+        for frame,t in zip((a,b,c,d,e),('Parts','Sockets','Boxes','Tune','Build')):self.tabs.add(frame,text=t)
+        self.part=combo(a,PARTS,self.select)
+        button(a,'Import OBJ / GLB / FBX',self.load)
+        self.axis=combo(a,['Z up   /   '+x for x in ['+X','-Y','-X','+Y']]+['Y up   /   '+x for x in ['+X','+Z','-X','-Z']],lambda:None)
+        self.mode=combo(a,['Replace paint','Replace whole part','Add geometry'],lambda:None)
+        label(a,'Scale XYZ (%)');self.scale=entry(a,'100 100 100')
+        label(a,'Offset XYZ (cm)');self.offset=entry(a,'0 0 0')
+        self.flip=tk.BooleanVar()
+        ttk.Checkbutton(a,text='Reverse winding',variable=self.flip).pack(anchor='w')
+        button(a,'Apply part',self.apply);button(a,'Restore selected part',self.restore)
+        button(a,'Save selected template OBJ',self.save)
+        button(a,'Load shared UV texture (PNG / JPG)',self.image_load)
+        self.isolate=tk.BooleanVar()
+        self.texture_on=tk.BooleanVar(value=True)
+        ttk.Checkbutton(a,text='Apply loaded texture to UVs',variable=self.texture_on,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(a,text='Show selected part only',variable=self.isolate,command=self.refresh).pack(anchor='w')
+        self.socket=combo(b,[],self.socket_read)
+        label(b,'Location XYZ (cm)');self.loc=entry(b,'')
+        button(b,'Move socket',self.socket_apply)
+        button(b,'Restore original location',self.socket_reset)
+        label(b,'The gold marker shows the active socket.\nWheel positions follow Tune settings.')
+        self.box=combo(c,[],self.box_read)
+        self.bfields=[]
+        for t in ('Center XYZ (cm)','Dimensions XYZ (cm)','Pitch / yaw / roll (degrees)'):
+            label(c,t);self.bfields.append(entry(c,''))
+        button(c,'Update box',self.box_apply);button(c,'New box',self.box_new);button(c,'Delete selected box',self.box_delete)
+        self.allboxes=tk.BooleanVar(value=True)
+        ttk.Checkbutton(c,text='Show all boxes',variable=self.allboxes,command=self.refresh).pack(anchor='w')
+        label(c,'Body boxes only. Convex hulls stay intact.')
+        self.drive=combo(d,['Default','AWD','FWD','RWD'],lambda:None)
+        self.tune={}
+        for k,t in zip(['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Spring strength (%)','Damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
+            row=ttk.Frame(d);row.pack(fill='x',pady=2);ttk.Label(row,text=t).pack(side='left')
+            w=ttk.Entry(row,width=8);w.pack(side='right');self.set(w,'0' if len(self.tune)<3 else '100');self.tune[k]=w
+        button(d,'Update wheel markers',self.refresh)
+        label(d,'Standard UTS engine attachment.')
+        label(e,'Permanent vehicle ID');self.uid=entry(e,'VW'+uuid.uuid4().hex[:10].upper())
+        button(e,'Generate fresh ID',lambda:self.set(self.uid,'VW'+uuid.uuid4().hex[:10].upper()))
+        label(e,'On-foot shortcut   /   Ctrl +')
+        self.key=combo(e,['F7','F6','F8','F5','F9','F4','F3'],lambda:None)
+        self.profile=combo(e,['Installed mods','Clean game'],lambda:None)
+        label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
+        button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
+        self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
+        button(left,'Export standalone PAK',self.export,'Build.TButton')
+        self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
+        cv.bind('<Configure>',lambda ev:self.draw());cv.bind('<Button-1>',lambda ev:setattr(self,'last',(ev.x,ev.y)))
+        cv.bind('<B1-Motion>',self.drag);cv.bind('<MouseWheel>',self.wheel)
+        cv.bind('<Button-3>',self.pick)
+        cv.bind('<B3-Motion>',self.move_marker)
+        cv.bind('<ButtonRelease-3>',lambda event:self.refresh())
+        cv.bind('<ButtonRelease-1>',lambda event:self.draw())
+        self.tabs.bind('<<NotebookTabChanged>>',lambda ev:self.refresh())
+        self.reset()
+    def pick(self,event):
+        tab=self.tabs.index('current')
+        self.marker=None
+        if tab not in (1,2):return
+        points=self.positions if tab==1 else {i:b[0] for i,b in enumerate(self.collision)}
+        def dist(k):
+            x,y,_=self.project(points[k])
+            return math.hypot(event.x-x,event.y-y)
+        k=min(points,key=dist)
+        if dist(k)>25:return
+        if tab==1:self.socket.set(k);self.socket_read()
+        else:self.box.current(k);self.box_read()
+        self.marker=(event.x,event.y,k,points[k][:])
+    def move_marker(self,event):
+        if not self.marker:return
+        x,y,k,v=self.marker
+        s=min(self.c.winfo_width()/770,self.c.winfo_height()/540)*self.zoom
+        dx,dy=(event.x-x)/s,(y-event.y)/s
+        a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
+        point=[round(t+u,2) for t,u in zip(v,(a*dx+b*e*dy,-b*dx+a*e*dy,d*dy))]
+        if isinstance(k,str):self.positions[k]=point;self.set(self.loc,fmt(point))
+        else:self.collision[k][0]=point;self.set(self.bfields[0],fmt(point))
+        self.draw(True)
+    def set(self,w,v):w.delete(0,'end');w.insert(0,str(v))
+    def reset(self):
+        self.parts={};self.cache={};self.orig={};self.marker=None
+        for part in PARTS:
+            n=names[self.car.get()].removesuffix('Body')+part;p=package(self.files,n)[1]
+            self.orig[part]=body_triangles(p,n)
+            if part=='Body':
+                self.positions={k:list(read_vector(p,data,'RelativeLocation')) for k,_,data in sockets(p) if read_vector(p,data,'RelativeLocation') and not k.startswith('Wheel')}
+                self.initial=deepcopy(self.positions);self.collision=boxes(p)
+        p=package(self.files,'CAR_'+names[self.car.get()].split('_')[2])[1]
+        self.wheels={k:read_vector(p,export_bytes(p,n),'RelativeLocation') for k,n in wheel_templates(p).items()}
+        self.socket.configure(values=list(self.positions));self.socket.current(0);self.part.current(0)
+        self.select();self.socket_read();self.box_list(0)
+    def select(self):
+        item=self.parts.get(self.part.get(),{})
+        self.axis.current(item.get('axis',0));self.mode.current(item.get('mode',0 if self.orig[self.part.get()].get(0) else 1))
+        self.flip.set(item.get('flip',False));self.set(self.scale,item.get('scale','100 100 100'));self.set(self.offset,item.get('offset','0 0 0'))
+        self.update()
+    def load(self):
+        path=fd.askopenfilename(filetypes=[('Mesh','*.obj *.glb *.fbx')])
+        if path:
+            self.cache[path]=model(path)
+            self.parts[self.part.get()]={'path':path}
+            if path.lower().endswith('.glb'):self.axis.current(4)
+            self.apply()
+    def apply(self):
+        part=self.part.get()
+        if part in self.parts:self.parts[part].update(axis=self.axis.current(),mode=self.mode.current(),flip=self.flip.get(),scale=self.scale.get(),offset=self.offset.get())
+        self.update()
+    def restore(self):self.parts.pop(self.part.get(),None);self.select()
+    def save(self):
+        path=fd.asksaveasfilename(initialfile=self.part.get()+'.obj',defaultextension='.obj')
+        if path:
+            g=self.orig[self.part.get()]
+            template(g if self.mode.current()==0 and g.get(0) else {0:sum(g.values(),[])},path)
+    def image_load(self):
+        path=fd.askopenfilename(filetypes=[('Texture','*.png *.jpg *.jpeg')])
+        if path:self.set_image(path);self.update()
+    def set_image(self,path):
+        self.image=None
+        if path:
+            from PIL import Image
+            self.image=Image.open(path).convert('RGB').resize((256,256))
+        self.skin=path
+    def socket_read(self):self.set(self.loc,fmt(self.positions[self.socket.get()]));self.draw()
+    def socket_apply(self):self.positions[self.socket.get()]=vec(self.loc.get(),3);self.update()
+    def socket_reset(self):
+        k=self.socket.get();self.positions[k]=self.initial[k][:];self.socket_read();self.update()
+    def box_list(self,i):
+        self.box.configure(values=['Body box  %02d'%(j+1) for j in range(len(self.collision))]);self.box.current(i);self.box_read()
+    def box_read(self):
+        for w,v in zip(self.bfields,self.collision[self.box.current()]):self.set(w,fmt(v))
+        self.draw()
+    def box_apply(self):
+        item=[vec(w.get(),3) for w in self.bfields]
+        if min(item[1])<=0:raise ValueError('Use positive dimensions')
+        self.collision[self.box.current()]=item;self.draw()
+    def box_new(self):self.collision.append([[0,0,90],[50,50,30],[0,0,0]]);self.box_list(len(self.collision)-1)
+    def box_delete(self):
+        if len(self.collision)>1:self.collision.pop(self.box.current());self.box_list(0)
+    def settings(self):
+        s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
+        if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
+        if any(abs(s[k])>120 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 120 cm')
+        return dict(s,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==0)
+    def geometry(self,part,item):
+        path=item['path']
+        if path not in self.cache:self.cache[path]=model(path)
+        rows=self.cache[path];orig=self.orig[part];mode=item['mode'];g=defaultdict(list)
+        for k,tris in orig.items():
+            if mode==2 or (mode==0 and k!=0):g[k].extend(tris)
+        box=bounds(p for k,f in flatten(orig) if k==0 or mode!=0 or not orig.get(0) for p in f)
+        seq=[(str(i),points) for i,(_,points,_) in enumerate(rows)]
+        geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),item['flip'])
+        for i,tri in geo.items():
+            mat,_,uv=rows[int(i)];slot=slots.get(mat,0);face=tri[0]
+            if part=='Windshield':slot=0
+            elif self.texture_on.get() and self.image and uv and mat not in ('glass','headlight','brake','indicator','reverse','chrome'):
+                slot=99;order=(0,1,2) if item['flip'] else (0,2,1)
+                face=tuple((v[0],v[1],tuple(uv[j])) for j,v in zip(order,face))
+            g[slot].append(face)
+        return g
+    def update(self):
+        self.groups={part:self.geometry(part,item) for part,item in self.parts.items()}
+        self.scene=[];self.colors={}
+        for part,orig in self.orig.items():
+            if self.isolate.get() and self.tabs.index('current')==0 and part!=self.part.get():continue
+            offset=self.positions[ANCHOR[part]] if part!='Body' else [0]*3
+            for slot,tris in self.groups.get(part,orig).items():
+                for tri in tris:
+                    color=slot
+                    if slot==99:
+                        u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
+                        color='#%02x%02x%02x'%self.image.getpixel((u,v))
+                    self.scene.append((color,tuple(tuple(x+y for x,y in zip(t[0],offset)) for t in tri)))
+        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)))
+        self.draw()
+    def draw(self,fast=False):
+        if not self.scene:return
+        super().draw(fast)
+        c=self.c;proj=self.project;tab=self.tabs.index('current')
+        if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
+        if tab==1:
+            for name,v in self.positions.items():
+                x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'
+                c.create_oval(x-4,y-4,x+4,y+4,fill=t)
+                if chosen:c.create_text(x,y-16,text=name,fill=t)
+        if tab==2:
+            for j,(v,dim,r) in enumerate(self.collision):
+                active=j==self.box.current()
+                x,y,_=proj(v)
+                c.create_oval(x-4,y-4,x+4,y+4,fill='#ffbe51' if active else '#6cacaf')
+                if not active and not self.allboxes.get():continue
+                pts=[proj(tuple(a+b for a,b in zip(v,rotated([a*b/2 for a,b in zip(dim,sign)],r))))[:2] for sign in product((-1,1),repeat=3)]
+                for i in range(8):
+                    for m in [1,2,4]:
+                        if not i&m:c.create_line(*pts[i],*pts[i+m],fill='#ffac3b' if active else '#56aba2',width=3 if active else 1)
+        if tab==3:
+            try:s=self.settings()
+            except ValueError:return
+            for k,v in self.wheels.items():
+                x,y,_=proj(wheel(v,k,s));c.create_oval(x-12,y-12,x+12,y+12,outline='#ffd272',width=2);c.create_text(x,y,text=k,fill='white')
+    def save_project(self):
+        self.apply();path=fd.asksaveasfilename(defaultextension='.utsvehicle')
+        if path:Path(path).write_text(json.dumps(dict(car=self.car.get(),uid=self.uid.get(),parts=self.parts,settings=self.settings()),indent=2))
+    def open_project(self):
+        path=fd.askopenfilename(filetypes=[('Project','*.utsvehicle')])
+        if not path:return
+        obj=json.loads(Path(path).read_text());s=obj['settings']
+        self.car.set(obj['car']);self.reset();self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.positions=s['sockets'];self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(0 if s['active'] else 1)
+        for k,w in self.tune.items():self.set(w,s.get(k,100))
+        self.texture_on.set(True);self.set_image(s['skin']);self.select();self.socket_read();self.box_list(0)
+    def export(self):
+        self.apply();uid=self.uid.get();settings=self.settings()
+        paks=PAKS
+        if not (paks/STOCK).exists():
+            p=fd.askopenfilename(title='Select '+STOCK,filetypes=[('Stock PAK',STOCK)])
+            if not p:return
+            paks=Path(p).parent
+        if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
+        path=fd.askdirectory(title='Choose export folder outside the game Paks directory')
+        if not path:return
+        folder=Path(path).resolve()
+        if folder.is_relative_to(paks.resolve()):raise ValueError('Export outside Paks, then install with the game closed.')
+        priority=90
+        if settings['active']:
+            for item in paks.rglob('*_P.pak'):
+                m=re.search(r'_(\d+)_P.pak$',item.name)
+                if m:priority=max(priority,int(m[1])+1)
+        dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')
+        if dest.exists() and not messagebox.askyesno('Replace export?',dest.name):return
+        used=export(self.files,self.car.get(),uid,self.groups,settings,dest,paks)
+        messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nRuntime test required.')
+if __name__=='__main__':
+    root=tk.Tk();root.withdraw()
+    path=next((p for p in [BASE/DONOR,BASE.parent/'Wagon_Work'/DONOR,*list(PAKS.rglob(DONOR))] if p.exists()),None)
+    if not path:path=fd.askopenfilename(title='Select '+DONOR,filetypes=[('Wagon',DONOR)])
+    if path:
+        try:app=Studio(root,read_pak(Path(path)))
+        except Exception as exc:messagebox.showerror('Startup',str(exc) or type(exc).__name__);raise
+        root.deiconify();root.mainloop()

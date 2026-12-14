@@ -1,0 +1,58 @@
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
+let yaw=-.62,pitch=.33,zoom=1,wire=false,scene=[],markers=[],projected=[]
+function reference(){
+ let out=[],put=(c,...f)=>out.push([c,f])
+ function box(c,x,y,z,l,w,h){
+ let q=[];for(let i=0;i<8;i++)q.push([x+(i&1?1:-1)*l/2,y+(i&2?1:-1)*w/2,z+(i&4?1:-1)*h/2])
+ for(let f of [[0,1,3,2],[4,5,7,6],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]])put(c,...f.map(i=>q[i]))}
+ const body='#db8741',trim='#303b43',metal='#b5b8af',glass='#496b77'
+ box(body,-18,0,85,502,192,68);box(trim,-18,0,51,505,194,10)
+ box(body,-67,0,122,395,190,11);box(body,-92,0,181,286,160,8)
+ for(let s of [-1,1]){
+ let y=94*s,Y=78*s
+ put(glass,[-257,y,126],[-235,Y,177],[50,Y,177],[110,y,126])
+ for(let [x,t] of [[-258,-235],[-156,-156],[-47,-47],[111,50]])put(body,[x-4,y,126],[t-4,Y,178],[t+4,Y,178],[x+4,y,126])
+ for(let x of [-153,-42,90]){
+ box(trim,x,y*1.03,88,1,2,62);box(trim,x+19,y*1.04,108,21,3,5)}
+ box(trim,-16,y*1.04,67,479,3,6);box(body,79,y*1.18,128,21,26,12)
+ box('#ffe7b2',235,s*65,97,6,48,22);box('#e59231',235,s*84,76,7,15,9)
+ box('#aa473c',-271,s*70,93,8,41,21)
+ for(let x of [-176,139]){
+ for(let [r,dist,col] of [[48,102,'#20272c'],[29,104,metal],[22,105,trim],[11,106,metal]]){
+ let ring=[];for(let i=0;i<24;i++){let t=i*Math.PI/12;ring.push([x+r*Math.cos(t),s*dist,46+r*Math.sin(t)])}
+ put(col,...ring)
+ if(r==48)ring.forEach((p,i)=>{let n=ring[(i+1)%24];put('#262d32',p,n,[n[0],s*71,n[2]],[p[0],s*71,p[2]])})}
+ }}
+ put(glass,[110,-94,126],[110,94,126],[50,78,177],[50,-78,177])
+ put(glass,[-257,-94,126],[-235,-78,177],[-235,78,177],[-257,94,126])
+ box(trim,235,0,95,8,77,28);for(let z of [86,93,100])box(metal,240,0,z,3,68,2)
+ box(trim,235,0,58,21,198,16);box(metal,246,0,61,3,189,5)
+ box(trim,-273,0,58,20,198,15);box('#e5d5ae',247,0,58,3,39,13)
+ return out
+}
+function draw(){
+let W=canvas.clientWidth,H=canvas.clientHeight,D=Math.min(2,devicePixelRatio),s=Math.min(W/730,H/520)*zoom
+canvas.width=W*D;canvas.height=H*D;ctx.scale(D,D)
+let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
+function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+s*(x*a-y*b),H*.52-s*(z*d+t*e),t*d-z*e]}
+function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
+ctx.lineWidth=.65
+for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
+let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
+let rows=scene.map(([c,f])=>{let p=f.map(proj);return [p.reduce((n,v)=>n+v[2],0)/p.length,p,c]})
+for(let [,p,c] of rows.sort((x,y)=>y[0]-x[0])){
+ path(p,wire?null:c,wire?'#a0c4cd99':c)
+ if(!wire){let [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2],n=[(dy*ez-dz*ey)*s,(dz*ex-dx*ez)*s,dx*ey-dy*ex],l=Math.hypot(...n)||1
+ path(p,'rgba(0,0,0,'+(.32-.29*Math.abs((.25*n[0]+.91*n[1]+.3*n[2])/l))+')')}}
+projected=markers.map(([v,dim,selected])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
+ if(dim){let points=Array.from({length:8},(_,i)=>proj(v.map((t,j)=>t+dim[j]*(i&1<<j?.5:-.5))));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
+ ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,selected?6:3,0,7);ctx.fill();return [x,y]})
+}
+let drag
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];let i=projected.findIndex(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<9);if(i>=0)pick(i)}
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null
+canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];draw()}}
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{[yaw,pitch]=({iso:[-.62,.33],side:[0,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
+$('#wire').onclick=e=>{wire=!wire;e.target.classList.toggle('active',wire);draw()}
+scene=reference();new ResizeObserver(draw).observe(canvas)

@@ -1,0 +1,56 @@
+import sys,types
+tk=types.ModuleType('tkinter')
+tk.ttk=tk.filedialog=tk.messagebox=None
+sys.modules['tkinter']=tk
+from studio import *
+from types import SimpleNamespace
+from js import stockRead,stockLength
+class Stock:
+ def __enter__(self):self.pos=0;return self
+ def __exit__(self,*a):pass
+ def seek(self,n,w=0):self.pos=(0,self.pos,stockLength())[w]+n
+ def read(self,n):
+  if n<0 or self.pos<0 or self.pos+n>stockLength():raise ValueError('Bad stock PAK offset')
+  v=bytes(stockRead(self.pos,n).to_py());self.pos+=n;return v
+oldopen=Path.open
+def patched(self,*a,**kw):
+ if self.name==STOCK:return Stock()
+ return oldopen(self,*a,**kw)
+Path.open=patched
+palette=['#dc8844','#547984','#78878a','#ffefce','#e9913a','#e7ddd4','#d64e32','#495960','#afbabf']
+def run(state,build=False):
+ car=state['car'];files=read_pak(Path('donor.pak'))
+ orig={};positions={};coll=[]
+ for part in PARTS:
+  name=names[car][:-4]+part;p=package(files,name)[1]
+  orig[part]=body_triangles(p,name)
+  if part=='Body':
+   positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
+   coll=boxes(p)
+ s=state['settings']
+ if not s.get('sockets'):s['sockets']=positions
+ if s.get('collision') is None:s['collision']=coll
+ obj=SimpleNamespace(cache={},orig=orig,image=state['skin'],texture_on=SimpleNamespace(get=lambda:True))
+ s['skin']='skin.png' if state['skin'] else ''
+ groups={}
+ for part,item in state['parts'].items():
+  if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
+  item['path']=part+'.'+item['ext']
+  groups[part]=Studio.geometry(obj,part,item)
+ if build:
+  export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
+  return '{}'
+ scene=[]
+ if obj.image:
+  from PIL import Image
+  image=Image.open('skin.png').convert('RGB').resize((256,256))
+ for part in PARTS:
+  off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
+  for k,tris in groups.get(part,orig[part]).items():
+   for tri in tris:
+    if k==99:
+     u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
+     col='#%02x%02x%02x'%image.getpixel((u,v))
+    else:col=palette[k]
+    scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri]])
+ return json.dumps(dict(scene=scene,sockets=s['sockets'],collision=s['collision']))

@@ -1,0 +1,79 @@
+const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Boxes','Tune'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
+let state={uid:id(),car:'Outback',parts:{},settings:{key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
+function status(t){$('#status').textContent=t}
+function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=accept;f.multiple=multiple;f.onchange=()=>{if(f.files.length)cb(multiple?[...f.files]:f.files[0])};f.click()}
+function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
+function label(t,parent=controls){let l=document.createElement('label');l.textContent=t;parent.append(l);return l}
+function select(t,options,i,cb,parent=controls){let el=document.createElement('select');for(let o of options)el.add(new Option(o));el.selectedIndex=i;el.onchange=()=>cb(el.selectedIndex,el.value);label(t,parent).append(el)}
+function numbers(t,v,cb){let r=document.createElement('div');r.className=v.length==3?'row':'';v.forEach((n,i)=>{let a=document.createElement('input');a.type='number';a.step='any';a.value=+Number(n).toFixed(3);a.onchange=()=>{if(Number.isFinite(a.valueAsNumber)){v[i]=a.valueAsNumber;cb(v)}};r.append(a)});label(t).append(r)}
+function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+function modal(html){$('#modal').innerHTML=html;if(!dialog.open)dialog.showModal();return $('#modal')}
+function run(build=false){
+ if(!assets.donor)return status('Select Wagon 0.3.6 to preview fitted parts.')
+ if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
+ busy=true;status(build?'Building and validating PAK…':'Preparing local preview…')
+ if(!worker)worker=new Worker('./worker.js')
+ const finish=()=>{busy=false;if(pending){pending=false;run()}}
+ worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
+ let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
+ worker.onmessage=({data})=>{
+ if(data.error)status(data.error)
+ else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
+ else if(!pending){scene=data.scene;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles';status('');render()}
+ finish()}
+ worker.postMessage({state,assets,build})
+}
+function pick(i){selected=i;render()}
+function render(){
+ let key=parts[part],p=state.parts[key],s=state.settings
+ $('#title').textContent=labels[part];$('#car').value=state.car;$('#count').textContent=Object.keys(state.parts).length+' / 8'
+ $('#parts').replaceChildren();labels.forEach((n,i)=>button($('#parts'),(state.parts[parts[i]]?'●  ':'○  ')+n,()=>{part=i;tab=0;render()},part===i?'active':''))
+ $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{tab=i;selected=0;render()},tab===i?'active':''))
+ controls.replaceChildren();markers=[]
+ if(!assets.donor){controls.innerHTML='<h3>Load a template</h3><p>Select the Wagon v0.3.6 PAK to fit models, edit sockets and preview collision. Game files stay on your device.</p>'}
+ button(controls,assets.donor?'Change template PAK':'Choose Wagon PAK',()=>file('.pak',f=>{assets.donor=f;run()}))
+ if(tab===0){
+ label('Selected part · '+labels[part]);label(p?assets[key]?.name||'Restore mesh':'Using template geometry')
+ if(p){
+ select('Orientation',['Z up / +X','Z up / −Y','Z up / −X','Z up / +Y','Y up / +X','Y up / +Z','Y up / −X','Y up / −Z'],p.axis,i=>{p.axis=i;run()})
+ select('Fit mode',['Replace paint','Replace whole part','Add geometry'],p.mode,i=>{p.mode=i;run()})
+ for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].split(' ').map(Number),v=>{p[k]=v.join(' ');run()})
+ button(controls,p.flip?'Restore winding':'Reverse winding',()=>{p.flip=!p.flip;run()})
+ button(controls,'Restore part',()=>{delete state.parts[key];delete assets[key];render();run()})
+ }else{let e=document.createElement('p');e.textContent='Import a separate model for this component. Use a triangulated mesh with transforms applied.';controls.append(e)}
+ button(controls,state.skin?'Clear UV texture':'Add UV texture',()=>{if(state.skin){delete assets.skin;state.skin=false;render();run()}else file('.png,.jpg,.jpeg',f=>{assets.skin=f;state.skin=true;render();run()})})
+ label('Vehicle ID');let u=document.createElement('input');u.value=state.uid;u.onchange=()=>{state.uid=u.value.toUpperCase();u.value=state.uid};controls.append(u);button(controls,'Generate new ID',()=>{state.uid=id();render()})
+ }else if(tab===1&&s.sockets){
+ let keys=Object.keys(s.sockets);selected=Math.min(selected,keys.length-1)
+ select('Mounting point',keys,selected,pick)
+ numbers('Location XYZ (cm)',s.sockets[keys[selected]],()=>{draw();run()})
+ markers=Object.values(s.sockets).map((v,i)=>[v,null,i===selected])
+ }else if(tab===2&&s.collision){
+ let b=s.collision;selected=Math.min(selected,b.length-1)
+ select('Body collision',b.map((_,i)=>'Box '+(i+1)),selected,pick)
+ ;['Center XYZ (cm)','Size XYZ (cm)','Pitch / yaw / roll'].forEach((t,i)=>numbers(t,b[selected][i],draw))
+ button(controls,'Add box',()=>{b.push([[0,0,90],[50,50,30],[0,0,0]]);pick(b.length-1)})
+ if(b.length>1)button(controls,'Delete box',()=>{b.splice(selected,1);pick(0)})
+ markers=b.map(([v,dim,r],i)=>[v,dim,i===selected,r])
+ }else if(tab===3){
+ let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
+ ;['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>s[k]=v[0]))
+ }
+ draw()
+}
+$('#importer').onclick=()=>file('.obj,.glb,.fbx',f=>{let k=parts[part],ext=f.name.split('.').pop().toLowerCase();assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:part?1:0,scale:'100 100 100',offset:'0 0 0',flip:false};tab=0;render();run()})
+$('#car').onchange=e=>{state.car=e.target.value;delete state.settings.sockets;delete state.settings.collision;selected=0;render();run()}
+$('#build').onclick=()=>{
+ let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Choose the template and stock WindowsNoEditor PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
+ function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{assets[k]=f;$('#build').click()},multi))}
+ source('donor','Wagon v0.3.6');source('stock','Stock WindowsNoEditor')
+ select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
+ if(s.active)source('mods','Active patches ('+assets.mods.length+')',true)
+ let keys=['F7','F6','F8','F5','F9','F4','F3'];select('On foot · Ctrl +',keys,keys.indexOf(s.key),(_,v)=>s.key=v,m)
+ label('Overrides shared player, vehicle base and windshield Blueprints. Back up your save before testing.',m)
+ button(m,'Build and download PAK',()=>{if(!assets.donor||!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
+}
+$('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
+$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}state=o.state;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
+$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSand_Wagon_v0.3.6_23_P.pak. The first preview downloads the Python browser runtime.</p><p>2. Import separate body, door, hood, hatch and windshield meshes. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
+render()
