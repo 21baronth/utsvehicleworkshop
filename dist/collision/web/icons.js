@@ -24,4 +24,4 @@ const paths={
  check:'m4 12 5 5L20 6',arrow:'M4 12h16M14 6l6 6-6 6'
 };
 export const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[name]||paths.cube)+'"/></svg>';
-document.querySelectorAll('[data-i]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.i)));
+export const decorate=root=>root.querySelectorAll('[data-i]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.i)));

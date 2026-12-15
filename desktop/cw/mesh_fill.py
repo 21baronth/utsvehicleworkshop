@@ -9,7 +9,7 @@ import numpy as np
 
 class FillCancelled(Exception):pass
 
-def generate_compact_collision(vertices,triangles,cell_size=10.,max_boxes=512,cancel=None,progress=None,existing_shapes=(),target_boxes=24):
+def generate_compact_collision(vertices,triangles,cell_size=10.,max_boxes=512,cancel=None,progress=None,existing_shapes=(),target_boxes=24,slopes=True):
     """Explicit compact mode trades voxel resolution for a bounded box count.
 
     A zero target keeps the requested grid and only performs exact consolidation.
@@ -24,7 +24,7 @@ def generate_compact_collision(vertices,triangles,cell_size=10.,max_boxes=512,ca
             if progress:progress(f'{current:g} cm grid · target {target} boxes · {text}')
         # Permit a provisional exact cover above the final budget. Nothing is
         # applied until the target is satisfied; never drop leftover shapes.
-        boxes,stats=generate_collision(vertices,triangles,current,500000,cancel,report,existing_shapes)
+        boxes,stats=generate_collision(vertices,triangles,current,500000,cancel,report,existing_shapes,slopes)
         if initial_count is None:initial_count=stats['boxes_before_condensing']
         if len(boxes)<=target:
             for box in boxes:box['fill_cell_size']=current
@@ -83,7 +83,83 @@ def condense_grid(occupied,check=lambda:None,progress=lambda text:None):
         if len(best)<=1:break
     return best or [],baseline
 
-def generate_collision(vertices, triangles, cell_size=10., max_boxes=512, cancel=None, progress=None, existing_shapes=()):
+def slope_pieces(v,tri,occupied,lo,hi,cell,check):
+    """Fit broad sloping faces before the grid cover. Leave gaps and flat runs alone."""
+    from .collision_core import quaternion,rotate
+    faces=v[tri]
+    normals=np.cross(faces[:,1]-faces[:,0],faces[:,2]-faces[:,0])
+    lengths=np.linalg.norm(normals,axis=1)
+    normals/=np.maximum(lengths[:,None],1e-12)
+    groups={}
+    # Collect nearly coplanar triangles regardless of winding. The least
+    # significant normal component identifies the axis spanning the slope.
+    for axis,(i,j,k) in enumerate(((0,2,1),(0,1,2),(1,2,0))):
+        valid=(np.abs(normals[:,k])<.06)&(np.minimum(abs(normals[:,i]),abs(normals[:,j]))>.08)
+        for idx in np.flatnonzero(valid):
+            angle=math.atan2(-normals[idx,i],normals[idx,j])
+            angle=(angle+math.pi/2)%math.pi-math.pi/2
+            x,y=faces[idx,0,[i,j]]-lo[[i,j]]
+            offset=y*math.cos(angle)-x*math.sin(angle)
+            key=(axis,round(math.degrees(angle)),round(offset/(cell*.35)))
+            groups.setdefault(key,[]).append((idx,angle,lengths[idx]/2))
+    result=[]
+    ranked=sorted(groups.items(),key=lambda g:-sum(t[2] for t in g[1]))
+    for (axis,_,_),items in ranked[:96]:
+        check()
+        area=sum(t[2] for t in items)
+        if area<4*cell**2:break
+        angle=sum(t[1]*t[2] for t in items)/area
+        rotation=[0.,0.,0.]
+        rotation[axis]=math.degrees(angle)*(-1 if axis==2 else 1)
+        q=quaternion(rotation)
+        basis=np.array([rotate(a,q) for a in np.eye(3)]).T
+        points=faces[[t[0] for t in items]].reshape(-1,3)
+        local=points@basis
+        low,high=local.min(0),local.max(0)
+        thickness=(2,1,2)[axis]
+        run=(0,0,1)[axis]
+        span=(1,2,0)[axis]
+        dims=high-low
+        if dims[thickness]>.7*cell or dims[run]<3*cell:continue
+        if area<.72*dims[run]*dims[span]:continue
+        # Require a real change in elevation, not a slightly skewed flat panel.
+        if dims[run]*min(abs(math.sin(angle)),abs(math.cos(angle)))<.95*cell:continue
+        start=np.maximum(0,np.floor((points.min(0)-lo)/cell).astype(int)-1)
+        stop=np.minimum(occupied.shape,np.ceil((points.max(0)-lo)/cell).astype(int)+1)
+        cells=np.argwhere(occupied[tuple(map(slice,start,stop))])+start
+        if len(cells)<3:continue
+        lower=lo+cells*cell
+        upper=np.minimum(hi,lower+cell)
+        flat=hi-lo<cell*1e-8
+        lower[:,flat]=lo[flat]-cell/2
+        upper[:,flat]=hi[flat]+cell/2
+        centers=((lower+upper)/2)@basis
+        radius=((upper-lower)/2)@np.abs(basis)
+        select=(centers[:,thickness]+radius[:,thickness]>=low[thickness]-1e-6)&(centers[:,thickness]-radius[:,thickness]<=high[thickness]+1e-6)
+        for d in (run,span):
+            select&=(centers[:,d]>=low[d]-1e-6)&(centers[:,d]<=high[d]+1e-6)
+        if select.sum()<3:continue
+        # Sample the proposed patch for holes, including cells already covered
+        # by existing collision. Do not bridge windows or disconnected islands.
+        steps=np.maximum(1,np.ceil(dims/cell*1.5).astype(int))
+        samples=np.indices((steps[run],steps[span])).reshape(2,-1).T
+        plane=np.tile((low+high)/2,(len(samples),1))
+        for n,d in enumerate((run,span)):
+            plane[:,d]=low[d]+(samples[:,n]+.5)*dims[d]/steps[d]
+        ids=np.floor((plane@basis.T-lo)/cell).astype(int)
+        ids=np.clip(ids,0,np.array(occupied.shape)-1)
+        if not occupied[tuple(ids.T)].all():continue
+        # Enclose every removed cell corner in the new oriented frame.
+        a=(centers[select]-radius[select]).min(0)
+        b=(centers[select]+radius[select]).max(0)
+        if (b-a)[thickness]>.75*(b-a)[run]:continue
+        occupied[tuple(cells[select].T)]=False
+        result.append(dict(kind='Box',label=f'Slope fill {len(result)+1}',raw='',
+            center=(((a+b)/2)@basis.T).tolist(),size=(b-a).tolist(),rotation=rotation,
+            scale=[1,1,1],mode='QueryAndPhysics',mass=False,vertices=[],generated='wireframe-fill'))
+    return result
+
+def generate_collision(vertices, triangles, cell_size=10., max_boxes=512, cancel=None, progress=None, existing_shapes=(), slopes=False):
     def check():
         if cancel is not None and cancel.is_set():raise FillCancelled()
     def report(message):
@@ -159,6 +235,11 @@ def generate_collision(vertices, triangles, cell_size=10., max_boxes=512, cancel
             # Columns are the box's local axes in mesh coordinates. Transform
             # each cell's center and projected half-extents into box space.
             rotation=np.array([rotate(axis,q) for axis in np.eye(3)]).T
+            if slopes and box.get('generated')=='wireframe-fill' and any(box['rotation']):
+                # A thin fitted panel can be narrower than the sampling grid.
+                if np.all(np.abs((used-np.asarray(box['center']))@rotation)<=np.asarray(box['size'])/2+1e-4):
+                    covered[:]=True
+                    break
             local=(centers-np.asarray(box['center']))@rotation
             radius=extents@np.abs(rotation)
             # Cooked UE properties are float32. Allow their rounding error so
@@ -166,7 +247,20 @@ def generate_collision(vertices, triangles, cell_size=10., max_boxes=512, cancel
             tolerance=np.maximum(epsilon,2*np.finfo(np.float32).eps*(np.abs(box['center'])+np.asarray(box['size'])+1))
             covered |= np.all(np.abs(local)+radius<=np.asarray(box['size'])/2+tolerance,axis=1)
         skipped=int(covered.sum());occupied[tuple(cells[covered].T)]=False
-    grid_boxes,baseline=condense_grid(occupied,check,report);boxes=[]
+    boxes=[]
+    if slopes and occupied.any():
+        report('Fitting angled boxes to sloping surfaces…')
+        from .angled import panel_box
+        panel=panel_box(v[tri].tolist()) if not skipped and len(tri)<=12000 else None
+        if panel:
+            center,size,rotation=panel
+            boxes=[dict(kind='Box',label='Slope fill 1',raw='',center=center,size=size,rotation=rotation,
+                        scale=[1,1,1],mode='QueryAndPhysics',mass=False,vertices=[],generated='wireframe-fill')]
+            occupied[:]=False
+        else:boxes=slope_pieces(v,tri,occupied,lo,hi,cell_size,check)
+    angled=len(boxes)
+    grid_boxes,baseline=condense_grid(occupied,check,report)
+    baseline+=angled
     if len(grid_boxes)>max_boxes:raise ValueError(f'Fill needs {len(grid_boxes)} boxes after condensation (limit {max_boxes}). Increase cell size and try again; nothing was added.')
     for start,end in grid_boxes:
         lower=lo+start*cell_size
@@ -179,4 +273,4 @@ def generate_collision(vertices, triangles, cell_size=10., max_boxes=512, cancel
         boxes.append({'kind':'Box','label':f'Wireframe fill {len(boxes)+1}','raw':'','center':((lower+upper)/2).tolist(),'size':size.tolist(),'rotation':[0,0,0],'scale':[1,1,1],'mode':'QueryAndPhysics','mass':False,'vertices':[],'generated':'wireframe-fill'})
         if len(boxes)>max_boxes:raise ValueError(f'Fill needs more than {max_boxes} boxes. Increase cell size and try again; nothing was added.')
     check()
-    return boxes,{'surface_cells':surface_count,'interior_cells':interior_count,'covered_cells':skipped,'boxes':len(boxes),'boxes_before_condensing':baseline,'cell_size':cell_size,'grid':dims.tolist(),'degenerate_triangles':degenerate}
+    return boxes,{'angled':angled,'surface_cells':surface_count,'interior_cells':interior_count,'covered_cells':skipped,'boxes':len(boxes),'boxes_before_condensing':baseline,'cell_size':cell_size,'grid':dims.tolist(),'degenerate_triangles':degenerate}

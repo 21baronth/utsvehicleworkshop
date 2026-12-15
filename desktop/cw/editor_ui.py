@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import ttk
 from .collision_core import MODES
 
-BG='#101820';PANEL='#18242e';FG='#e4edf3';MUTED='#9bafbd';ACCENT='#43dfb3'
+BG='#101a21';PANEL='#192932';FG='#e4edf3';MUTED='#9bafbd';ACCENT='#ffae5a'
 
 def build_ui(e):
     root=e.root
@@ -30,10 +30,10 @@ def build_ui(e):
         widget.configure(yscrollcommand=scroll.set);widget.pack(fill='both',expand=True)
         return widget
 
-    top=tk.Frame(root,bg=BG,padx=16,pady=12);top.pack(fill='x')
+    top=tk.Frame(root,bg=BG,padx=16,pady=5);top.pack(fill='x')
     brand=tk.Frame(top,bg=BG);brand.pack(side='left')
     label(brand,'Collision Workshop',size=18,bold=True).pack(anchor='w')
-    label(brand,'UNDER the SAND  /  vehicle collision editor',MUTED,9).pack(anchor='w')
+    label(brand,getattr(e,'part','UNDER the SAND'),ACCENT,10).pack(anchor='w')
     for text,cmd,sty in [('Apply to vehicle',e.export,'Build.TButton'),('Save shapes',e.save,'TButton'),('Load shapes',e.load_project,'TButton'),('Cancel',e.close,'TButton')] if getattr(e,'embedded',False) else [('Export PAK',e.export,'Accent.TButton'),('Save project',e.save,'TButton'),('Open project',e.load_project,'TButton'),('Import asset',e.import_file,'TButton')]:
         button(top,text,cmd,style=sty).pack(side='right',padx=4)
 
@@ -52,11 +52,12 @@ def build_ui(e):
     label(library,'[stock] Base game    [mod] Installed mod',MUTED,9).pack(anchor='w',pady=7)
     button(library,'Refresh vehicles',e.scan).pack(fill='x')
     for title,description,cmd in [
+        ('Fit angled box','Combine steps or fit a sloping panel.',e.slope_dialog),
         ('Generate collision','Fill the vehicle wireframe with boxes.',e.fill_dialog),
         ('Simplify collision','Replace fine detail with fewer broad pieces.',lambda:e.merge_collisions(simplify=True)),
         ('Merge collision','Combine overlapping pieces.',e.merge_collisions)]:
         button(tools,title,cmd).pack(fill='x',pady=(0,4))
-        label(tools,description,MUTED,9,wraplength=195,justify='left').pack(anchor='w',pady=(0,20))
+        label(tools,description,MUTED,9,wraplength=195,justify='left').pack(anchor='w',pady=(0,10))
     ttk.Separator(tools).pack(fill='x',pady=6)
     button(tools,'Delete all collisions',e.delete_all,style='Danger.TButton').pack(fill='x',pady=8)
     label(tools,'Start from scratch. Ctrl+Z restores your previous layout.',MUTED,9,wraplength=195,justify='left').pack(anchor='w')
@@ -85,7 +86,7 @@ def build_ui(e):
     helpbar=tk.Frame(middle,bg=BG,pady=7);helpbar.pack(side='bottom',fill='x')
     label(helpbar,'Right-click to add or paste · Drag squares to resize',MUTED,9).pack()
     label(helpbar,'Drag part: move · Shift: axis lock · Empty space: orbit',MUTED,9).pack()
-    e.canvas=tk.Canvas(middle,bg='#111d27',highlightthickness=0);e.canvas.pack(fill='both',expand=True)
+    e.canvas=tk.Canvas(middle,bg='#101a21',highlightthickness=0);e.canvas.pack(fill='both',expand=True)
     for event,cmd in [('<Configure>',lambda event:e.schedule_draw()),('<ButtonPress-1>',e.begin_drag),('<B1-Motion>',e.orbit),('<ButtonRelease-1>',e.end_drag),('<ButtonPress-3>',e.begin_pan),('<B3-Motion>',e.pan_drag),('<ButtonRelease-3>',e.end_pan),('<MouseWheel>',e.wheel)]:e.canvas.bind(event,cmd)
 
     right=tk.Frame(main,bg=PANEL,width=310,padx=10,pady=10);main.add(right,minsize=310,stretch='never')
@@ -143,7 +144,14 @@ def build_ui(e):
     main.paneconfigure(right,width=330)
     for widget in (e.canvas,e.shape_list,root):
         for key in ('Left','Right','Up','Down','Prior','Next','KP_Left','KP_Right','KP_Up','KP_Down','KP_Prior','KP_Next'):widget.bind('<KeyPress-'+key+'>',e.nudge_key)
-    root.bind('<Escape>',lambda event:e.cancel_resize());root.bind('<Control-z>',lambda event:e.undo());root.bind('<Control-y>',lambda event:e.redo());root.bind('<Control-s>',lambda event:e.guard(e.save));root.protocol('WM_DELETE_WINDOW',e.close)
+    root.bind('<Escape>',lambda event:e.cancel_resize());root.bind('<Control-z>',lambda event:e.undo());root.bind('<Control-y>',lambda event:e.redo());root.bind('<Control-s>',lambda event:e.guard(e.save))
+    if not e.embedded:root.protocol('WM_DELETE_WINDOW',e.close)
     if getattr(e,'embedded',False):
         tabs.hide(library);tabs.select(tools)
+        # Route shortcuts to this workspace instead of the project underneath.
+        def scope(widget):
+            for child in widget.winfo_children():
+                child.bindtags(tuple(str(root) if t==str(root.winfo_toplevel()) else t for t in child.bindtags()))
+                scope(child)
+        scope(root)
     else:root.after(100,lambda:e.guard(e.scan))

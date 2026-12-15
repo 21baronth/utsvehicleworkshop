@@ -10,7 +10,7 @@ from .part_state import next_label,protect_locked
 HOME=Path(__file__).resolve().parent
 from .app_paths import game_root,set_game
 GAME=game_root()/'UnderTheSandREDUX/Content/Paks'
-BG='#101820';PANEL='#18242e';FG='#e4edf3';MUTED='#8fa5b5';ACCENT='#43dfb3'
+BG='#101a21';PANEL='#192932';FG='#e4edf3';MUTED='#8fa5b5';ACCENT='#ffae5a'
 
 def hull2(points):
     points=sorted(set(points))
@@ -26,8 +26,12 @@ def hull2(points):
     return lower[:-1]+upper[:-1]
 
 class Editor:
+    embedded=False
     def __init__(self,root):
-        self.root=root;root.title('UNDER the SAND · Collision Workshop');root.geometry('1440x880');root.minsize(1120,720);root.configure(bg=BG)
+        self.root=root
+        if not self.embedded:
+            root.title('UNDER the SAND · Collision Workshop');root.geometry('1440x880');root.minsize(1120,720)
+        root.configure(bg=BG)
         self.doc=None;self.shapes=[];self.undo_stack=[];self.redo_stack=[];self.saved=[];self.active=None;self.catalog=[];self.visible=[];self.arcs={};self.yaw=-.65;self.pitch=.48;self.zoom=1;self.pan=[0,0];self.origin=[0,0,0];self.drag=None;self.draw_job=None;self.fields={};self.entries={};self.loading=False
         self.mesh_points=[];self.mesh_edges=[];self.collision_points=[];self.wire_image=None;self.wire_key=None
         self.focused_selection=None;self.shape_clipboard=None;self.right_moved=False;self.context_menu=None;self.resize_drag=None;self.move_drag=None;self.shape_hit_polygons=[];self.resize_handles={};self.navigation_until=0;self.detail_job=None
@@ -115,10 +119,55 @@ class Editor:
         from .shaded_view import ShadedMesh
         self.shaded_mesh=ShadedMesh(self.doc.vertices,self.doc.triangles)
     def checkpoint(self):self.undo_stack.append(copy.deepcopy(self.shapes));self.undo_stack=self.undo_stack[-100:];self.redo_stack=[]
+    def slope_dialog(self):
+        from .angled import angled_box
+        if not self.doc:raise ValueError('Open a component first.')
+        self.apply()
+        dialog=tk.Toplevel(self.root)
+        dialog.title('Fit angled box')
+        dialog.transient(self.root.winfo_toplevel())
+        panel=ttk.Frame(dialog,padding=16)
+        panel.pack(fill='both',expand=True)
+        ttk.Label(panel,text='Select steps on one slope with matching mode and mass. The box covers gaps.').pack(anchor='w')
+        rows=tk.Listbox(panel,selectmode='multiple',exportselection=False,width=82,height=12,
+            bg=BG,fg=FG,selectbackground='#86582d',selectforeground='#ffffff')
+        scroll=ttk.Scrollbar(panel,command=rows.yview)
+        rows.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y')
+        rows.pack(fill='both',expand=True,pady=10)
+        ids=[]
+        for i,s in enumerate(self.shapes):
+            if s['kind']!='Box' or s.get('locked') or s['mode']=='NoCollision':continue
+            coords=', '.join(str(round(x)) for x in s['center'])
+            rows.insert('end',f"{i+1}   {s['label']}   {coords} cm   {s['mode']}"+(' + mass' if s['mass'] else ''))
+            if i==self.active:rows.selection_set(len(ids));rows.see(len(ids))
+            ids.append(i)
+        def fit(mesh):
+            selected=[ids[j] for j in rows.curselection()]
+            try:
+                shapes=angled_box(self.shapes,selected,self.doc.vertices if mesh else None)
+                self.doc.validate(shapes)
+            except ValueError as exc:
+                messagebox.showerror('Fit angled box',str(exc),parent=dialog)
+                return
+            self.checkpoint()
+            self.shapes=shapes
+            self.active=len(shapes)-1
+            dialog.destroy()
+            self.refresh_shapes()
+            self.focus_selected()
+            angles=' / '.join(f'{x:.1f}°' for x in shapes[-1]['rotation'])
+            self.status.set('Preview · P/Y/R '+angles+' · Ctrl+Z to revert')
+        ttk.Button(panel,text='Fit selected steps',command=lambda:fit(False)).pack(fill='x')
+        ttk.Label(panel,text='Fit the entire panel mesh to replace selected boxes. Clear selection to add a box.').pack(pady=8)
+        ttk.Button(panel,text='Fit entire mesh',command=lambda:fit(True)).pack(fill='x')
+        dialog.grab_set()
+        return dialog
+
     def fill_dialog(self):
         if not self.doc or not self.doc.triangles:raise ValueError('Select an asset with a triangle mesh first.')
         self.apply()
-        dialog=tk.Toplevel(self.root);dialog.title('Add collision to wireframe');dialog.transient(self.root);dialog.resizable(False,False)
+        dialog=tk.Toplevel(self.root);dialog.title('Add collision to wireframe');dialog.transient(self.root.winfo_toplevel());dialog.resizable(False,False)
         panel=ttk.Frame(dialog,padding=18);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='Fill the current mesh asset',font=('Segoe UI',13,'bold')).pack(anchor='w')
         ttk.Label(panel,text='Fill the mesh interior, then condense into larger editable boxes.\nA box budget increases cell size until the fill fits that budget.\nSet budget to 0 to preserve the chosen grid and only merge exactly.\n\nCoarser fills lose detail and can close small openings.\nThis fills the entire loaded mesh, not just the selected collision.',justify='left').pack(anchor='w',pady=10)
@@ -127,6 +176,9 @@ class Editor:
         step=tk.StringVar(value=f'{max(previous_cells,default=10):g}');entry=ttk.Entry(row,textvariable=step,width=10);entry.pack(side='left',padx=10)
         ttk.Label(row,text='Box budget (0 = exact)').pack(side='left',padx=(8,0))
         budget=tk.StringVar(value='24');budget_entry=ttk.Entry(row,textvariable=budget,width=6);budget_entry.pack(side='left',padx=8)
+        slopes=tk.BooleanVar(value=True)
+        slope_check=ttk.Checkbutton(panel,text='Fit angled boxes on slopes (compact budgets only)',variable=slopes)
+        slope_check.pack(anchor='w')
         replace=tk.BooleanVar(value=False);check=ttk.Checkbutton(panel,text='Replace previous wireframe-fill boxes',variable=replace);check.pack(anchor='w',pady=8)
         ttk.Label(panel,text='Existing boxes are preserved; fully covered cells are skipped.\nDisabled boxes do not count as coverage. Partly covered boundary\ncells may overlap. Generated boxes do not add mass.\nThe entire operation can be undone with Ctrl+Z.',justify='left').pack(anchor='w')
         message=tk.StringVar(value='Ready · compact fill: at most 24 new boxes by default');ttk.Label(panel,textvariable=message,wraplength=450).pack(anchor='w',pady=12)
@@ -137,17 +189,17 @@ class Editor:
             try:
                 value=float(step.get())
                 if not math.isfinite(value) or value<=0:raise ValueError('Enter a positive finite cell size.')
-                target=int(budget.get())
+                target=int(budget.get());use_slopes=slopes.get()
                 if not 0<=target<=512:raise ValueError('Box budget must be between 0 and 512.')
                 source=self.doc;snapshot=copy.deepcopy(self.shapes)
                 kept=[s for s in snapshot if not (replace.get() and not s.get('locked') and s.get('generated')=='wireframe-fill')]
                 limit=min(512,1000-len(kept))
             except ValueError as error:message.set(str(error));return
-            state['running']=True;button.configure(state='disabled');entry.configure(state='disabled');budget_entry.configure(state='disabled');check.configure(state='disabled');bar.start(12)
+            state['running']=True;button.configure(state='disabled');entry.configure(state='disabled');budget_entry.configure(state='disabled');check.configure(state='disabled');slope_check.configure(state='disabled');bar.start(12)
             def worker():
                 try:
                     from .mesh_fill import generate_compact_collision
-                    boxes,stats=generate_compact_collision(source.vertices,source.triangles,value,limit,cancel,lambda text:messages.put(('progress',text)),existing_shapes=kept,target_boxes=target)
+                    boxes,stats=generate_compact_collision(source.vertices,source.triangles,value,limit,cancel,lambda text:messages.put(('progress',text)),existing_shapes=kept,target_boxes=target,slopes=use_slopes)
                     messages.put(('done',(boxes,stats)))
                 except Exception as error:messages.put(('error',str(error)))
             def poll():
@@ -157,7 +209,7 @@ class Editor:
                         kind,data=messages.get_nowait()
                         if kind=='progress':message.set(data);continue
                         bar.stop();state['running']=False
-                        if kind=='error':message.set(data or 'Cancelled');button.configure(state='normal');entry.configure(state='normal');budget_entry.configure(state='normal');check.configure(state='normal');return
+                        if kind=='error':message.set(data or 'Cancelled');button.configure(state='normal');entry.configure(state='normal');budget_entry.configure(state='normal');check.configure(state='normal');slope_check.configure(state='normal');return
                         boxes,stats=data
                         if self.doc is not source or self.shapes!=snapshot:
                             message.set('The document changed during generation. Close this dialog and try again.');return
@@ -166,7 +218,7 @@ class Editor:
                         if kept+boxes==snapshot:
                             self.status.set(f'Nothing to add · {stats["covered_cells"]:,} cells already covered by existing boxes');close();return
                         self.checkpoint();self.shapes=kept+boxes;self.active=len(kept) if boxes else (0 if kept else None);self.refresh_shapes()
-                        summary=f'Condensed {stats.get("initial_boxes",stats["boxes_before_condensing"])} → {len(boxes)} boxes · {stats["cell_size"]:g} cm grid · Ctrl+Z to undo'
+                        summary=f'Condensed {stats.get("initial_boxes",stats["boxes_before_condensing"])} → {len(boxes)} boxes ({stats["angled"]} angled) · {stats["cell_size"]:g} cm grid · Ctrl+Z to undo'
                         self.status.set(summary);close()
                         if not stats['interior_cells']:messagebox.showinfo('Surface collision added','No enclosed interior was found at this resolution. Collision was added around the mesh surfaces. Open meshes are not automatically sealed.',parent=self.root)
                         return
@@ -297,7 +349,7 @@ class Editor:
     def merge_collisions(self,simplify=False):
         if not self.doc:return
         self.apply();source=self.doc;snapshot=copy.deepcopy(self.shapes)
-        dialog=tk.Toplevel(self.root);dialog.title('Simplify collision' if simplify else 'Merge for physics performance');dialog.transient(self.root);dialog.resizable(False,False)
+        dialog=tk.Toplevel(self.root);dialog.title('Simplify collision' if simplify else 'Merge for physics performance');dialog.transient(self.root.winfo_toplevel());dialog.resizable(False,False)
         panel=ttk.Frame(dialog,padding=18);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='Coarse collision with fewer pieces' if simplify else 'Combine overlapping boxes into convex pieces',font=('Segoe UI',12,'bold')).pack(anchor='w')
         ttk.Label(panel,text=('Replace active collision, including hulls, with a few broad boxes.\nLower targets remove detail and can fill cabin or cargo openings.\nUses the current collision as its outline; does not copy Bear geometry.\n\nUndo restores the original collision. Mass/handling may change.\nActual performance gains require an in-game test.' if simplify else 'Merges boxes with different rotations, then cooks real PhysX hulls.\nKeeps separate pieces where a single hull would close large openings.\nSmall changes to the surface are allowed within the settings below.\n\nFewer shapes can help physics performance, but FPS gains are not guaranteed.\nReview the preview before exporting; Ctrl+Z restores everything.'),justify='left').pack(anchor='w',pady=10)

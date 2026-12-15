@@ -1,4 +1,4 @@
-const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Boxes','Tune','Frame','Fit','Move'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
+const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Collision','Tune','Frame','Fit','Move'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
 let fitted=[]
 const preview=$('#preview')
 preview.onchange=()=>{if(assets.stock)run()}
@@ -45,6 +45,7 @@ $('#undoProject').onclick=()=>historyStep(false)
 $('#redoProject').onclick=()=>historyStep(true)
 document.addEventListener('change',()=>{if(!busy&&(!assets.stock||state.settings.sockets))checkpoint()})
 window.addEventListener('keydown',e=>{
+ if(document.body.classList.contains('editing'))return
  if(trace||dialog.open||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,[contenteditable]'))return
  const k=e.key.toLowerCase()
  if(k==='y'||k==='z'){e.preventDefault();historyStep(k==='y'||e.shiftKey)}
@@ -73,32 +74,63 @@ function assemblyUI(){
  if(fitNote)label(fitNote)
 }
 let collisionIndex=0
-function collisionEditor(data,key){
- const frame=document.createElement('iframe')
- frame.title='Collision Workshop'
- frame.src='./collision/index.html'
- frame.vehicleDoc=data
- frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:none;z-index:500;background:#101820'
- const cancel=button(document.body,'Close collision editor',()=>frame.dismiss())
- cancel.style.cssText='position:fixed;right:16px;bottom:12px;z-index:501'
- frame.dismiss=()=>{frame.remove();cancel.remove();status('')}
- frame.applyShapes=shapes=>{
-  frame.dismiss()
-  ;(state.settings.collisionParts??={})[key]={geometry:data.geometry,shapes}
-  run()
- }
- frame.onload=()=>{if(frame.contentDocument?.getElementById('export')?.textContent==='Apply to vehicle')cancel.remove()}
- document.body.append(frame)
- frame.focus()
- frame.addEventListener('load',()=>frame.contentWindow.focus(),{once:true})
+let queuedCollision=false,collisionUI
+async function loadCollisionUI(){
+ const space=$('#collisionSpace')
+ const root=space.shadowRoot||space.attachShadow({mode:'open'})
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.10.1'),fetch('./collision/workspace.html?v=0.10.1')])
+ if(!response.ok)throw Error('Could not load collision tools')
+ root.innerHTML=await response.text()
+ const css=document.createElement('link')
+ css.rel='stylesheet'
+ css.href='./collision/web/style.css?v=0.10.1'
+ await new Promise((resolve,reject)=>{
+  css.onload=resolve
+  css.onerror=()=>reject(Error('Could not load collision styles'))
+  root.prepend(css)
+ })
+ return mount(root)
 }
+async function collisionEditor(data,key){
+ const space=$('#collisionSpace')
+ const dismiss=()=>{
+  space.hidden=true
+  document.body.classList.remove('editing')
+  $('#modeLabel').hidden=true
+  status('')
+  render()
+  requestAnimationFrame(draw)
+ }
+ document.body.classList.add('editing')
+ space.hidden=false
+ $('#modeLabel').hidden=false
+ try{
+  collisionUI??=await loadCollisionUI()
+  collisionUI({vehicleDoc:data,label:labels[parts.indexOf(key)],dismiss,applyShapes(shapes){
+   ;(state.settings.collisionParts??={})[key]={geometry:data.geometry,shapes}
+   dismiss()
+   run()
+  }})
+ }catch(e){dismiss();status(e.message)}
+}
+function launchCollision(){
+ if(trace)return status('Apply or cancel the cut before editing collision.')
+ if(busy){queuedCollision=true;return status('Opening collision after the preview finishes…')}
+ if(tab!==2)collisionIndex=part
+ tab=2
+ selected=0
+ render()
+ if(assets.stock)run(false,null,null,false,parts[collisionIndex])
+ else status('Choose the original game PAK to start editing collision.')
+}
+$('#collisionLaunch').onclick=launchCollision
 function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null){
  if(state.settings.sockets)checkpoint()
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker)worker=new Worker('./worker.js?v=0.10.0')
- const finish=()=>{busy=false;if(pending){pending=false;run()}}
+ if(!worker)worker=new Worker('./worker.js?v=0.10.1')
+ const finish=()=>{busy=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
  worker.onmessage=({data})=>{
@@ -126,7 +158,9 @@ function render(){
  let key=parts[part],p=state.parts[key],s=state.settings
  $('#title').textContent=labels[part];$('#car').value=state.car;$('#count').textContent=parts.filter(n=>fitted.includes(n)||state.parts[n]||s.fit?.[n]).length+' / 8'
  $('#parts').replaceChildren();labels.forEach((n,i)=>button($('#parts'),(fitted.includes(parts[i])||state.parts[parts[i]]||s.fit?.[parts[i]]?'●  ':'○  ')+n,()=>{let refresh=!!trace||tab===4;trace=null;part=i;tab=0;render();if(refresh)run()},part===i?'active':''))
- $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{let refresh=!!trace||!!assets.stock&&(i===4||tab===4);trace=null;tab=i;if(tab===5&&(part===0||part>6))part=1;selected=0;render();if(refresh)run()},tab===i?'active':''))
+ $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{let refresh=!!trace||!!assets.stock&&(i===4||tab===4);trace=null;if(i===2&&tab!==2)collisionIndex=part;tab=i;if(tab===5&&(part===0||part>6))part=1;selected=0;render();if(refresh)run()},(tab===i?'active ':'')+(i===2?'collisionTab':'')))
+ const target=tab===2?collisionIndex:part
+ $('#collisionHint').textContent=labels[target]+(s.collisionParts?.[parts[target]]?' · edited':' · edit shapes')
  controls.replaceChildren();markers=[]
  if(!assets.stock){controls.innerHTML='<h3>Load the original game</h3><p>Choose UnderTheSandREDUX-WindowsNoEditor.pak in Content/Paks. The editor reads the stock Hamster locally. No mods needed.</p>'}
  button(controls,assets.stock?'Change game PAK':'Choose game PAK',()=>file('.pak',f=>{setStock(f);render();run()}))
@@ -153,12 +187,12 @@ function render(){
  }
  markers=Object.values(s.sockets).map((v,i)=>[v,null,i===selected])
  }else if(tab===2&&s.collision){
- const levels=['Stock','Light','Balanced','Detailed']
+ const levels=['Stock','Light','Balanced','Detailed','Sloped']
  select('Automatic collision / fitted parts',levels,levels.indexOf(s.autoCollision||'Stock'),(_,v)=>{s.autoCollision=v;run()})
  label(Object.values(automatic).reduce((sum,a)=>sum+a.length,0)+' automatic boxes · teal')
  const key=parts[collisionIndex],saved=s.collisionParts?.[key]
  select('Collision component',labels.map((n,i)=>n+(s.collisionParts?.[parts[i]]?' · edited':'')),collisionIndex,i=>{collisionIndex=i;render()})
- button(controls,'Open Collision Workshop',()=>run(false,null,null,false,key))
+ button(controls,'Open Collision Workshop',launchCollision,'gold')
  if(saved){
   const active=saved.shapes.filter(x=>x.mode!=='NoCollision')
   label(active.length+' active · '+active.filter(x=>x.mass).length+' contribute to mass')
@@ -191,6 +225,8 @@ $('#car').onchange=e=>{state.car=e.target.value;delete state.settings.sockets;de
 $('#build').onclick=()=>{
  let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
  function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
+ const edited=Object.keys(s.collisionParts||{}).length
+ button(m,'Review collision · '+edited+' of 8 customized',()=>{dialog.close();launchCollision()},'active')
  source('stock','Stock WindowsNoEditor')
  select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
  if(s.active)source('mods','Active patches ('+assets.mods.length+')',true)
@@ -200,11 +236,11 @@ $('#build').onclick=()=>{
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
 $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];forgetFit();preview.selectedIndex=0;resetHistory();state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
-$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>In Boxes, choose a component and open Collision Workshop. Apply to vehicle replaces that component’s collision. Inspect the result in Move and save your project. Reset restores the current base generation settings.</p><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import models or a ZIP. Review suggested assignments. Use Auto Assemble to preserve shared coordinates or Smart fit for loose panels. Check your fit in Move and review unchanged stock panels in Full build. Auto shows your imported body with a teal chassis reference. Use Frame to choose a base. Full build shows the panels and stock geometry included in the export. Fit selects a stock panel or traces an outline with up to 128 points on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Boxes fits collision to custom parts. Fit → Suggest cut proposes an editable outline on a fused panel. Drag corners, then Apply cut. Move → Check body clearance samples panel travel against the body. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
+$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>In Collision, choose a component and open Collision Workshop. Apply to vehicle replaces that component’s collision. Inspect the result in Move and save your project. Reset restores the current base generation settings.</p><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import models or a ZIP. Review suggested assignments. Use Auto Assemble to preserve shared coordinates or Smart fit for loose panels. Check your fit in Move and review unchanged stock panels in Full build. Auto shows your imported body with a teal chassis reference. Use Frame to choose a base. Full build shows the panels and stock geometry included in the export. Fit selects a stock panel or traces an outline with up to 128 points on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Collision fits collision to custom parts. Fit → Suggest cut proposes an editable outline on a fused panel. Drag corners, then Apply cut. Move → Check body clearance samples panel travel against the body. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.10.0')
+ const w=new Worker('./worker.js?v=0.10.1')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

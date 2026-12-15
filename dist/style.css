@@ -9,3 +9,13 @@ nav button{flex:1 0 21%}
 .wordmark{line-height:1.12;white-space:nowrap}
 .wordmark small{display:block;margin:4px 0 0;padding:0;border:0;color:#ffbd78;letter-spacing:1.35px;font-size:11px}
 @media(max-width:850px){header{height:auto;flex-wrap:wrap;padding:8px 14px}.actions{flex-wrap:wrap}}
+
+#collisionLaunch{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;font-size:13px;font-weight:650;padding:11px 3px;color:#ffbd73;background:#3b3025;border-color:#86582d}
+#collisionLaunch:hover,nav .collisionTab.active{background:#ffae5a;color:#25190c}
+#collisionHint{margin:6px 0 14px;font-size:12px;color:#aab4ba;text-align:center}
+nav .collisionTab{color:#ffbd73;border-color:#86582d}
+#modeLabel{margin-left:auto;color:#ffbd73;font-weight:600}
+body.editing{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body.editing>header{flex:none}
+body.editing .actions,body.editing>main{display:none}
+#collisionSpace{flex:1;min-height:0;overflow:auto}

@@ -74,9 +74,9 @@ function drawCollision(proj,path,poses){
  }
  for(let [key,items] of Object.entries(automatic)){
   let pivot=key==='Body'?[0,0,0]:state.settings.sockets[hinges[parts.indexOf(key)]]
-  for(let [v,d] of items){
+  for(let [v,d,r] of items){
    const points=Array.from({length:8},(_,i)=>{
-    const local=v.map((x,j)=>x+pivot[j]+d[j]*(i&1<<j?.5:-.5))
+    const local=boxVertex(v,d,i,r).map((x,j)=>x+pivot[j])
     return proj(poses[key]?poses[key](local):local)
    })
    for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,'#54e2d5')

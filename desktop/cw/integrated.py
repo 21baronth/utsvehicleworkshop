@@ -10,6 +10,7 @@ class VehicleEditor(Editor):
 
     def __init__(self,root,doc,part,saved,commit):
         data=vc.edit_data(doc,saved)
+        self.part=part
         super().__init__(root)
         self.commit=commit
         self.doc=doc
@@ -21,10 +22,8 @@ class VehicleEditor(Editor):
         self.asset_info.set(doc.key)
         self.refresh_shapes()
         self.fit()
-        root.title('Collision Workshop | '+part)
         self.status.set('Mesh changed. Review the fit before applying.' if data['changed'] else part+' | Apply replaces collision for this part only.')
-        root.transient(root.master)
-        root.grab_set()
+        self.canvas.focus_set()
 
     def scan(self):
         # Changing the PhysX installation must never replace the fitted vehicle.

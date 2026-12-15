@@ -59,7 +59,10 @@ def run(action, data):
         payload = make_patch_pak(current.build(shapes))
         Path('/patch.pak').write_bytes(payload)
         return {}
-    if action == 'simplify':
+    if action == 'slope':
+        from .angled import angled_box
+        result=angled_box(shapes,data['indices'],data.get('vertices'))
+    elif action == 'simplify':
         result, _ = protect_locked(simplify, shapes, data['limit'])
     elif action == 'merge':
         result, _ = protect_locked(merge_all_collisions, shapes)
@@ -75,7 +78,7 @@ def run(action, data):
             raise ValueError('Open a PAK with a visible vehicle mesh to generate boxes.')
         kept = [s for s in shapes if not (data['replace'] and not s.get('locked') and s.get('generated') == 'wireframe-fill')]
         boxes, _ = generate_compact_collision(mesh.vertices, mesh.triangles, data['cell'],
-                    min(512, 1000-len(kept)), existing_shapes=kept, target_boxes=data['limit'])
+                    min(512, 1000-len(kept)), existing_shapes=kept, target_boxes=data['limit'], slopes=data.get('slopes',True))
         result = kept + boxes
     else:
         raise ValueError('Unknown tool')

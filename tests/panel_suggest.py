@@ -119,6 +119,6 @@ def check(veh,out):
     root.destroy()
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as t:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.0.zip') as z:z.extractall(t)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.1.zip') as z:z.extractall(t)
         sys.path.insert(0,t)
         check(*[Path(p).resolve() for p in sys.argv[1:]])

@@ -1,8 +1,10 @@
-import {icon} from './icons.js';
+import {icon,decorate} from './icons.js';
 import {scene} from './scene.js';
 import {starter,part} from './model.js';
 
-const $=id=>document.getElementById(id);
+export function mount(root){
+decorate(root);
+const $=id=>root.getElementById(id);
 const escapeText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone=structuredClone;
 const kinds=['Box','Sphere','Capsule','Convex'];
@@ -52,7 +54,7 @@ function menu(e,options){
   m.style.left=Math.max(4,Math.min(innerWidth-m.offsetWidth-5,x))+'px';
   m.style.top=Math.max(4,Math.min(innerHeight-m.offsetHeight-5,y))+'px';
 }
-document.addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true});
+root.addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true});
 function record(shapes=doc.shapes,index=selected){
   undo.push({shapes:clone(shapes),index});if(undo.length>80)undo.shift();redo=[];dirty=true;
 }
@@ -86,7 +88,7 @@ function list(){
 }
 function rounded(n){return Number(n.toFixed(4))}
 function syncFields(){
-  document.querySelectorAll('[data-field]').forEach(input=>{
+  root.querySelectorAll('[data-field]').forEach(input=>{
     const field=input.dataset.field,j=input.dataset.index;
     input.value=rounded(j==null?current()[field]:current()[field][j]);
   });
@@ -160,7 +162,7 @@ $('filter').oninput=list;$('add').onclick=e=>menu(e,addOptions(view.center()));
 $('remove').onclick=remove;$('duplicate').onclick=duplicate;
 $('undo').onclick=()=>history(undo,redo);$('redo').onclick=()=>history(redo,undo);
 $('fit').onclick=view.fit;$('focus').onclick=view.focus;
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view.look(b.dataset.view));
+root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view.look(b.dataset.view));
 $('display').onclick=()=>{
   const d=view.display;
   modal('Viewport display',['model','wire','grid','all','disabled'].map((key,i)=>'<label class="check"><input type="checkbox" id="d-'+key+'" '+(d[key]?'checked':'')+'>'+['Vehicle model','Wireframe','Ground grid','All collision parts','Disabled parts'][i]+'</label>').join('')+'<p>Vehicle opacity <span id="percent">'+d.opacity+'%</span></p><input type="range" id="opacity" min="0" max="100" value="'+d.opacity+'"><button class="wide" id="done">Done</button>');
@@ -174,7 +176,7 @@ function work(action,data,message){
   }
   if(working)return Promise.reject(Error('A file operation is already running.'));
   working=true;$('activity').textContent=message;$('busy').hidden=false;
-  worker??=new Worker('./web/worker.js');
+  worker??=new Worker(new URL('./worker.js?v=0.10.1',import.meta.url));
   return new Promise((resolve,reject)=>{
     worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.result);
     worker.onerror=e=>reject(Error(e.message||'Could not start the local PAK reader. Check your internet connection.'));
@@ -277,6 +279,32 @@ $('export').onclick=async()=>{
   }catch(e){error(e.message)}
 };
 $('tools').onclick=e=>menu(e,[['Generate from mesh',()=>tool('fill'),'layers',doc.demo],['Merge exact boxes',()=>tool('merge'),'cube'],['Simplify collision',()=>tool('simplify'),'tools'],null,['Delete all unlocked',()=>tool('clear'),'trash']]);
+$('slope').onclick=()=>{
+  const rows=doc.shapes.map((s,i)=>{
+    if(s.kind!=='Box'||s.locked||!enabled(s))return '';
+    return '<label class="check"><input type="checkbox" value="'+i+'" '+(i===selected?'checked':'')+'>'+
+      (i+1)+' · '+escapeText(s.label)+' · '+s.center.map(Math.round).join(', ')+' cm · '+s.mode+(s.mass?' + mass':'')+'</label>';
+  }).join('');
+  modal('Fit angled box','<p>Check the steps along one slope. The new box encloses their corners, including gaps. Match collision mode and mass. Locked shapes stay untouched.</p>'+
+    '<div id="steps">'+rows+'</div><button id="fitSteps" class="wide primary">Fit checked steps</button>'+
+    '<p>For a single sloping panel, fit directly to the entire mesh. Only checked boxes are replaced. Uncheck all to add a new shape.</p><button class="wide" id="fitMesh">Fit entire mesh</button>');
+  async function fit(mesh){
+    const indices=[...$('steps').querySelectorAll(':checked')].map(input=>Number(input.value));
+    try{
+      const data={shapes:doc.shapes,indices};
+      if(mesh)data.vertices=doc.vertices;
+      const result=await work('slope',data,'Fitting angled box…');
+      close();record();doc.shapes=result.shapes;select(doc.shapes.length-1);view.focus();
+      notify('Preview · P/Y/R '+current().rotation.map(x=>x.toFixed(1)+'°').join(' / ')+' · Ctrl+Z to revert');
+    }catch(ex){
+      let msg=$('fitError');
+      if(!msg){msg=document.createElement('p');msg.id='fitError';$('content').append(msg)}
+      msg.textContent=ex.message;
+    }
+  }
+  $('fitSteps').onclick=()=>fit(false);
+  $('fitMesh').onclick=()=>fit(true);
+};
 function tool(action){
   const [title,info]={
     fill:['Generate from mesh','Fill the vehicle with boxes. Existing boxes count toward coverage. Large cells can seal small openings.'],
@@ -284,22 +312,24 @@ function tool(action){
     simplify:['Simplify collision','Replace unlocked collision with broader boxes. Small openings may close and vehicle handling can change.'],
     clear:['Delete all unlocked','Clear editable parts so you can start from scratch. Existing cooked hulls are disabled. Locked parts stay intact.']
   }[action];
-  modal(title,'<p>'+info+'</p>'+(['fill','simplify'].includes(action)?'<label>Target boxes<input id="limit" type="number" min="1" max="256" value="'+(action==='fill'?24:12)+'"></label>':'')+(action==='fill'?'<label>Cell size (cm)<input type="number" min="1" value="10" id="cell"></label><label class="check"><input type="checkbox" id="replace">Replace previous generated boxes</label>':'')+'<button id="perform" class="primary">'+title+'</button>');
+  modal(title,'<p>'+info+'</p>'+(['fill','simplify'].includes(action)?'<label>Target boxes<input id="limit" type="number" min="1" max="256" value="'+(action==='fill'?24:12)+'"></label>':'')+(action==='fill'?'<label>Cell size (cm)<input type="number" min="1" value="10" id="cell"></label><label class="check"><input type="checkbox" id="slopes" checked>Fit angled boxes on slopes</label><label class="check"><input type="checkbox" id="replace">Replace previous generated boxes</label>':'')+'<button id="perform" class="primary">'+title+'</button>');
   $('perform').onclick=async()=>{
     const limit=Number($('limit')?.value||12),cell=Number($('cell')?.value||10),replace=$('replace')?.checked;
     if(!Number.isInteger(limit)||limit<1||limit>256||cell<1)return error('Use 1–256 boxes and a cell size of at least 1 cm.');
     close();
     try{
       const result=action==='clear'?doc.shapes.filter(s=>s.locked||s.kind==='Convex'&&!s._cooked).map(s=>s.locked?s:{...s,mode:'NoCollision',_cleared:true}):
-        (await work(action,{shapes:doc.shapes,fingerprint:doc.fingerprint,cell,limit,replace},title+'…')).shapes;
+        (await work(action,{shapes:doc.shapes,fingerprint:doc.fingerprint,cell,limit,replace,slopes:$('slopes')?.checked},title+'…')).shapes;
       if(JSON.stringify(result)===JSON.stringify(doc.shapes))return notify('No changes needed with these settings.');
       const before=doc.shapes.filter(enabled).length;record();doc.shapes=result;select(result.findIndex(s=>!s.locked&&enabled(s)));
-      notify(before+' → '+result.filter(enabled).length+' active parts · Ctrl+Z to undo');
+      const count=result.filter(s=>s.generated==='wireframe-fill'&&s.rotation.some(Boolean)).length;
+      notify(before+' → '+result.filter(enabled).length+' active parts'+(action==='fill'?' · '+count+' angled fill boxes':'')+' · Ctrl+Z to undo');
     }catch(e){error(e.message)}
   };
 };
 $('help').onclick=()=>modal('Collision Workshop','<p>Start with <strong>Open PAK</strong> and choose a stock or mod vehicle file. Browser access stays local. For saved projects, select the original PAK again when prompted.</p><p>Drag empty space to orbit, right-drag to pan, and scroll to zoom. Click a part to focus. Drag it to move or drag a colored handle to resize. Hold Shift for one-axis moves or proportional resizing.</p><p>Arrows move along X and Y. Page Up and Page Down adjust Z. Shift gives a smaller step. Right-click to add or paste. F fits the vehicle. Ctrl+Z undoes a change.</p><p>Sample projects are for practice. Export PAK works on imported assets. To install a patch, close the game and move it beside the source PAK. Keep the original installed.</p><p>New PhysX convex hulls need the <a target="_blank" rel="noopener" href="https://github.com/21baronth/utscollisionworkshop">Windows editor</a>. Browser projects store the source filename. If moving to Windows, set the project’s source to the full local PAK path.</p>');
-window.addEventListener('keydown',e=>{
+root.addEventListener('keydown',e=>{
+  e.stopPropagation();
   if(e.key==='Escape'){$('menu').hidden=true;view.cancel();return}
   if(working||view.dragging()||$('dialog').open||e.target.matches('input,select,textarea'))return;
   const key=e.key.toLowerCase();
@@ -313,8 +343,15 @@ window.addEventListener('keydown',e=>{
   if(move){e.preventDefault();change(s=>s.center[move[0]]+=move[1]*step*(e.shiftKey?.1:1))}
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-const host=window.frameElement;
-if(host?.vehicleDoc){
+return host=>{
+  clipboard=null;
+  $('menu').hidden=true;
+  $('notice').textContent='';
+  $('component').textContent=host.label;
+  $('project').textContent='Load shapes';
+  $('save').textContent='Save shapes';
+  $('help').onclick=()=>modal('Collision Workshop','<p>Drag a shape to move it or use its handles to resize. Shift constrains movement. Drag empty space to orbit, right-drag to pan, and scroll to zoom.</p><p>Tools can generate boxes from the fitted mesh. Apply to vehicle replaces collision on this component. Inspect the result in Move and save your vehicle project.</p>');
+  $('viewport').focus();
   reset({...host.vehicleDoc,embedded:true});
   $('vehicle').disabled=true;
   $('vehicle').onclick=null;
@@ -330,4 +367,5 @@ if(host?.vehicleDoc){
     }catch(e){error(e.message)}
   };
   if(doc.changed)error('Mesh changed. Review the fit before applying these shapes again.');
-}else reset(doc);
+};
+}

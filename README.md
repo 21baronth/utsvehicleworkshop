@@ -1,10 +1,19 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.10.0. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.10.1. Experimental. Test on a backup save.
+
+## Version 0.10.1 — Angled collision
+
+Select a component and choose Collision Workshop under the main vehicle banner. In the browser, use the shortcut below Import or the Collision tab. Windows also has a banner shortcut. Apply to vehicle commits the preview as one project edit. Cancel returns to the vehicle.
+
+- Collision tools → Generate from mesh (Windows Tools → Generate collision) fits angled boxes by default. A thin sloping panel can become one box. On larger meshes, broad sloping faces get rotated boxes before the remaining cells are merged. Flat sections and uncertain slopes keep grid boxes. Smaller cells can reveal more detail. Turn off Fit angled boxes on slopes to keep the grid layout. A Windows budget of 0 uses exact grid merging.
+- To regenerate earlier fills, check Replace previous generated boxes (Windows calls these wireframe-fill boxes). Locked shapes and other existing collision are preserved. Check for overlap before applying. Generated fill boxes do not add mass.
+- Fit angled box lets you choose several steps with matching mode and mass. Fit selected steps encloses their corners and any gaps. Fit entire mesh fits the whole component and replaces only the checked boxes. Clear the selection first to add a box. Inspect the preview and use Undo if the fit covers an opening.
+- The optional Sloped setting in Collision uses Balanced generation with one-box fits for thin sloping panels. Hand-cut outlines keep the existing split logic. Review travel in Move.
 
 ## Version 0.10.0 — Collision Workshop
 
-Open Boxes, select the body, a door, hood, hatch (DoorTrunk) or windshield, then choose Open Collision Workshop. The editor works on the fitted component in local coordinates. Add boxes, spheres or capsules, edit hull transforms, move and resize shapes, set interaction and mass flags, or generate boxes from the mesh. Lock protects a shape from bulk edits and hides it in the shape editor. It still exports. Use NoCollision to disable it.
+Open Collision, select the body, a door, hood, hatch (DoorTrunk) or windshield, then choose Open Collision Workshop. The editor works on the fitted component in local coordinates. Add boxes, spheres or capsules, edit hull transforms, move and resize shapes, set interaction and mass flags, or generate boxes from the mesh. Lock protects a shape from bulk edits and hides it in the shape editor. It still exports. Use NoCollision to disable it.
 
 Apply to vehicle replaces that component's entire collision layout, including generated and manual boxes. Cancel discards the pending edit. Use Move with the collision overlay to inspect articulation. The outlines show enabled shapes, including locked ones. Shape colors indicate combined (teal), query (blue) or physics (gold) modes. The preview is geometric and does not simulate game physics.
 
@@ -30,7 +39,7 @@ The Fit editor highlights the cut surface in teal before applying. Turn Preview 
 
 Choose Free, Vertex, Edge or Grid 1 cm. Vertex and Edge snap to nearby features of the visible triangle. Round corner replaces a selected point with five editable points along a quadratic curve. On a symmetric body, apply a door cut, select its opposite door, start a trace and choose Mirror opposite cut. Inspect the mirrored outline before applying.
 
-Drag an X, Y or Z handle in Fit, Sockets or Boxes to move the selection along that axis. In Fit and Boxes, hold Shift while dragging a handle to change size or Ctrl to rotate. Adjustments to fitted panels rebuild on release. Orbit if an axis points toward the camera.
+Drag an X, Y or Z handle in Fit, Sockets or Collision to move the selection along that axis. In Fit and Boxes, hold Shift while dragging a handle to change size or Ctrl to rotate. Adjustments to fitted panels rebuild on release. Orbit if an axis points toward the camera.
 
 Undo edit and Redo edit (Ctrl+Z and Ctrl+Y outside text fields) cover up to 50 project edits in this session. While tracing, undo and redo act on outline points instead. Apply or cancel to return to project history. Opening a project starts a fresh history. Desktop projects reference local source files, so keep them accessible.
 
@@ -80,7 +89,7 @@ Spawn checks the ground ahead and then behind you. If all six spots are blocked 
 
 ### Automatic collision and movement
 
-Boxes selects Stock, Light, Balanced or Detailed. New projects start on Balanced. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
+Collision offers Stock, Light, Balanced, Detailed and Sloped. New projects start on Balanced. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
 
 Only fitted meshes get replacement boxes. Untouched stock parts and the windshield retain their original collision. The PAK keeps the indexed hull data but disables the old hulls on replaced parts. Generated shapes participate in mass and use simple collision for interaction checks. The approximation can span small gaps, mirrors, wheel arches or thin trim and can change handling. Inspect the overlay and test in a copied save.
 
@@ -118,13 +127,13 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.0.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.1.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 
 Select the game's original `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak`. The editor reads the stock Hamster directly. No external vehicle mod is needed. No game files are bundled.
 
-Import an OBJ into **Body**. Choose **Replace whole part** to replace all body geometry or **Replace paint** to retain stock trim. Doors, hood, hatch and windshield are separate interactive parts. Unchanged parts keep their stock meshes. Adjust scale, orientation, sockets, extra collision boxes and tuning. Choose Stock under Boxes to keep the original collision. Migrating an Outback or Huntress project to the Hamster base resets sockets and collision boxes.
+Import an OBJ into **Body**. Choose **Replace whole part** to replace all body geometry or **Replace paint** to retain stock trim. Doors, hood, hatch and windshield are separate interactive parts. Unchanged parts keep their stock meshes. Adjust scale, orientation, sockets, extra collision boxes and tuning. Choose Stock under Collision to keep the original collision. Migrating an Outback or Huntress project to the Hamster base resets sockets and collision boxes.
 
 **Clean game** is the default. For installed builds include all active patches in the web editor. The output overrides BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Rebuild in installation order if the mod stack changes.
 

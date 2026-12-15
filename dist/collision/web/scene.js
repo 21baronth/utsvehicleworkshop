@@ -11,6 +11,7 @@ function dispose(group){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});group.clear();
 }
 export function scene(host,api){
+  const root=host.getRootNode();
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));host.append(renderer.domElement);
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,100000);
@@ -28,7 +29,7 @@ export function scene(host,api){
     if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{
       scheduled=false;renderer.render(world,camera);
       const c=new V(0,0,0).project(camera);
-      document.querySelector('#axis').innerHTML='<svg width="80" height="80">'+axes.map((v,i)=>{
+      root.querySelector('#axis').innerHTML='<svg width="80" height="80">'+axes.map((v,i)=>{
         const p=v.clone().project(camera),x=(p.x-c.x)*width/zoom*24,y=-(p.y-c.y)*height/zoom*24;
         const col='#'+colors[i].toString(16);
         if(Math.hypot(x,y)<7)return '';
@@ -54,7 +55,7 @@ export function scene(host,api){
   }
   function look(which){
     [yaw,pitch]=({orbit:[-0.98,.41],side:[-Math.PI/2,0],front:[0,0],top:[-Math.PI/2,Math.PI/2-.00001]})[which];
-    document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===which));update();
+    root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===which));update();
   }
   function settings(){
     grid.visible=display.grid; model.visible=display.model;
@@ -159,7 +160,7 @@ export function scene(host,api){
     if(!d.moved&&Math.hypot(x,y)<3)return;d.moved=true;
     if(d.kind==='orbit'){
       yaw=d.yaw-x*.008;pitch=Math.max(-1.56,Math.min(1.56,d.pitch+y*.008));
-      document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==='orbit'));update();return;
+      root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==='orbit'));update();return;
     }
     if(d.kind==='pan'){target.copy(d.target).sub(delta(x,y));update();return}
     const s=structuredClone(d.original);
@@ -214,6 +215,7 @@ export function scene(host,api){
     target.add(new V(...before).sub(new V(...cast(e).point)));update();
   };
   new ResizeObserver(()=>{
+    if(!host.clientWidth||!host.clientHeight)return;
     const first=width===1;width=host.clientWidth;height=host.clientHeight;
     renderer.setSize(width,height,false);if(first)fit();else update();
   }).observe(host);
