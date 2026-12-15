@@ -224,7 +224,7 @@ function fitUI(s){
   button(controls,'Round corner',()=>cutCommand('Round'))
   if(part<=4&&s.fit[parts[part%2?part+1:part-1]]?.outline)
    button(controls,'Mirror opposite cut',()=>cutCommand('Mirror'))
-  numbers('Interior lining (cm, 0 disables)',[trace.thickness],([v])=>trace.thickness=v)
+  numbers('Lining (cm, 0 uses Move setting)',[trace.thickness],([v])=>trace.thickness=v)
   button(controls,'Find seams',()=>{
    if(!worker||busy||trace.length<3)return status('Wait for the preview and mark at least three points.')
    clearTimeout(highlightTimer)

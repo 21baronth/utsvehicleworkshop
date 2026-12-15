@@ -1,4 +1,14 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.20.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.21.0   |   Windows   |   Experimental
+
+## Version 0.21.0 — Panel checks
+
+Move automatically backs thin imported and cut panels by 1.5 cm, including
+older cuts with zero thickness. Turn off Auto-back to retain bare skins.
+Manual positive lining thickness takes priority. Check body clearance in
+Move, then step through crossings or play the cycle. Gold rings show possible
+contact and red marks the current angle. Review stock panel warnings in
+Full build. Review trunk lining and apply it only if the cargo floor is open.
+Checks use samples and can miss small details. Check collision separately.
 
 ## Version 0.20.0 — Workspace
 

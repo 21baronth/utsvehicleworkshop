@@ -13,7 +13,41 @@ function setTravel(amount){
  }
  draw()
 }
+let contacts={},contactIndex=0,fitNotes=[],cargoAlert=false
+function crossings(){
+ return Object.entries(contacts).flatMap(([key,rows])=>
+  [...new Set(rows.map(([angle])=>angle))].sort((a,b)=>a-b).map(a=>[key,a]))
+}
+function nextCrossing(refresh=true){
+ pauseMotion()
+ const items=crossings()
+ contactIndex=(contactIndex+1)%items.length
+ const [key,degrees]=items[contactIndex]
+ travel={[key]:degrees*100/Math.abs(motionSpec[key][1])}
+ if(refresh)render()
+}
+function drawContacts(proj){
+ if(tab!==6)return
+ ctx.save()
+ ctx.lineWidth=2
+ for(const [key,rows] of Object.entries(contacts)){
+  const current=(travel[key]||0)*Math.abs(motionSpec[key][1])/100
+  for(const [degrees,point] of rows){
+   const [x,y]=proj(point),hot=Math.abs(current-degrees)<=2
+   ctx.beginPath();ctx.arc(x,y,hot?8:4,0,2*Math.PI)
+   if(hot){ctx.fillStyle='#fc414d';ctx.fill()}
+   ctx.strokeStyle=hot?'#fff':'#ffbf59';ctx.stroke()
+  }
+ }
+ ctx.restore()
+}
 function motionUI(){
+ const toggle=document.createElement('input')
+ toggle.type='checkbox';toggle.checked=state.settings.autoBacking!==false
+ toggle.onchange=()=>{pauseMotion();state.settings.autoBacking=toggle.checked;run()}
+ label(' Auto-back single-sided panels').prepend(toggle)
+ for(const note of fitNotes)label(note)
+ if(cargoAlert)button(controls,'Review trunk lining',()=>{pauseMotion();openInterior('trunk')},'gold')
  label('Preview opening · closed meshes export')
  for(let [key,[axis,end]] of Object.entries(motionSpec)){
   let row=label(labels[parts.indexOf(key)]),slider=document.createElement('input'),read=document.createElement('output')
@@ -37,8 +71,14 @@ function motionUI(){
  },'gold')
  play.id='cycle'
  button(controls,overlay?'Hide collision boxes':'Show collision boxes',()=>{overlay=!overlay;render()})
- button(controls,'Check body clearance',()=>{pauseMotion();run(false,null,null,true)})
+ button(controls,'Check body clearance',()=>{pauseMotion();preview.value='Full build';run(false,null,null,true)})
  if(contactNote)label(contactNote)
+ const items=crossings()
+ if(items.length){
+  const [key,degrees]=items[contactIndex]
+  button(controls,labels[parts.indexOf(key)]+' '+degrees+'° · Next ('+(contactIndex+1)+'/'+items.length+')',()=>nextCrossing(),'gold')
+  label('Gold rings mark sampled crossings. Red marks contact near the current angle.')
+ }
  label('Preview only. Panels reload closed in game.')
 }
 let overlay=false

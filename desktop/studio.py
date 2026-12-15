@@ -35,11 +35,11 @@ def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False,surface=No
                 scene.append((color,[tuple(a+b for a,b in zip(p,offset)) for p,n,uv in tri]))
     return scene
 
-import interior,engine_bay
+import interior,engine_bay,fit_checks
 def prepare_geometry(obj,files,parts,s):
     """Retain one fitted model. Snapshot mutable editor controls, never the triangle arrays."""
     inputs=(parts,bool(obj.image and obj.texture_on.get()),
-            {k:s.get(k) for k in ('named','align','shell','fit','doorCount','Wheelbase','Track','Height')},
+            {k:s.get(k) for k in ('autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height')},
             {k:s['sockets'].get(k) for k in ANCHOR.values()})
     prev=getattr(obj,'_prepared',None)
     if prev and prev[0] is obj.orig and prev[1]==inputs and all(
@@ -47,7 +47,13 @@ def prepare_geometry(obj,files,parts,s):
         return prev[3],prev[4]
     separated={} if s.get('named') or parts.get('Body',{}).get('objects') else None
     groups={part:Studio.geometry(obj,part,item,separated) for part,item in parts.items()}
-    fit_parts(files,obj.orig,groups,s,ANCHOR,rotated,separated)
+    backed=[]
+    fit_parts(files,obj.orig,groups,s,ANCHOR,rotated,separated,backed)
+    report={}
+    if 'Body' in parts:
+        custom=set(parts)|set(separated or {})|set(s.get('fit',{}))
+        report=fit_checks.inspect_fit(groups,obj.orig,s,ANCHOR,custom,inactive_doors(s))
+    obj.fit_report=dict(report,backed=backed)
     sources={item['path']:obj.cache[item['path']] for item in parts.values()}
     obj._prepared=(obj.orig,deepcopy(inputs),sources,groups,separated)
     return groups,separated
@@ -123,7 +129,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.20.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.21.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -232,11 +238,17 @@ class Studio(App):
         for title,fn in [('Suggest cut',self.suggest_cut),('Trace',self.trace_start),('Apply cut',self.trace_done),('Cancel',self.cancel_trace)]:
             ttk.Button(row,text=title,width=10,command=lambda f=fn:self.guard(f)).pack(side='left',expand=True)
         self.lining=tk.BooleanVar()
-        ttk.Checkbutton(panel,text='Add 1.5 cm interior lining',variable=self.lining).pack(anchor='w')
+        ttk.Checkbutton(panel,text='Force 1.5 cm lining (auto in Move)',variable=self.lining).pack(anchor='w')
         label(panel,'Click edges to insert. Right-drag to orbit during cuts.')
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
         self.sliders={};self.opening={};self.readouts={};self.play_id=None
+        self.contacts={}
+        self.auto_back=tk.BooleanVar(value=True)
         self.overlay=tk.BooleanVar()
+        ttk.Checkbutton(motion,text='Auto-back single-sided panels',variable=self.auto_back,command=self.refresh).pack(anchor='w')
+        self.fit_notes=ttk.Label(motion,wraplength=275,foreground='#efb36a')
+        self.fit_notes.pack(anchor='w')
+        self.trunk_fix=ttk.Button(motion,text='Review trunk lining',command=lambda:self.edit_interior('trunk'))
         label(motion,'Preview opening / closed meshes export')
         for part,title in zip(SWING,['Front left','Front right','Rear left','Rear right','Hood','Hatch']):
             line=ttk.Frame(motion);line.pack(fill='x',pady=4)
@@ -254,7 +266,8 @@ class Studio(App):
         self.play_button.pack(fill='x',pady=3)
         ttk.Checkbutton(motion,text='Show collision shapes',variable=self.overlay,command=self.draw).pack(anchor='w')
         button(motion,'Check body clearance',self.check_clearance)
-        self.contact=ttk.Label(motion,wraplength=300);self.contact.pack(anchor='w')
+        self.contact=ttk.Label(motion,wraplength=275);self.contact.pack(anchor='w')
+        self.jump=ttk.Button(motion,text='Next crossing',command=self.next_contact)
         label(motion,'Preview only. Panels reload closed in game.')
         self.project_past=[];self.project_future=[];self.current_edit=None;self.replaying=False
         bar=ttk.Frame(r);bar.pack(fill='x')
@@ -904,7 +917,7 @@ class Studio(App):
         self.doors.current(4);self.cabin.current(1)
         self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
-        self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
+        self.auto_back.set(True);self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
         self.rotations={n:r[:] for n,(_,r) in self.files.layouts['Hamster']['bay'].items()}
         self.base.current(0);self.bay.current(0);self.base_read()
         for part in PARTS:
@@ -1077,7 +1090,7 @@ class Studio(App):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
-        return dict(s,engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1131,15 +1144,41 @@ class Studio(App):
         return g
     def check_clearance(self):
         self.stop_play()
-        self.contact.config(text=clearance_note(clearance(self.groups,self.orig,self.positions,ANCHOR,rotated,inactive_doors(self.settings()))))
+        self.preview.set('Full build')
+        self.update()
+        self.contacts={}
+        hits=clearance(self.groups,self.orig,self.positions,ANCHOR,rotated,inactive_doors(self.settings()),self.contacts)
+        self.contact.config(text=clearance_note(hits))
+        if hits:
+            self.contact_index=-1
+            self.jump.pack(fill='x')
+            self.next_contact()
+        else:self.draw()
+    def next_contact(self):
+        self.stop_play()
+        choices=[(k,a) for k,rows in self.contacts.items() for a in sorted(set(v for v,p in rows))]
+        self.contact_index=(self.contact_index+1)%len(choices)
+        k,a=choices[self.contact_index]
+        for name,var in self.opening.items():var.set(100*a/abs(SWING[k][1]) if name==k else 0)
+        self.jump.config(text=f'{fit_checks.TITLES[k]} {a:g}°  ·  Next ({self.contact_index+1}/{len(choices)})')
+        self.pose()
     def update(self):
-        self.contact.config(text='')
         managed=self.parts.get('Body',{}).get('objects')
         self.split_control.configure(state='disabled' if managed else 'normal',text='Split by Object Manager' if managed else 'Split named parts / omit wheels')
         settings=self.settings()
         if self.trace is not None:
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         self.groups,separated=prepare_geometry(self,self.files,self.parts,settings)
+        if getattr(self,'checked_groups',None) is not self.groups:
+            self.checked_groups=self.groups
+            self.contacts={}
+            self.jump.pack_forget()
+            self.contact.config(text='')
+        notes=fit_checks.messages(self.fit_report,self.interior)
+        self.fit_notes.config(text='\n'.join(notes))
+        if self.fit_report.get('cargo') and not self.interior.get('trunk'):
+            self.trunk_fix.pack(after=self.fit_notes,fill='x')
+        else:self.trunk_fix.pack_forget()
         if self.trace is None:self.route_cache.clear()
         disabled=inactive_doors(settings)
         self.off_mounts={ANCHOR[k] for k in disabled}
@@ -1198,6 +1237,7 @@ class Studio(App):
         count=sum(map(len,self.generated.values()))+sum(map(len,self.custom_preview.values()))
         if 'Body' not in self.collisionParts:count+=len(self.collision)
         self.status.config(text='%s   /   %d triangles    ·    %d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.closed),len(self.parts),count))
+        if notes:self.status.config(text='Move  /  '+'   ·   '.join(notes))
         self.pose();self.checkpoint()
     def draw(self,fast=False):
         if self.trace is None:self.cutbar.pack_forget()
@@ -1248,6 +1288,15 @@ class Studio(App):
                 for n,(x,y) in enumerate(self.handles):
                     r=6 if n==self.vertex else 4
                     c.create_oval(x-r,y-r,x+r,y+r,fill='#70ffe9' if n==self.vertex else 'gold')
+        if tab==7:
+            for name,rows in self.contacts.items():
+                current=self.opening[name].get()*abs(SWING[name][1])/100
+                for degrees,point in rows:
+                    x,y=proj(point)[:2]
+                    hot=abs(current-degrees)<=2
+                    r=8 if hot else 4
+                    c.create_oval(x-r,y-r,x+r,y+r,outline='#fff' if hot else '#ffbf59',
+                                  fill='#fc414d' if hot else '',width=2)
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():
@@ -1322,6 +1371,7 @@ class Studio(App):
     def load_state(self,obj):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.auto_back.set(s.get('autoBacking',True))
         self.engine_bay=deepcopy(s.get('engineBay',{}))
         self.interior=deepcopy(s.get('interior',{}))
         self.collisionParts=deepcopy(s.get('collisionParts',{}))

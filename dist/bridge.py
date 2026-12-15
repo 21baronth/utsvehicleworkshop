@@ -92,7 +92,16 @@ def run(state,build=False):
   return json.dumps(dict(cw=vc.edit_data(doc,s.get('collisionParts',{}).get(part))))
  op=state.pop('panelAction',None)
  proposal=None
- note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled)) if state.get('checkClearance') else ''
+ if getattr(obj,'checked',None) is not groups:
+  obj.checked=groups
+  obj.contacts={}
+  obj.note=''
+ if state.get('checkClearance'):
+  obj.contacts={}
+  obj.note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled,obj.contacts))
+ interior_settings=s.get('interior',{})
+ notes=fit_checks.messages(obj.fit_report,interior_settings)
+ cargo=obj.fit_report.get('cargo') and not interior_settings.get('trunk')
  if op:
   part=op['part']
   if part not in PARTS[1:-1] or 'Body' not in state['parts']:raise ValueError('Import a body first')
@@ -146,4 +155,4 @@ def run(state,build=False):
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
  custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
  for key in custom:auto.pop(key,None)
- return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

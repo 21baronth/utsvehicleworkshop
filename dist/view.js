@@ -175,6 +175,7 @@ if(typeof trace!=='undefined'&&trace){
 }else if(typeof bodyCache!=='undefined'&&bodyCache){bodyCache=null;cutFaces=[];sampled.clear()}
 $('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag X, Y or Z to move the selected socket':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
+drawContacts(proj)
 projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
  if(dim){let points=Array.from({length:8},(_,i)=>proj(boxVertex(v,dim,i,rotation)));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
  ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,selected?6:3,0,7);ctx.fill();return [x,y]})

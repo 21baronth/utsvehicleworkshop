@@ -9,7 +9,7 @@ def projection(part):
     if part=='DoorTrunk':return 1,2,0,-1
     return 0,2,1,1 if part.endswith('Right') else -1
 
-def sample(body,part,us,vs):
+def sample(body,part,us,vs,layers=None):
     # Orthographic depth map. Only rasterize the projected bounds of each face.
     i,j,k,sign=projection(part)
     grid={}
@@ -31,6 +31,8 @@ def sample(body,part,us,vs):
                     t=((v-a[j])*bx-(u-a[i])*by)/det
                     if min(r,t,1-r-t)<-1e-6:continue
                     z=sign*(a[k]+r*(b[k]-a[k])+t*(c[k]-a[k]))
+                    if layers is not None:
+                        layers[x,y]=min(z,layers.get((x,y),1e20))
                     grid[x,y]=max(z,grid.get((x,y),-1e20))
     return grid
 
@@ -119,7 +121,7 @@ def backing(panel,part,thickness):
             out[slot].append(tuple((p,normal,uv) for p,_,uv in face))
     return out
 
-def clearance(groups,orig,positions,anchors,rotate,disabled=()):
+def clearance(groups,orig,positions,anchors,rotate,disabled=(),contacts=None):
     """Sweep a bounded sample of panel vertices and face centers against the body."""
     from motion import SWING,angle
     def dot(a,b):
@@ -146,14 +148,16 @@ def clearance(groups,orig,positions,anchors,rotate,disabled=()):
             if not 0<=u<=1:continue
             q=cross(s,b)
             v=dot(delta,q)/det
-            if 0<=v<=1-u and 1e-5<dot(c,q)/det<=1:return True
+            if 0<=v<=1-u:
+                fraction=dot(c,q)/det
+                if 1e-5<fraction<=1:return fraction
         return False
     mesh=tree([tuple(v[0] for v in t) for ts in groups.get('Body',orig['Body']).values() for t in ts])
     hits={}
     for name,(_,degrees) in SWING.items():
         if name in disabled:continue
         pivot=positions[anchors[name]]
-        faces=[t for ts in groups.get(name,orig[name]).values() for t in ts]
+        faces=[t for ts in groups.get(name,orig.get(name,{})).values() for t in ts]
         points=set()
         for t in faces[::max(1,(len(faces)+149)//150)]:
             points.update(tuple(v[0]) for v in t)
@@ -164,20 +168,29 @@ def clearance(groups,orig,positions,anchors,rotate,disabled=()):
             r=angle(name,percent)
             return [tuple(x+y for x,y in zip(rotate(v,r),pivot)) for v in samples]
         closed=previous=pose(0)
-        for step in range(1,17):
-            current=pose(100*step/16)
+        steps=32
+        for step in range(1,steps+1):
+            current=pose(100*step/steps)
+            count=0
             # Ignore the seated seam and hinge pins, where the closed panel
             # is expected to touch or slightly overlap the body.
             for start,a,b in zip(closed,previous,current):
                 displacement=sub(a,start)
                 if dot(displacement,displacement)<9:continue
-                if check(mesh,a,sub(b,a),bounds((a,b))):
-                    hits[name]=round(abs(degrees)*step/16,1)
-                    break
-            if name in hits:break
+                delta=sub(b,a)
+                t=check(mesh,a,delta,bounds((a,b)))
+                if not t:continue
+                degrees_at=round(abs(degrees)*(step-1+t)/steps,1)
+                hits[name]=min(hits.get(name,degrees_at),degrees_at)
+                if contacts is None:break
+                point=[round(x+t*d,2) for x,d in zip(a,delta)]
+                contacts.setdefault(name,[]).append([degrees_at,point])
+                count+=1
+                if count>=6:break
+            if name in hits and contacts is None:break
             previous=current
     return hits
 
 def clearance_note(hits):
     if not hits:return 'No body crossings found in sampled paths. Verify in game.'
-    return 'Possible body contact by '+', '.join('%s %g°'%(k,v) for k,v in hits.items())
+    return 'Sampled crossings near '+', '.join('%s %g°'%(k,v) for k,v in hits.items())

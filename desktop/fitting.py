@@ -435,7 +435,7 @@ def cabin_layout(groups,settings):
     return dict(drop=drop,trim=mode=='minimal' or drop>0,roof=roof)
 
 
-def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
+def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
     imported='Body' in groups
     spec=s.get('fit',{})
     size=s.get('shell',[100,100])
@@ -485,6 +485,13 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
         elif item.get('source'):
             key=item['source']
             groups[part]=orig[part] if key=='Hamster' else files.panel(key,part)
+        if (part in groups and not item.get('source') and not item.get('thickness')
+                and s.get('autoBacking',True)):
+            from fit_checks import skin_axis
+            axis=skin_axis(groups[part],part)
+            if axis:
+                groups[part]=backing(groups[part],axis,1.5)
+                if backed is not None:backed.append(part)
         if item or factor!=[1,1,1]:
             scale=[a*b/100 for a,b in zip(item.get('size',[100]*3),[1]*3 if auto or 'outline' in item else factor)]
             groups[part]=transform(groups.get(part,orig[part]),scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)

@@ -23,7 +23,7 @@ Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the ch
 2. **Import the body.** Select **Body → Import model or ZIP**. Check the suggested assignments, then run **Auto Assemble**. For a complete custom body, choose **Replace whole part**. Use **Full build** to spot stock panels that overlap your model.
 3. **Set the frame before cutting.** In **Frame**, choose a chassis layout, align the wheel centers and set the side door count. For a two-door coupe, choose the front pair. The hood and hatch have their own slots.
 4. **Fit the moving panels.** In **Fit**, use a separate mesh, choose a stock panel or trace one directly on the body. **Smart Surface Cut** follows folds and splits triangles. Check the teal selection and place the hinge before applying the cut.
-5. **Check movement and collision.** In **Move**, open each panel and turn on the collision overlay. If a shape blocks an opening, select the affected component in **Collision**, open **Collision Workshop**, edit its shapes and choose **Apply to vehicle**.
+5. **Check movement and collision.** In **Move**, choose **Check body clearance** and step through possible crossings with **Next**. Gold rings mark sampled crossings. Red highlights show which ones are near the current opening angle. Open each panel and turn on the collision overlay. If a shape blocks an opening, select the affected component in **Collision**, open **Collision Workshop**, edit its shapes and choose **Apply to vehicle**.
 6. **Save the project**, then [export and install the PAK](#export-and-install). Keep the project so you can adjust the vehicle after testing.
 
 ## Assign parts without cutting
@@ -38,7 +38,8 @@ Expand an object or enable **Pick connected piece** to select a disconnected sec
 | --- | --- |
 | **Edit engine bay** | Generate a compartment, extract one from seven stock donors or import a separate OBJ. Fit the engine, battery and radiator, then inspect clearance from above and the side. |
 | **Edit interior** | Place gauges, radio, ignition, switches, pedals, shifter and handbrake from a fixed seat view. Add raised lettering to the dashboard. |
-| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Check cargo collision separately. |
+| **Move** | Review stock panel fit warnings and the suggested trunk lining. Auto-back adds 1.5 cm to detected single-sided panels, including older zero-thickness cuts. Turn it off to retain bare skins. Positive manual thicknesses take priority. |
+| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Check the side gaps near the wheel wells and review cargo collision separately. |
 | **Collision Workshop** | Generate shapes from the mesh, angle boxes along slopes, draw triangular prisms and lock shapes you want to keep. |
 | **Tune** | Adjust drivetrain, suspension, steering, torque, braking and mass. Save a baseline before changing handling. |
 
