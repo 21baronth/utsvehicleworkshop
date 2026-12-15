@@ -1,4 +1,5 @@
 from workshop import *
+from motion import generate
 from PakKit import read_base_assets
 from VehicleEdits import rename_asset,patch_windshield_item,attach_factory_wheels
 from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry,graph_script
@@ -25,7 +26,8 @@ def stock_assets(path):
                                    'Meshes/SM_Car_Hamster_Hood','Meshes/SM_Car_Hamster_DoorTrunk'))
     required={ROOT+x+ext:None for x in stems for ext in ('.uasset','.uexp')}
     required[ROOT+SKIN['T_']+'.ubulk']=None
-    return read_base_assets(path,required)
+    from fitting import Assets,DONORS
+    return Assets(read_base_assets(path,required,select=lambda k: k.endswith(('.uasset','.uexp')) and Path(k).stem in DONORS))
 
 def remap(p,paths):
     # Rename only cloned packages. The suspension and gas tank still use stock assets.
@@ -143,6 +145,7 @@ def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
     out={}
+    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'))
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
     paths={}
     for k in files:
@@ -167,8 +170,14 @@ def compile_car(files,car,uid,groups,settings):
                     if n.startswith('Wheel'):v=wheel(v,n[-2:],settings)
                     v=settings.get('sockets',{}).get(n,v)
                     struct.pack_into('<fff',p.exports,start+property_list(p,d)[0]['RelativeLocation'].value,*v)
-                if 'collision' in settings:replace_boxes(p,settings['collision'])
+                    if n in ('socEngine','socAccum','socRadiator') and n in settings.get('rotations',{}):
+                        tag=property_list(p,d)[0]['RelativeRotation']
+                        struct.pack_into('<fff',p.exports,start+tag.value,*settings['rotations'][n])
+                if 'collision' in settings and part not in generated:replace_boxes(p,settings['collision'])
                 if settings.get('boxes'):add_collision_boxes(p,settings['boxes'])
+            if part in generated:
+                manual=(settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
+                fit_collision(p,generated[part],manual)
             if part in groups:
                 g=dict(groups[part]);mats=[]
                 count=len(mesh_info(p,label)[4])
@@ -218,6 +227,38 @@ def boxes(p):
         items.append([xyz('Center'),[unpack('f',d,tags[k].value)[0] for k in 'XYZ'],xyz('Rotation')])
     assert at==t.end
     return items
+def fit_collision(p,generated,manual):
+    # Keep the indexed PhysX streams intact. Disable the original shapes
+    # only on parts for which replacement boxes are being written.
+    p.append_names(['ECollisionEnabled::NoCollision'])
+    d=export_bytes(p,'BodySetup')
+    agg=property_list(p,d)[0]['AggGeom']
+    hull=property_list(p,d,agg.value,agg.end)[0].get('ConvexElems')
+    if hull:
+        at=hull.value+53
+        for _ in range(unpack('I',d,hull.value)[0]):
+            tags,at=property_list(p,d,at,hull.end);at+=8
+            flag=tags['CollisionEnabled']
+            if flag.end-flag.value!=8:raise ValueError('Unsupported collision flags')
+            d[flag.value:flag.end]=p.fname('ECollisionEnabled::NoCollision')
+            d[tags['bContributeToMass'].start+24]=0
+        if at!=hull.end:raise ValueError('Invalid hull array')
+        replace_export(p,'BodySetup',d)
+    from Build_SIERRA import use_simple_for_traces
+    use_simple_for_traces(p)
+    replace_boxes(p,generated+manual)
+    # Generated shapes replace the mass-bearing hulls. Extra manual boxes
+    # retain the editor's non-mass-bearing behavior.
+    d=export_bytes(p,'BodySetup')
+    agg=property_list(p,d)[0]['AggGeom']
+    t=property_list(p,d,agg.value,agg.end)[0]['BoxElems']
+    at=t.value+53
+    for _ in generated:
+        tags,at=property_list(p,d,at,t.end);at+=8
+        d[tags['bContributeToMass'].start+24]=1
+    replace_export(p,'BodySetup',d)
+    if len(boxes(p))!=len(generated)+len(manual):raise ValueError('Collision round trip failed')
+
 def replace_boxes(p,items):
     d=export_bytes(p,'BodySetup');agg=property_list(p,d)[0]['AggGeom']
     t=property_list(p,d,agg.value,agg.end)[0].get('BoxElems')

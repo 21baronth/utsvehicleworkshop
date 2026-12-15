@@ -39,20 +39,24 @@ function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y))
 ctx.lineWidth=.65
 for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
 let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
-let rows=scene.map(([c,f])=>{let p=f.map(proj);return [p.reduce((n,v)=>n+v[2],0)/p.length,p,c]})
+const poses=Object.fromEntries(Object.keys(motionSpec).map(k=>[k,hingeTransform(k)]))
+let rows=scene.map(([c,f,key])=>{let p=f.map(v=>proj(poses[key]?poses[key](v):v));return [p.reduce((n,v)=>n+v[2],0)/p.length,p,c]})
 for(let [,p,c] of rows.sort((x,y)=>y[0]-x[0])){
  path(p,wire?null:c,wire?'#a0c4cd99':c)
  if(!wire){let [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2],n=[(dy*ez-dz*ey)*s,(dz*ex-dx*ez)*s,dx*ey-dy*ex],l=Math.hypot(...n)||1
  path(p,'rgba(0,0,0,'+(.32-.29*Math.abs((.25*n[0]+.91*n[1]+.3*n[2])/l))+')')}}
-projected=markers.map(([v,dim,selected])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
- if(dim){let points=Array.from({length:8},(_,i)=>proj(v.map((t,j)=>t+dim[j]*(i&1<<j?.5:-.5))));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
+if(typeof trace!=='undefined'&&trace){
+ let pts=trace.map(([u,v])=>proj(part===5?[u,v,0]:part===6?[0,u,v]:[u,0,v]))
+ path(pts,'#ffc45a26','#ffc45a')
+ for(let [x,y] of pts){ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle='gold';ctx.fill()}
+}
+drawCollision(proj,path,poses)
+projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
+ if(dim){let points=Array.from({length:8},(_,i)=>proj(boxVertex(v,dim,i,rotation)));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
  ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,selected?6:3,0,7);ctx.fill();return [x,y]})
 }
 let drag
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];let i=projected.findIndex(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<9);if(i>=0)pick(i)}
-canvas.onpointerup=canvas.onpointercancel=()=>drag=null
-canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];draw()}}
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{[yaw,pitch]=({iso:[-.62,.33],side:[0,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(trace)return;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
 $('#wire').onclick=e=>{wire=!wire;e.target.classList.toggle('active',wire);draw()}
-scene=reference();new ResizeObserver(draw).observe(canvas)
+scene=reference();window.addEventListener('DOMContentLoaded',()=>new ResizeObserver(draw).observe(canvas))

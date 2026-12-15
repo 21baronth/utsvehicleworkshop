@@ -4,11 +4,30 @@ def triangles(points,uv,ids,material,tex=None):
     for i in range(1,len(ids)-1):
         a=(0,i,i+1)
         yield material,tuple(points[ids[j]] for j in a),tuple(uv[j] for j in a) if uv else None
-def objread(path):
+def group_part(name):
+    import re
+    token=name.upper().split('.')[0]
+    if re.match(r'^(WHEEL|TYRE|TIRE|RIM)(_|$|[0-9])',token):return 'Wheel'
+    numbered=re.match(r'^(?:WIN_)?DOOR_([LR])([12])(?:_|$)',token)
+    if numbered:
+        side,row=numbered.groups()
+        return 'Door'+('Front' if row=='1' else 'Rear')+('Left' if side=='L' else 'Right')
+    if re.match(r'^(?:DOOR|WIN)_B(?:_|$)',token):return 'DoorTrunk'
+    if token in ('HOOD','BONNET'):return 'Hood'
+    if token in ('TRUNK','HATCH','TAILGATE'):return 'DoorTrunk'
+    m=re.match(r'^(?:DOOR|WIN|WINDOW)[_-]?(FL|FR|BL|BR|RL|RR)(?:_|$)',token)
+    if m:
+        a,b=m[1]
+        return 'Door'+('Front' if a=='F' else 'Rear')+('Left' if b=='L' else 'Right')
+    return 'Body'
+
+def objread(path,named=False):
+    group='Body'
     pts=[];uv=[];mat='paint'
     for line in path.read_text(encoding='utf-8-sig',errors='replace').splitlines():
         w=line.split('#')[0].split()
         if not w:continue
+        if named and w[0] in ('o','g') and len(w)>1:group=group_part(w[1])
         if w[0]=='v':pts.append(tuple(map(float,w[1:4])))
         if w[0]=='vt':uv.append((float(w[1]),1-float(w[2])))
         if w[0]=='usemtl':mat=w[1].lower()
@@ -19,7 +38,8 @@ def objread(path):
                 return k-1 if k>0 else k
             f=[v.split('/') for v in w[1:]]
             tex=[uv[idx(v[1])] for v in f] if all(len(v)>1 and v[1] for v in f) else None
-            yield from triangles(pts,tex,[idx(v[0]) for v in f],mat)
+            material='glass' if named and mat in ('window','windows') else mat
+            yield from triangles(pts,tex,[idx(v[0]) for v in f],(group,material) if named else material)
 def glb(path):
     data=path.read_bytes()
     if struct.unpack_from('<4sII',data)!=(b'glTF',2,len(data)):raise ValueError('Use GLB 2.0')

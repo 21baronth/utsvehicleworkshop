@@ -1,5 +1,6 @@
-const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Boxes','Tune'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
-let state={uid:id(),car:'Hamster',parts:{},settings:{key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
+const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Boxes','Tune','Frame','Fit','Move'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
+let fitted=[]
+let state={uid:id(),car:'Hamster',parts:{},settings:{autoCollision:'Balanced',key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
 function status(t){$('#status').textContent=t}
 function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=accept;f.multiple=multiple;f.onchange=()=>{if(f.files.length)cb(multiple?[...f.files]:f.files[0])};f.click()}
 function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
@@ -9,6 +10,7 @@ function numbers(t,v,cb){let r=document.createElement('div');r.className=v.lengt
 function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function modal(html){$('#modal').innerHTML=html;if(!dialog.open)dialog.showModal();return $('#modal')}
 function setStock(f){
+ pauseMotion();travel={};automatic={};motionSpec={}
  if(worker)worker.terminate()
  worker=null;busy=false;pending=false;assets.stock=f
 }
@@ -16,34 +18,35 @@ function run(build=false){
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker)worker=new Worker('./worker.js?v=0.3.2')
+ if(!worker)worker=new Worker('./worker.js?v=0.5.0')
  const finish=()=>{busy=false;if(pending){pending=false;run()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
  worker.onmessage=({data})=>{
  if(data.error)status(data.error)
  else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
- else if(!pending){scene=data.scene;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles';status('');render()}
+ else if(!pending){scene=data.scene;fitted=data.fitted;automatic=data.automatic;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles';status('');render()}
  finish()}
- worker.postMessage({state,assets,build})
+ worker.postMessage({state:{...state,tracing:!!trace},assets,build})
 }
 function pick(i){selected=i;render()}
 function render(){
+ if(tab!==6)pauseMotion()
  let key=parts[part],p=state.parts[key],s=state.settings
- $('#title').textContent=labels[part];$('#car').value=state.car;$('#count').textContent=Object.keys(state.parts).length+' / 8'
- $('#parts').replaceChildren();labels.forEach((n,i)=>button($('#parts'),(state.parts[parts[i]]?'●  ':'○  ')+n,()=>{part=i;tab=0;render()},part===i?'active':''))
- $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{tab=i;selected=0;render()},tab===i?'active':''))
+ $('#title').textContent=labels[part];$('#car').value=state.car;$('#count').textContent=parts.filter(n=>fitted.includes(n)||state.parts[n]||s.fit?.[n]).length+' / 8'
+ $('#parts').replaceChildren();labels.forEach((n,i)=>button($('#parts'),(fitted.includes(parts[i])||state.parts[parts[i]]||s.fit?.[parts[i]]?'●  ':'○  ')+n,()=>{let refresh=!!trace;trace=null;part=i;tab=0;render();if(refresh)run()},part===i?'active':''))
+ $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{let refresh=!!trace;trace=null;tab=i;if(tab===5&&(part===0||part>6))part=1;selected=0;render();if(refresh)run()},tab===i?'active':''))
  controls.replaceChildren();markers=[]
  if(!assets.stock){controls.innerHTML='<h3>Load the original game</h3><p>Choose UnderTheSandREDUX-WindowsNoEditor.pak in Content/Paks. The editor reads the stock Hamster locally. No mods needed.</p>'}
  button(controls,assets.stock?'Change game PAK':'Choose game PAK',()=>file('.pak',f=>{setStock(f);render();run()}))
  if(tab===0){
  label('Selected part · '+labels[part]);label(p?assets[key]?.name||'Restore mesh':'Using template geometry')
  if(p){
- select('Orientation',['Z up / +X','Z up / −Y','Z up / −X','Z up / +Y','Y up / +X','Y up / +Z','Y up / −X','Y up / −Z'],p.axis,i=>{p.axis=i;run()})
+ select('Orientation',['Z up / +X','Z up / −Y','Z up / −X','Z up / +Y','Y up / +X','Y up / +Z','Y up / −X','Y up / −Z','Y up / +Z mirrored (veh)'],p.axis,i=>{p.axis=i;run()})
  select('Fit mode',['Replace paint','Replace whole part','Add geometry'],p.mode,i=>{p.mode=i;run()})
- for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].split(' ').map(Number),v=>{p[k]=v.join(' ');run()})
+ for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].trim().split(/\s+/).map(Number),v=>{p[k]=v.join(' ');run()})
  button(controls,p.flip?'Restore winding':'Reverse winding',()=>{p.flip=!p.flip;run()})
- button(controls,'Restore part',()=>{delete state.parts[key];delete assets[key];render();run()})
+ button(controls,'Restore part',()=>{delete state.parts[key];delete assets[key];if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
  }else{let e=document.createElement('p');e.textContent='Import a separate model for this component. Use a triangulated mesh with transforms applied.';controls.append(e)}
  button(controls,state.skin?'Clear UV texture':'Add UV texture',()=>{if(state.skin){delete assets.skin;state.skin=false;render();run()}else file('.png,.jpg,.jpeg',f=>{assets.skin=f;state.skin=true;render();run()})})
  label('Vehicle ID');let u=document.createElement('input');u.value=state.uid;u.onchange=()=>{state.uid=u.value.toUpperCase();u.value=state.uid};controls.append(u);button(controls,'Generate new ID',()=>{state.uid=id();render()})
@@ -51,23 +54,36 @@ function render(){
  let keys=Object.keys(s.sockets);selected=Math.min(selected,keys.length-1)
  select('Mounting point',keys,selected,pick)
  numbers('Location XYZ (cm)',s.sockets[keys[selected]],()=>{draw();run()})
+ let n=keys[selected]
+ if(bayKeys.includes(n)){
+  s.rotations||={}
+  numbers('Pitch / yaw / roll (degrees)',s.rotations[n]||layouts.Hamster.bay[n][1].slice(),v=>{s.rotations[n]=v;run()})
+ }
  markers=Object.values(s.sockets).map((v,i)=>[v,null,i===selected])
  }else if(tab===2&&s.collision){
+ const levels=['Stock','Light','Balanced','Detailed']
+ select('Automatic collision / fitted parts',levels,levels.indexOf(s.autoCollision||'Stock'),(_,v)=>{s.autoCollision=v;run()})
+ label(Object.values(automatic).reduce((sum,a)=>sum+a.length,0)+' automatic boxes · teal')
  let b=s.collision;selected=Math.max(0,Math.min(selected,b.length-1))
  if(b.length){
- select('Body collision',b.map((_,i)=>'Box '+(i+1)),selected,pick)
+ select('Manual body boxes',b.map((_,i)=>'Box '+(i+1)),selected,pick)
  ;['Center XYZ (cm)','Size XYZ (cm)','Pitch / yaw / roll'].forEach((t,i)=>numbers(t,b[selected][i],draw))
- }else label('Stock convex collision retained. Add a box for extra coverage.')
+ }else label('Add manual body boxes for extra coverage.')
  button(controls,'Add box',()=>{b.push([[0,0,90],[50,50,30],[0,0,0]]);pick(b.length-1)})
  if(b.length)button(controls,'Delete box',()=>{b.splice(selected,1);pick(0)})
  markers=b.map(([v,dim,r],i)=>[v,dim,i===selected,r])
+ }else if(tab===6&&layouts&&s.sockets){
+ motionUI()
+ if(overlay)markers=s.collision.map(([v,d,r])=>[v,d,false,r])
+ }else if(tab===4&&layouts&&s.sockets){frameUI(s)
+ }else if(tab===5&&donors&&s.sockets){fitUI(s)
  }else if(tab===3){
  let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
  ;['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>s[k]=v[0]))
  }
  draw()
 }
-$('#importer').onclick=()=>file('.obj,.glb,.fbx',f=>{let k=parts[part],ext=f.name.split('.').pop().toLowerCase();assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:part?1:0,scale:'100 100 100',offset:'0 0 0',flip:false};tab=0;render();run()})
+$('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip',f=>{if(f.name.toLowerCase().endsWith('.zip'))return importArchive(f);let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:part?1:0,scale:'100 100 100',offset:'0 0 0',flip:false};trace=null;tab=0;render();run()})
 $('#car').onchange=e=>{state.car=e.target.value;delete state.settings.sockets;delete state.settings.collision;selected=0;render();run()}
 $('#build').onclick=()=>{
  let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
@@ -80,6 +96,47 @@ $('#build').onclick=()=>{
  button(m,'Build and download PAK',()=>{if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
-$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
-$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import separate body, door, hood, hatch and windshield meshes. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
+$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
+$('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import models or a ZIP. Review suggested assignments. Frame sets dimensions and bay mounts. Fit selects a stock panel or traces a convex outline on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Boxes fits collision to custom parts. Move previews the six hinges and their collision boxes. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
 render()
+function importArchive(f){
+ if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
+ const w=new Worker('./worker.js?v=0.5.0')
+ const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
+ dialog.addEventListener('close',()=>w.terminate(),{once:true})
+ w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}
+ w.onmessage=({data})=>{
+  if(data.error){m.lastChild.textContent=data.error;return}
+  if(data.rows){
+   m.lastChild.textContent=data.rows.length+' files found. Blank entries keep the current part.'
+   let mapping={}
+   for(let [i,k] of [...parts,'skin'].entries()){
+    let rows=data.rows.filter(r=>r.image===(k==='skin'))
+    let hints=rows.filter(r=>r.hint===k)
+    let chosen=hints.length===1?hints[0]:(k==='Body'&&rows.length===1&&!rows[0].hint?rows[0]:null)
+    if(chosen)mapping[k]=chosen.id
+    select(labels[i]||'Shared texture',['',...rows.map(r=>r.name+'  ('+Math.ceil(r.size/1024)+' KiB)')],rows.indexOf(chosen)+1,j=>{
+     if(j)mapping[k]=rows[j-1].id
+     else delete mapping[k]
+    },m)
+   }
+   let note=document.createElement('p')
+   button(m,'Import selected files',()=>{
+    if(!Object.keys(mapping).length){note.textContent='Choose a model or texture.';return}
+    note.textContent='Reading selected files…';w.postMessage({mapping})
+   },'gold')
+   m.append(note)
+   return
+  }
+  for(let [k,filename,bytes] of data.extracted){
+   let name=filename.split('/').pop()
+   assets[k]=new File([bytes],name)
+   if(k==='skin'){state.skin=true;continue}
+   let ext=name.split('.').pop().toLowerCase()
+   if(state.settings.fit)delete state.settings.fit[k]
+   state.parts[k]={ext,axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false}
+  }
+  trace=null;tab=0;dialog.close();render();run()
+ }
+ w.postMessage({archive:f})
+}

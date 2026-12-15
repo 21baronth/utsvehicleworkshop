@@ -64,7 +64,12 @@ f 3/1 2/2 4/3
         label = 'SM_Car_'+uid+'_Body'
         mesh = package(files,label)[1]
         assert sum(len(t) for _,t in read_lod(mesh,label)[3])==4
-        assert boxes(mesh)==app.collision
+        actual=boxes(mesh)
+        generated=app.generated['Body']
+        assert len(actual)==len(generated)+len(app.collision)
+        assert actual[len(generated):]==app.collision
+        for src,dst in zip(generated,actual):
+            assert all(abs(x-y)<.001 for a,b in zip(src,dst) for x,y in zip(a,b))
         from mesh import mesh_info
         label = 'SM_Car_'+uid+'_Windshield'
         points,_,uv,_,materials = mesh_info(package(files,label)[1],label)
@@ -85,7 +90,7 @@ f 3/1 2/2 4/3
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.3.2.zip') as archive:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.5.0.zip') as archive:
             assert archive.testzip() is None
             assert not any(n.endswith('.pak') for n in archive.namelist())
             archive.extractall(folder)

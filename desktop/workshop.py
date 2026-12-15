@@ -15,6 +15,7 @@ def fit(faces,box,axis,values,flip):
     if not all(math.isfinite(v) for v in values) or min(values[:3])<=0:raise ValueError('Check scale and offset')
     def orient(p):
         x,y,z=p
+        if axis==8:return z,-x,y
         if axis>=4:y,z=-z,y
         for _ in range(axis%4):x,y=-y,x
         return x,y,z

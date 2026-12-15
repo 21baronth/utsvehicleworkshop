@@ -35,11 +35,12 @@ def run(state,build=False):
  if s.get('collision') is None:s['collision']=coll
  obj=SimpleNamespace(cache={},orig=orig,image=state.get('skin', False),texture_on=SimpleNamespace(get=lambda:True))
  s['skin']='skin.png' if state.get('skin', False) else ''
- groups={}
+ groups={};separated={} if s.get('named') else None
  for part,item in state['parts'].items():
   if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
   item['path']=part+'.'+item['ext']
-  groups[part]=Studio.geometry(obj,part,item)
+  groups[part]=Studio.geometry(obj,part,item,separated)
+ fit_parts(files,orig,groups,s,ANCHOR,rotated,separated)
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
@@ -48,6 +49,7 @@ def run(state,build=False):
   from PIL import Image
   image=Image.open('skin.png').convert('RGB').resize((256,256))
  for part in PARTS:
+  if state.get("tracing") and part!="Body":continue
   off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
   for k,tris in groups.get(part,orig[part]).items():
    for tri in tris:
@@ -55,5 +57,6 @@ def run(state,build=False):
      u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
      col='#%02x%02x%02x'%image.getpixel((u,v))
     else:col=palette[k]
-    scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri]])
- return json.dumps(dict(scene=scene,sockets=s['sockets'],collision=s['collision']))
+    scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
+ auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'])
+ return json.dumps(dict(scene=scene,fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

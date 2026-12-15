@@ -1,7 +1,26 @@
-UTS VEHICLE WORKSHOP 0.3.2   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.5.0   |   Windows   |   Experimental
 
 START
 Extract the ZIP and run Launch.cmd. Tested with Python 3.14 and Tk. PNG/JPG texture support uses Pillow (python -m pip install -U Pillow). Select UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak at startup. Only the original Steam game archive is required. No game assets are included.
+
+AUTOMATIC COLLISION AND MOVEMENT
+Boxes selects Stock, Light, Balanced or Detailed. New projects start on Balanced. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
+
+Only fitted meshes get replacement boxes. Untouched stock parts and the windshield retain their original collision. The PAK keeps the indexed hull data but disables the old hulls on replaced parts. Generated shapes participate in mass and use simple collision for interaction checks. The approximation can span small gaps, mirrors, wheel arches or thin trim and can change handling. Inspect the overlay and test in a copied save.
+
+Move lets you drag six individual sliders or play and pause a four-second cycle. Open all and Close all set the endpoints. Show collision boxes overlays fitted and manual boxes. The sliders preview the stock hinge travel in degrees, using the current socket positions. This is a visual clearance check, with no physical contact response or clipping detection. Export and project save always use the closed geometry.
+
+FRAME AND FIT
+Frame selects one of seven stock layouts. The Hamster base class and four suspension points remain. The layout sets reference shell length and width before model scaling, wheelbase and track. Set dimensions before cutting. Select the engine bay separately to copy the engine, battery (socAccum) and radiator positions and rotations. Use Sockets to fine-tune them. The mounts do not move the body panels. Check hood clearance in game.
+
+Fit selects a stock panel for a door, hood or hatch. Adjust XYZ size, local shift and pitch, yaw and roll around the hinge. Move the gold hinge with a drag on the web or a right-drag on desktop. Some stock meshes reuse paint for unsupported trim materials. Imported panels remain available under Current. Check both open and closed positions. Check the collision preset after changing a part.
+
+To cut a panel, import a body, set its UV texture and place the hinge. Choose Trace, click 3 to 32 corners in order around a convex shape and finish. Doors use a side view, hood uses top and trunk uses rear. Inward reach determines how much geometry behind the hinge is included. Use a small value to avoid cutting seats or trim. UVs interpolate across intersected triangles. The tool does not create interior faces, wall thickness or separate shapes for new edges. Reset the panel to undo a cut.
+
+ZIP IMPORT
+The import picker scans folders and one level of nested ZIPs. Check suggested part assignments and the shared texture. Leave a field blank to keep it unchanged. Texture-only ZIPs work too. Desktop projects reference selected files cached under %LOCALAPPDATA%/UTSVehicleWorkshop/Imported. Keep these files for future edits. The browser embeds selected files when saving the project. Limits are 128 MiB per file, 256 MiB selected, a 64 MiB nested ZIP scan budget and 512 MiB per browser archive.
+
+For a combined OBJ with DOOR_FL, DOOR_FR, DOOR_BL, DOOR_BR and matching WIN groups, turn on named splitting in Frame. The importer omits named wheel groups. Wheel alignment uses the four wheel centers to fit the body to the suspension, overriding shell scaling on that body. Set the orientation first. Try Y up / +Z mirrored for the supplied sedan. Explicit panel imports and Fit overrides take priority. Unnamed doors can be traced. Check for baked windshields, interior geometry and fixtures overlapping stock parts.
 
 UPGRADING TO 0.3.2
 Re-export your project to restore visible damage on custom windshields. The exporter maps the original crack texture across the fitted glass, even on models without UVs. Keep the same VW ID and shortcut.
@@ -10,9 +29,9 @@ UPGRADING TO 0.3.1
 New exports attach all four tires to their rims and the rims to the vehicle so they stay mounted across saves. Rebuild older PAKs with the same VW ID and shortcut. Back up your save and test with a newly spawned vehicle. This update does not repair loose wheels already recorded in a save.
 
 FIRST BUILD
-1. The stock Hamster supplies the four-door layout, interaction logic, suspension and collision. Opening an older project resets sockets and extra boxes. Check the fit and save a new copy.
+1. The stock Hamster supplies the four-door layout, interaction logic, suspension and collision. Migrating an Outback or Huntress project to the Hamster base resets sockets and collision boxes. Check the fit and save a new copy.
 2. Parts lets you start with any existing shell, export a reference OBJ or import your own model. Select each of the eight parts separately. Doors, hood, hatch and windshield use local pivot coordinates and the donor's interaction logic. Exclude separate panels, wheels and service items from the body. Each import fits independently to its reference bounds. Correct the orientation, scale and offsets and press Apply part before switching parts. Whole-part mode discards original details on that part. The paint mode retains non-paint sections. Parts with no paint section default to whole-part mode.
-3. Drag to orbit. Scroll to zoom. In Sockets or Boxes right-drag a marker in the view plane. Use the numeric fields for precise placement, then click Move socket or Update box. Dimensions are full extents in cm. The boxes are body collision only. Original convex hulls and component collision remain. Driver and engine mounting points can be moved. The program retains the standard engine attachment rules and factory engine. It does not implement a custom engine whitelist.
+3. Drag to orbit. Scroll to zoom. In Sockets or Boxes right-drag a marker in the view plane. Use the numeric fields for precise placement, then click Move socket or Update box. Dimensions are full extents in cm. The boxes are body collision only. Choose Stock to retain the original convex hulls. Driver and engine mounting points can be moved. The program retains the standard engine attachment rules and factory engine. It does not implement a custom engine whitelist.
 4. Tune adjusts wheelbase, track, height, drive layout, springs, damping, travel, brakes, steering, gear torque, gear speed thresholds and mass override. Mechanical changes may be superseded by game scripts or other mods. Check wheel clearance, seating, doors and panel fit in game.
 5. Build generates an independent class, vehicle tag, door items, meshes and materials. Keep the permanent VW ID unchanged when revising a project. Generate a fresh ID for a different vehicle. Save project records local source paths and settings. Keep the original mesh files and texture accessible.
 6. Export outside Paks. Close the game, back up saves, then copy the generated _P.pak to UnderTheSandREDUX/Content/Paks. On foot in an open area, press Ctrl plus the selected function key (F7 by default). The shortcut skips spawning if an instance of that class exists. No automatic world spawn or trader registration is added.
@@ -23,7 +42,7 @@ Installed mods is for this PC. It layers the spawn and windshield edits over rec
 Clean game builds directly from stock and ignores all installed mods. Use it for an unmodified game. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
 
 IMPORT
-Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX reads baked mesh geometry and common polygon UV arrays, ignoring scene hierarchy and material assignments. No rigging, animations, sparse accessors or compressed GLB geometry. Separate combined models in a modeling tool before import.
+Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX reads baked mesh geometry and common polygon UV arrays, ignoring scene hierarchy and material assignments. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.
 For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse or brake where supported. Use lighting materials only on the body. A single external PNG or JPEG can be shared by all UV-mapped imported parts. Embedded textures and MTL files are ignored. The preview approximates texture colors per triangle. The export encodes the UV texture as a separate DXT1 atlas with mipmaps. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
 
 VERIFICATION

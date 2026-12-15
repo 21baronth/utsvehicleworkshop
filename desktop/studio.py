@@ -1,5 +1,7 @@
 from standalone import *
-from formats import model
+from motion import DETAIL,SWING,angle
+from fitting import BAY,choices,fit_parts
+from formats import model,objread
 from itertools import product
 from copy import deepcopy
 PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield']
@@ -22,12 +24,12 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.3.2')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.0')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
         style.map('TNotebook.Tab',background=[('selected','#965126')])
-        style.configure('TButton',padding=7,background='#345160')
+        style.configure('TButton',padding=5,background='#345160')
         style.map('TButton',background=[('active','#446e80')])
         style.configure('Build.TButton',background='#df9b50',foreground='#152433',font=('Segoe UI',11,'bold'))
         style.configure('TEntry',fieldbackground='#101c24',insertcolor='white')
@@ -42,14 +44,14 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.3.2')
+        label(left,'VEHICLE WORKSHOP     /     0.5.0')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
         for frame,t in zip((a,b,c,d,e),('Parts','Sockets','Boxes','Tune','Build')):self.tabs.add(frame,text=t)
         self.part=combo(a,PARTS,self.select)
-        button(a,'Import OBJ / GLB / FBX',self.load)
-        self.axis=combo(a,['Z up   /   '+x for x in ['+X','-Y','-X','+Y']]+['Y up   /   '+x for x in ['+X','+Z','-X','-Z']],lambda:None)
+        button(a,'Import OBJ / GLB / FBX / ZIP',self.load)
+        self.axis=combo(a,['Z up   /   '+x for x in ['+X','-Y','-X','+Y']]+['Y up   /   '+x for x in ['+X','+Z','-X','-Z']]+['Y up / +Z mirrored (veh)'],lambda:None)
         self.mode=combo(a,['Replace paint','Replace whole part','Add geometry'],lambda:None)
         label(a,'Scale XYZ (%)');self.scale=entry(a,'100 100 100')
         label(a,'Offset XYZ (cm)');self.offset=entry(a,'0 0 0')
@@ -64,9 +66,13 @@ class Studio(App):
         ttk.Checkbutton(a,text='Show selected part only',variable=self.isolate,command=self.refresh).pack(anchor='w')
         self.socket=combo(b,[],self.socket_read)
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
+        label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
         button(b,'Move socket',self.socket_apply)
         button(b,'Restore original location',self.socket_reset)
         label(b,'The gold marker shows the active socket.\nWheel positions follow Tune settings.')
+        label(c,'Automatic collision / fitted parts')
+        self.detail=combo(c,list(DETAIL),self.refresh)
+        label(c,'Manual body boxes')
         self.box=combo(c,[],self.box_read)
         self.bfields=[]
         for t in ('Center XYZ (cm)','Dimensions XYZ (cm)','Pitch / yaw / roll (degrees)'):
@@ -74,7 +80,7 @@ class Studio(App):
         button(c,'Update box',self.box_apply);button(c,'New box',self.box_new);button(c,'Delete selected box',self.box_delete)
         self.allboxes=tk.BooleanVar(value=True)
         ttk.Checkbutton(c,text='Show all boxes',variable=self.allboxes,command=self.refresh).pack(anchor='w')
-        label(c,'Body boxes only. Convex hulls stay intact.')
+        label(c,'Gold = manual   /   Teal = automatic')
         self.drive=combo(d,['Default','AWD','FWD','RWD'],lambda:None)
         self.tune={}
         for k,t in zip(['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Spring strength (%)','Damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
@@ -89,20 +95,113 @@ class Studio(App):
         self.profile=combo(e,['Clean game','Installed mods'],lambda:None)
         label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
         button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
+        rig=ttk.Frame(self.tabs,padding=7);self.tabs.add(rig,text='Frame')
+        label(rig,'Chassis layout / two axles')
+        self.base=combo(rig,list(files.layouts),self.base_read)
+        label(rig,'Shell length / width (cm)')
+        self.span=entry(rig,'')
+        label(rig,'Wheelbase / track (cm)')
+        self.spacing=entry(rig,'')
+        button(rig,'Apply dimensions',self.apply_frame)
+        label(rig,'Engine bay / three mounting points')
+        self.bay=combo(rig,list(files.layouts),lambda:None)
+        button(rig,'Load mounts into Sockets',self.apply_bay)
+        self.named=tk.BooleanVar()
+        ttk.Checkbutton(rig,text='Split named OBJ doors / omit wheels',variable=self.named,command=self.refresh).pack(anchor='w')
+        self.align=tk.BooleanVar()
+        ttk.Checkbutton(rig,text='Align to named OBJ wheel centers',variable=self.align,command=self.refresh).pack(anchor='w')
+        label(rig,'Check fitted collision in Boxes.')
+        panel=ttk.Frame(self.tabs,padding=7);self.tabs.add(panel,text='Fit')
+        self.panel=combo(panel,PARTS[1:-1],self.read_panel)
+        self.source=combo(panel,[],lambda:None)
+        self.fitfields=[]
+        for t,v in [('Size XYZ (%)','100 100 100'),('Pitch / yaw / roll','0 0 0'),('Local offset XYZ','0 0 0')]:
+            label(panel,t);self.fitfields.append(entry(panel,v))
+        button(panel,'Apply panel',self.apply_panel)
+        button(panel,'Reset panel',self.reset_panel)
+        label(panel,'Inward reach from hinge (cm)')
+        self.depth=entry(panel,'25')
+        button(panel,'Trace on imported body',self.trace_start)
+        button(panel,'Finish outline',self.trace_done)
+        button(panel,'Cancel outline',self.cancel_trace)
+        label(panel,'Right-drag hinge. Left-click outline.')
+        motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
+        self.opening={};self.readouts={};self.play_id=None
+        self.overlay=tk.BooleanVar()
+        label(motion,'Preview opening / closed meshes export')
+        for part,title in zip(SWING,['Front left','Front right','Rear left','Rear right','Hood','Hatch']):
+            line=ttk.Frame(motion);line.pack(fill='x',pady=4)
+            ttk.Label(line,text=title,width=11).pack(side='left')
+            self.opening[part]=tk.DoubleVar(value=0)
+            self.readouts[part]=ttk.Label(line,width=6)
+            self.readouts[part].pack(side='right')
+            slider=ttk.Scale(line,from_=0,to=100,variable=self.opening[part],command=lambda v:self.pose(True))
+            slider.pack(fill='x',expand=True);slider.bind('<ButtonRelease-1>',lambda e:self.pose())
+            slider.bind('<ButtonPress-1>',lambda e:self.stop_play())
+        button(motion,'Open all',lambda:self.all_pose(100))
+        button(motion,'Close all',lambda:self.all_pose(0))
+        self.play_button=ttk.Button(motion,text='Play cycle',command=self.play)
+        self.play_button.pack(fill='x',pady=3)
+        ttk.Checkbutton(motion,text='Show collision boxes',variable=self.overlay,command=self.draw).pack(anchor='w')
+        label(motion,'Hinge preview only. No contact response.')
         self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
         button(left,'Export standalone PAK',self.export,'Build.TButton')
         self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
-        cv.bind('<Configure>',lambda ev:self.draw());cv.bind('<Button-1>',lambda ev:setattr(self,'last',(ev.x,ev.y)))
-        cv.bind('<B1-Motion>',self.drag);cv.bind('<MouseWheel>',self.wheel)
+        cv.bind('<Configure>',lambda ev:self.draw())
+        cv.bind('<MouseWheel>',self.wheel)
+        cv.bind('<Button-1>',self.trace_click)
+        cv.bind('<B1-Motion>',lambda ev: self.drag(ev) if self.trace is None else None)
         cv.bind('<Button-3>',self.pick)
         cv.bind('<B3-Motion>',self.move_marker)
         cv.bind('<ButtonRelease-3>',lambda event:self.refresh())
         cv.bind('<ButtonRelease-1>',lambda event:self.draw())
-        self.tabs.bind('<<NotebookTabChanged>>',lambda ev:self.refresh())
+        self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
         self.reset()
+    def stop_play(self):
+        if self.play_id is not None:self.root.after_cancel(self.play_id)
+        self.play_id=None;self.play_button.configure(text='Play cycle')
+    def all_pose(self,value,playing=False):
+        if not playing:self.stop_play()
+        for v in self.opening.values():v.set(value)
+        self.pose(playing)
+    def play(self):
+        import time
+        if self.play_id is not None:
+            self.stop_play();self.pose();return
+        self.play_button.configure(text='Pause')
+        start=time.monotonic()
+        def tick():
+            self.all_pose(50-50*math.cos((time.monotonic()-start)*math.pi/2),True)
+            self.play_id=self.root.after(25,tick)
+        tick()
+    def pose(self,fast=False):
+        if not hasattr(self,'closed'):return
+        moving=self.tabs.index('current')==7
+        self.transforms={}
+        for part,value in self.opening.items():
+            amount=value.get() if moving else 0
+            self.readouts[part].configure(text='%d°'%round(abs(SWING[part][1])*amount/100))
+            if amount:self.transforms[part]=angle(part,amount)
+        if not self.transforms:self.scene=self.closed
+        else:
+            self.scene=self.closed.copy()
+            for name,r in self.transforms.items():
+                pivot=self.positions[ANCHOR[name]]
+                for i in self.ranges.get(name,()):
+                    col,face=self.closed[i]
+                    self.scene[i]=(col,tuple(tuple(x+y for x,y in zip(rotated(sub(v,pivot),r),pivot)) for v in face))
+        self.draw(fast)
+    def change_tab(self,event):
+        self.stop_play()
+        self.trace=None
+        self.refresh()
     def pick(self,event):
         tab=self.tabs.index('current')
         self.marker=None
+        if tab==6 and self.trace is None:
+            key=ANCHOR[self.panel.get()]
+            self.marker=(event.x,event.y,key,self.positions[key][:])
+            return
         if tab not in (1,2):return
         points=self.positions if tab==1 else {i:b[0] for i,b in enumerate(self.collision)}
         def dist(k):
@@ -121,12 +220,86 @@ class Studio(App):
         dx,dy=(event.x-x)/s,(y-event.y)/s
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
         point=[round(t+u,2) for t,u in zip(v,(a*dx+b*e*dy,-b*dx+a*e*dy,d*dy))]
-        if isinstance(k,str):self.positions[k]=point;self.set(self.loc,fmt(point))
+        if isinstance(k,str):
+            self.positions[k]=point
+            if k==self.socket.get():self.set(self.loc,fmt(point))
         else:self.collision[k][0]=point;self.set(self.bfields[0],fmt(point))
         self.draw(True)
     def set(self,w,v):w.delete(0,'end');w.insert(0,str(v))
+    def base_read(self):
+        layout=self.files.layouts[self.base.get()]
+        self.set(self.span,fmt([layout['length'],layout['width']]))
+        self.set(self.spacing,fmt([layout['wheelbase'],layout['track']]))
+    def apply_frame(self):
+        stock=self.files.layouts['Hamster']
+        length,width=vec(self.span.get(),2)
+        wheelbase,track=vec(self.spacing.get(),2)
+        if min(length,width,wheelbase,track)<=0:raise ValueError('Use positive dimensions')
+        delta=[wheelbase-stock['wheelbase'],track-stock['track']]
+        if max(map(abs,delta))>150:raise ValueError('Wheel change exceeds 150 cm')
+        size=[100*length/stock['length'],100*width/stock['width']]
+        if any('outline' in v for v in self.fit.values()) and any(abs(a-b)>.001 for a,b in zip(size,self.shell)):
+            raise ValueError('Reset traced panels before resizing the shell')
+        for pos in self.positions.values():
+            for j in range(2):pos[j]*=size[j]/self.shell[j]
+        self.shell=size;self.frame=self.base.get()
+        for key,val in zip(('Wheelbase','Track'),delta):self.set(self.tune[key],round(val,4))
+        self.socket_read();self.update()
+    def apply_bay(self):
+        self.bay_name=self.bay.get()
+        for n,(v,r) in self.files.layouts[self.bay_name]['bay'].items():
+            self.positions[n]=v[:];self.rotations[n]=r[:]
+        self.socket.set('socEngine');self.socket_read();self.tabs.select(1);self.update()
+    def read_panel(self):
+        self.trace=None
+        part=self.panel.get();item=self.fit.get(part,{})
+        self.set(self.depth,item.get('depth',25))
+        self.source.configure(values=['Current']+choices(part))
+        self.source.set(item.get('source','Current'))
+        for w,k in zip(self.fitfields,('size','angles','shift')):self.set(w,fmt(item.get(k,[100 if k=='size' else 0]*3)))
+        self.draw()
+    def apply_panel(self):
+        part=self.panel.get()
+        item=self.fit.setdefault(part,{})
+        if self.source.get()!='Current':
+            item.clear();item['source']=self.source.get()
+        else:item.pop('source',None)
+        for w,k in zip(self.fitfields,('size','angles','shift')):item[k]=vec(w.get(),3)
+        self.trace=None;self.update()
+    def reset_panel(self):
+        self.fit.pop(self.panel.get(),None);self.read_panel();self.update()
+    def cancel_trace(self):
+        self.read_panel();self.update()
+    def trace_start(self):
+        if 'Body' not in self.parts:raise ValueError('Import a body first')
+        self.trace=[];self.zoom=1
+        part=self.panel.get()
+        self.angle=-math.pi/2 if part=='DoorTrunk' else 0
+        self.pitch=math.pi/2 if part=='Hood' else 0
+        self.update()
+    def trace_click(self,e):
+        self.last=(e.x,e.y)
+        if self.trace is None or self.tabs.index('current')!=6:return
+        x,y,_=self.project((0,0,0))
+        scale=min(self.c.winfo_width()/770,self.c.winfo_height()/540)*self.zoom
+        self.trace.append([(e.x-x)/scale,(y-e.y)/scale]);self.draw()
+    def trace_done(self):
+        part=self.panel.get()
+        if not self.trace:raise ValueError('Start tracing first')
+        item=dict(outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
+        old=deepcopy(self.fit)
+        self.fit[part]=item;self.trace=None
+        try:self.update()
+        except Exception:
+            self.fit=old;self.update();raise
+        self.read_panel()
     def reset(self):
         self.parts={};self.cache={};self.orig={};self.marker=None
+        self.stop_play();self.detail.set('Balanced')
+        for v in self.opening.values():v.set(0)
+        self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
+        self.rotations={n:r[:] for n,(_,r) in self.files.layouts['Hamster']['bay'].items()}
+        self.base.current(0);self.bay.current(0);self.base_read()
         for part in PARTS:
             n=mesh_label(self.car.get(),part);p=package(self.files,n)[1]
             self.orig[part]=body_triangles(p,n)
@@ -136,24 +309,65 @@ class Studio(App):
         p=package(self.files,'CAR_'+names[self.car.get()].split('_')[2])[1]
         self.wheels={k:read_vector(p,export_bytes(p,n),'RelativeLocation') for k,n in wheel_templates(p).items()}
         self.socket.configure(values=list(self.positions));self.socket.current(0);self.part.current(0)
-        self.select();self.socket_read();self.box_list(0)
+        self.select();self.socket_read();self.box_list(0);self.read_panel()
     def select(self):
         item=self.parts.get(self.part.get(),{})
         self.axis.current(item.get('axis',0));self.mode.current(item.get('mode',0 if self.orig[self.part.get()].get(0) else 1))
         self.flip.set(item.get('flip',False));self.set(self.scale,item.get('scale','100 100 100'));self.set(self.offset,item.get('offset','0 0 0'))
         self.update()
+    def load_zip(self,path):
+        import archive_import as archive
+        rows=archive.scan(path)
+        window=tk.Toplevel(self.root);window.title('Choose ZIP assets')
+        ttk.Label(window,text='Select models and one shared texture. Blank entries keep the current part.').pack(padx=18,pady=12)
+        fields={}
+        for key in PARTS+['skin']:
+            line=ttk.Frame(window);line.pack(fill='x',padx=16,pady=3)
+            ttk.Label(line,text='Texture' if key=='skin' else key,width=18).pack(side='left')
+            options=[r for r in rows if r['image']==(key=='skin')]
+            choices=['']+[str(r['id'])+'  '+r['name'] for r in options]
+            combo=ttk.Combobox(line,values=choices,width=64,state='readonly')
+            combo.pack(side='left')
+            hints=[i+1 for i,r in enumerate(options) if r['hint']==key]
+            combo.current(hints[0] if len(hints)==1 else 1 if key=='Body' and len(options)==1 and not options[0]['hint'] else 0)
+            fields[key]=(combo,options)
+        def accept():
+            mapping={k:items[w.current()-1]['id'] for k,(w,items) in fields.items() if w.current()>0}
+            if not mapping:raise ValueError('Choose a model or texture')
+            paths=archive.cache(path,mapping)
+            parsed={path:model(path) for key,path in paths.items() if key!='skin'}
+            old=deepcopy(self.parts),deepcopy(self.fit),self.skin,self.image,self.texture_on.get()
+            try:
+                self.cache.update(parsed)
+                for key,name in paths.items():
+                    if key=='skin':
+                        self.set_image(name);self.texture_on.set(True)
+                    else:
+                        self.fit.pop(key,None)
+                        self.parts[key]=dict(path=name,axis=4 if name.endswith('.glb') else 0,mode=1,scale='100 100 100',offset='0 0 0',flip=False)
+                self.select();self.read_panel()
+            except Exception:
+                self.parts,self.fit,self.skin,self.image,enabled=old
+                self.texture_on.set(enabled);self.select();self.read_panel();raise
+            window.destroy()
+        ttk.Button(window,text='Import selected files',command=lambda:self.guard(accept)).pack(pady=12)
     def load(self):
-        path=fd.askopenfilename(filetypes=[('Mesh','*.obj *.glb *.fbx')])
+        path=fd.askopenfilename(filetypes=[('Mesh or archive','*.obj *.glb *.fbx *.zip')])
         if path:
+            if path.lower().endswith('.zip'):return self.load_zip(path)
             self.cache[path]=model(path)
-            self.parts[self.part.get()]={'path':path}
+            self.fit.pop(self.part.get(),None);self.parts[self.part.get()]={'path':path};self.read_panel()
             if path.lower().endswith('.glb'):self.axis.current(4)
             self.apply()
     def apply(self):
         part=self.part.get()
         if part in self.parts:self.parts[part].update(axis=self.axis.current(),mode=self.mode.current(),flip=self.flip.get(),scale=self.scale.get(),offset=self.offset.get())
         self.update()
-    def restore(self):self.parts.pop(self.part.get(),None);self.select()
+    def restore(self):
+        part=self.part.get()
+        self.parts.pop(part,None);self.fit.pop(part,None)
+        if part=='Body':self.fit={k:v for k,v in self.fit.items() if 'outline' not in v}
+        self.read_panel();self.select()
     def save(self):
         path=fd.asksaveasfilename(initialfile=self.part.get()+'.obj',defaultextension='.obj')
         if path:
@@ -168,10 +382,18 @@ class Studio(App):
             from PIL import Image
             self.image=Image.open(path).convert('RGB').resize((256,256))
         self.skin=path
-    def socket_read(self):self.set(self.loc,fmt(self.positions[self.socket.get()]));self.draw()
-    def socket_apply(self):self.positions[self.socket.get()]=vec(self.loc.get(),3);self.update()
+    def socket_read(self):
+        k=self.socket.get();self.set(self.loc,fmt(self.positions[k]))
+        self.rot.configure(state='normal');self.set(self.rot,fmt(self.rotations.get(k,[])))
+        if k not in BAY:self.rot.configure(state='disabled')
+        self.draw()
+    def socket_apply(self):
+        if self.socket.get() in BAY:self.rotations[self.socket.get()]=vec(self.rot.get(),3)
+        self.positions[self.socket.get()]=vec(self.loc.get(),3);self.update()
     def socket_reset(self):
-        k=self.socket.get();self.positions[k]=self.initial[k][:];self.socket_read();self.update()
+        k=self.socket.get()
+        if k in BAY:self.rotations[k]=self.files.layouts['Hamster']['bay'][k][1][:]
+        self.positions[k]=self.initial[k][:];self.socket_read();self.update()
     def box_list(self,i):
         self.box.configure(values=['Body box  %02d'%(j+1) for j in range(len(self.collision))])
         if self.collision:self.box.current(i);self.box_read()
@@ -183,7 +405,7 @@ class Studio(App):
         for w,v in zip(self.bfields,self.collision[self.box.current()]):self.set(w,fmt(v))
         self.draw()
     def box_apply(self):
-        if not self.collision:raise ValueError("Add a box first. Stock convex shapes are retained.")
+        if not self.collision:raise ValueError('Add a manual box first.')
         item=[vec(w.get(),3) for w in self.bfields]
         if min(item[1])<=0:raise ValueError('Use positive dimensions')
         self.collision[self.box.current()]=item;self.draw()
@@ -193,17 +415,22 @@ class Studio(App):
     def settings(self):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
-        if any(abs(s[k])>120 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 120 cm')
-        return dict(s,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
-    def geometry(self,part,item):
+        if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
+        return dict(s,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+    def geometry(self,part,item,separated=None):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
         rows=self.cache[path];orig=self.orig[part];mode=item['mode'];g=defaultdict(list)
         for k,tris in orig.items():
             if mode==2 or (mode==0 and k!=0):g[k].extend(tris)
+        auto=separated is not None and part=='Body' and str(path).lower().endswith('.obj')
+        if auto:
+            if (path,'groups') not in self.cache:self.cache[path,'groups']=list(objread(Path(path),True))
+            rows=self.cache[path,'groups']
         box=bounds(p for k,f in flatten(orig) if k==0 or mode!=0 or not orig.get(0) for p in f)
         seq=[(str(i),points) for i,(_,points,_) in enumerate(rows)]
-        geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),item['flip'])
+        flip=bool(item['flip']) != (item['axis']==8)
+        geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),flip)
         if part=='Windshield':
             # The stock crack mask uses height for U and reversed width for V.
             # Project after fitting so both faces agree, even on UV-less OBJs.
@@ -214,19 +441,32 @@ class Studio(App):
                         v0+(v1-v0)*(right-p[1])/max(right-left,1e-9))
         for i,tri in geo.items():
             mat,_,uv=rows[int(i)];slot=slots.get(mat,0);face=tri[0]
+            dest=g
+            if auto:
+                target,mat=mat
+                if target=='Wheel':
+                    separated.setdefault('Wheel',[]).extend(v[0] for v in face);continue
+                if target!='Body':dest=separated.setdefault(target,defaultdict(list))
+                slot=slots.get(mat,0)
             if part=='Windshield':
                 slot=0
                 face=tuple((p,n,glass_uv(p)) for p,n,_ in face)
             elif self.texture_on.get() and self.image and uv and mat not in ('glass','headlight','brake','indicator','reverse','chrome'):
-                slot=99;order=(0,1,2) if item['flip'] else (0,2,1)
+                slot=99;order=(0,1,2) if flip else (0,2,1)
                 face=tuple((v[0],v[1],tuple(uv[j])) for j,v in zip(order,face))
-            g[slot].append(face)
+            dest[slot].append(face)
+        if not any(g.values()):raise ValueError('No body left after separating named groups')
         return g
     def update(self):
-        self.groups={part:self.geometry(part,item) for part,item in self.parts.items()}
-        self.scene=[];self.colors={}
+        separated={} if self.named.get() else None
+        self.groups={part:self.geometry(part,item,separated) for part,item in self.parts.items()}
+        fit_parts(self.files,self.orig,self.groups,self.settings(),ANCHOR,rotated,separated)
+        self.generated=generate(self.groups,self.detail.get(),self.positions)
+        self.ranges={};self.scene=[];self.colors={}
         for part,orig in self.orig.items():
+            if self.trace is not None and part!='Body':continue
             if self.isolate.get() and self.tabs.index('current')==0 and part!=self.part.get():continue
+            first=len(self.scene)
             offset=self.positions[ANCHOR[part]] if part!='Body' else [0]*3
             for slot,tris in self.groups.get(part,orig).items():
                 for tri in tris:
@@ -235,19 +475,43 @@ class Studio(App):
                         u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
                         color='#%02x%02x%02x'%self.image.getpixel((u,v))
                     self.scene.append((color,tuple(tuple(x+y for x,y in zip(t[0],offset)) for t in tri)))
-        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)))
-        self.draw()
+            self.ranges[part]=range(first,len(self.scene))
+        self.closed=self.scene
+        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)+sum(map(len,self.generated.values()))))
+        self.pose()
     def draw(self,fast=False):
         if not self.scene:return
         super().draw(fast)
         c=self.c;proj=self.project;tab=self.tabs.index('current')
+        if tab==6:
+            if self.trace is None:
+                x,y,_=proj(self.positions[ANCHOR[self.panel.get()]])
+                c.create_oval(x-6,y-6,x+6,y+6,fill='#ffb552')
+            else:
+                pts=[]
+                for u,v in self.trace:
+                    x,y,_=proj((u,v,0) if self.panel.get()=='Hood' else (0,u,v) if self.panel.get()=='DoorTrunk' else (u,0,v))
+                    pts.extend((x,y));c.create_oval(x-3,y-3,x+3,y+3,fill='gold')
+                if len(pts)>2:c.create_line(*pts,fill='gold',width=2)
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():
                 x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'
                 c.create_oval(x-4,y-4,x+4,y+4,fill=t)
                 if chosen:c.create_text(x,y-16,text=name,fill=t)
-        if tab==2:
+        if tab==2 or (tab==7 and self.overlay.get()):
+            for name,items in self.generated.items():
+                pivot=self.positions[ANCHOR[name]] if name!='Body' else (0,0,0)
+                r=self.transforms.get(name)
+                for center,dim,_ in items:
+                    points=[]
+                    for sign in product((-1,1),repeat=3):
+                        v=[x+a*b/2 for x,a,b in zip(center,sign,dim)]
+                        if r:v=rotated(v,r)
+                        points.append(proj(tuple(x+y for x,y in zip(v,pivot)))[:2])
+                    for i in range(8):
+                        for bit in (1,2,4):
+                            if not i&bit:c.create_line(*points[i],*points[i+bit],fill='#50d8cd')
             for j,(v,dim,r) in enumerate(self.collision):
                 active=j==self.box.current()
                 x,y,_=proj(v)
@@ -276,9 +540,16 @@ class Studio(App):
             self.car.set('Hamster');self.reset()
             s.update(sockets=self.positions,collision=self.collision)
         self.car.set(obj['car']);self.reset();self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.detail.set(s.get('autoCollision','Stock'))
+        self.align.set(s.get('align',False));self.named.set(s.get('named',False));self.fit=s.get('fit',{});self.shell=s.get('shell',[100,100]);self.rotations.update(s.get('rotations',{}))
+        self.frame=s.get('frame','Hamster');self.bay_name=s.get('bay','Hamster')
+        self.base.set(self.frame);self.bay.set(self.bay_name)
+        stock=self.files.layouts['Hamster']
+        self.set(self.span,fmt([stock[k]*self.shell[i]/100 for i,k in enumerate(('length','width'))]))
+        self.set(self.spacing,fmt([stock['wheelbase']+s.get('Wheelbase',0),stock['track']+s.get('Track',0)]))
         self.positions=s['sockets'];self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(int(s['active']))
-        for k,w in self.tune.items():self.set(w,s.get(k,100))
-        self.texture_on.set(True);self.set_image(s['skin']);self.select();self.socket_read();self.box_list(0)
+        for k,w in self.tune.items():self.set(w,s.get(k,0 if k in ('Wheelbase','Track','Height') else 100))
+        self.texture_on.set(True);self.set_image(s['skin']);self.select();self.socket_read();self.box_list(0);self.read_panel()
     def export(self):
         self.apply();uid=self.uid.get();settings=self.settings()
         paks=self.paks

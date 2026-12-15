@@ -1,0 +1,169 @@
+"""Stock-derived mounting layouts, panel fitting and UV-preserving body cuts."""
+from math import isfinite
+from workshop import bounds,defaultdict,cross,sub,unit
+from mesh import package,mesh_info,body_triangles,property_list,unpack
+from Build_SIERRA import sockets,read_vector
+
+BAY=('socEngine','socAccum','socRadiator')
+BASES={k:'SM_Car_'+k+'_Body' for k in ('Hamster','Bear','Cobra','Farmer','Sparrow')}
+BASES.update(Pickup='SM_CarPickup_Body',Wrangel='SM_CarWrangel_Body')
+PANELS={
+ 'Sparrow':('SM_Car_Sparrow_DoorLeft','SM_Car_Sparrow_DoorRight','SM_Car_Sparrow_Hood','SM_Car_Sparrow_TrunkDoor'),
+ 'Badger':('SM_Car_Badger_DoorLeft','SM_Car_Badger_DoorRight','SM_Car_Badger_Hood','SM_Car_Badger_DoorTrunk'),
+ 'Farmer':('SM_Car_Farmer_DoorLeft',None,'SM_Car_Farmer_Hood','SM_Car_Farmer_TrunkDoor'),
+ 'Bear':('SM_Item_CardDoor_Bear_Left','SM_Item_CardDoor_Bear_Right','SM_Item_CardHood_Bear','SM_Car_Bear_TrunkDoor'),
+ 'Varan':('SM_Item_DoorLeft_Varan','SM_Item_DoorRight_Varan','SM_Item_DoorHood_Varan',None),
+ 'Wrangel':('SM_CarWrangel_DoorLeft','SM_CarWrangel_DoorRight','SM_CarWrangel_Hood','SM_CarWrangel_TrunkDoor'),
+ 'Pickup':('SM_CarPickup_DoorLeft',None,'SM_CarPickup_Hood','SM_CarPickup_TrunkDoor'),
+ 'Cobra':(None,None,'SM_Car_Cobra_Hood',None)}
+DONORS=set(BASES.values())|{n for row in PANELS.values() for n in row if n}
+
+def panel_index(part):
+    return 2 if part=='Hood' else 3 if part=='DoorTrunk' else int(part.endswith('Right'))
+
+def choices(part):
+    return ['Hamster']+[k for k,row in PANELS.items() if row[panel_index(part)] or (part.endswith('Right') and row[0])]
+
+class Assets(dict):
+    def __init__(self,files):
+        super().__init__((k,v) for k,v in files.items() if k.split('/')[-1].split('.')[0] not in DONORS-{'SM_Car_Hamster_Body'})
+        self.library=files
+        self.layouts={}
+        for key,label in BASES.items():
+            p=package(files,label)[1]
+            pos={};rot={}
+            for n,_,d in sockets(p):
+                if n in BAY or n.startswith('Wheel'):
+                    pos[n]=list(read_vector(p,d,'RelativeLocation'))
+                    tag=property_list(p,d)[0].get('RelativeRotation')
+                    rot[n]=list(unpack('fff',d,tag.value)) if tag else [0,0,0]
+            ext=bounds(mesh_info(p,label)[0])
+            center=[sum(pos['Wheel'+c][j] for c in ('FL','FR','RL','RR'))/4 for j in range(3)]
+            self.layouts[key]=dict(center=center,length=ext[0][1]-ext[0][0],width=ext[1][1]-ext[1][0],
+                wheelbase=pos['WheelFL'][0]-pos['WheelRL'][0],track=pos['WheelFR'][1]-pos['WheelFL'][1],
+                bay={k:[pos[k],rot[k]] for k in BAY})
+        self.donors={}
+    def panel(self,key,part):
+        row=PANELS[key];label=row[panel_index(part)] or row[0]
+        if label not in self.donors:
+            p=package(self.library,label)[1]
+            self.donors[label]=body_triangles(p,label),mesh_info(p,label)[4]
+        groups,mats=self.donors[label]
+        mirror=not row[panel_index(part)]
+        out=defaultdict(list)
+        for slot,tris in groups.items():
+            name=mats[slot]
+            dest=1 if name=='M_Glass_Shattered_04' and part!='Hood' else (1 if part=='Hood' else 2) if name=='Mat_PolygonStreetRacer_01_A' else 0
+            for tri in tris:
+                if mirror:tri=tuple(((x,-y,z),(i,-j,k),uv) for (x,y,z),(i,j,k),uv in reversed(tri))
+                out[dest].append(tri)
+        return out
+
+def transform(groups,scale,angles,offset,rotate):
+    if not all(isfinite(x) for x in [*scale,*angles,*offset]) or min(scale)<=0:raise ValueError('Check panel transform')
+    def vertex(v):
+        p,n,uv=v
+        pos=rotate([a*b for a,b in zip(p,scale)],angles)
+        normal=rotate(unit(tuple(a/b for a,b in zip(n,scale))),angles)
+        return tuple(a+b for a,b in zip(pos,offset)),normal,uv
+    return {k:[tuple(map(vertex,t)) for t in tris] for k,tris in groups.items()}
+
+def split(poly,plane):
+    inside=[];outside=[]
+    for a,b in zip(poly,poly[1:]+poly[:1]):
+        x,y=plane(a[0]),plane(b[0])
+        (inside if x>=0 else outside).append(a)
+        if x*y<0:
+            t=x/(x-y)
+            pt=tuple(tuple(i+(j-i)*t for i,j in zip(u,v)) for u,v in zip(a,b))
+            inside.append(pt);outside.append(pt)
+        elif x==0:outside.append(a)
+    return inside,outside
+
+def fan(poly):
+    for i in range(1,len(poly)-1):
+        a,b,c=poly[0],poly[i],poly[i+1]
+        if sum(x*x for x in cross(sub(b[0],a[0]),sub(c[0],a[0])))>1e-10:
+            yield a,b,c
+
+def cut(body,part,outline,hinge,depth=25):
+    if not 3<=len(outline)<=32:raise ValueError('Mark 3 to 32 points around a convex panel')
+    top=part=='Hood';rear=part=='DoorTrunk'
+    i,j=(0,1) if top else (1,2) if rear else (0,2)
+    edges=list(zip(outline,outline[1:]+outline[:1]))
+    area=sum(x*v-y*u for (x,y),(u,v) in edges)
+    if abs(area)<1:raise ValueError('Panel outline is too small')
+    sign=1 if area>0 else -1
+    planes=[]
+    for (x,y),(u,v) in edges:
+        def dist(a,b,x=x,y=y,u=u,v=v):return sign*((u-x)*(b-y)-(v-y)*(a-x))
+        if any(dist(*q)<-1e-6 for q in outline):raise ValueError('Trace a convex outline in order without crossing edges')
+        planes.append(lambda p,f=dist:f(p[i],p[j]))
+    # Exclude the cabin and far skin beyond the hinge's inward reach.
+    if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
+    axis,direction=(2,1) if top else (0,-1) if rear else (1,1 if part.endswith('Right') else -1)
+    planes.insert(0,lambda p:direction*(p[axis]-hinge[axis])+depth)
+    rest=defaultdict(list);panel=defaultdict(list)
+    for slot,tris in body.items():
+        for tri in tris:
+            if any(all(test(v[0])<0 for v in tri) for test in planes):
+                rest[slot].append(tri)
+                continue
+            poly=list(tri)
+            for plane in planes:
+                if not poly:break
+                if all(plane(v[0])>=0 for v in poly):continue
+                poly,off=split(poly,plane)
+                rest[slot].extend(fan(off))
+            if poly:
+                dest=slot if slot in (0,99) or (slot==1 and not top) else 0
+                local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
+                panel[dest].extend(fan(local))
+    if not any(panel.values()) or not any(rest.values()):raise ValueError('Outline must select part of the body')
+    return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
+
+def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
+    imported='Body' in groups
+    spec=s.get('fit',{})
+    size=s.get('shell',[100,100])
+    factor=[size[0]/100,size[1]/100,1]
+    if separated and s.get('align'):
+        wheels=separated.get('Wheel',[])
+        if not wheels:raise ValueError('No named wheel objects. Disable wheel alignment.')
+        mid=[(a+b)/2 for a,b in bounds(wheels)]
+        centers=[]
+        for front in (False,True):
+            for right in (False,True):
+                pts=[p for p in wheels if (p[0]>mid[0])==front and (p[1]>mid[1])==right]
+                if not pts:raise ValueError('Four wheel groups required. Check orientation.')
+                centers.append([(a+b)/2 for a,b in bounds(pts)])
+        x,y,z=map(list,zip(*centers))
+        wb=(x[2]+x[3]-x[0]-x[1])/2
+        track=(y[1]+y[3]-y[0]-y[2])/2
+        stock=files.layouts['Hamster']
+        scale=[(stock['wheelbase']+s.get('Wheelbase',0))/wb,(stock['track']+s.get('Track',0))/track,1]
+        origin=[stock['center'][0],stock['center'][1],stock['center'][2]+s.get('Height',0)]
+        shift=[a-sum(b)*c/4 for a,b,c in zip(origin,(x,y,z),scale)]
+        groups['Body']=transform(groups['Body'],scale,[0]*3,shift,rotate)
+        for key in separated:
+            if key!='Wheel':separated[key]=transform(separated[key],scale,[0]*3,shift,rotate)
+    elif factor!=[1,1,1]:
+        groups['Body']=transform(groups.get('Body',orig['Body']),factor,[0]*3,[0]*3,rotate)
+    for part in anchors:
+        if part=='Windshield':continue
+        item=spec.get(part,{})
+        auto=separated and part in separated and part not in groups and not item.get('source')
+        if auto:
+            hinge=s['sockets'][anchors[part]]
+            groups[part]=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in hinge],rotate)
+        if 'outline' in item:
+            if not imported:raise ValueError('Import a body to trace a panel')
+            groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25))
+        elif item.get('source'):
+            key=item['source']
+            groups[part]=orig[part] if key=='Hamster' else files.panel(key,part)
+        if item or factor!=[1,1,1]:
+            scale=[a*b/100 for a,b in zip(item.get('size',[100]*3),[1]*3 if auto or 'outline' in item else factor)]
+            groups[part]=transform(groups.get(part,orig[part]),scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
+    if factor!=[1,1,1]:
+        groups['Windshield']=transform(groups.get('Windshield',orig['Windshield']),factor,[0]*3,[0]*3,rotate)
