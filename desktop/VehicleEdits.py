@@ -604,7 +604,7 @@ def upright_yaw(graph, rotation):
     return setup, graph.call("MakeRotator", scalar(0), scalar(0), yaw)
 
 
-def trace_spawn_ground(graph, center, facing, ignore, on_miss):
+def trace_spawn_ground(graph, center, facing, ignore, on_miss, *, check_height=False):
     package = graph.package
     bounds = (
         "bBlockingHit", "bInitialOverlap", "Time", "Distance", "Location", "ImpactPoint",
@@ -623,6 +623,9 @@ def trace_spawn_ground(graph, center, facing, ignore, on_miss):
     red = linear_color(package, (1, 0, 0, 1))
     green = linear_color(package, (0, 1, 0, 1))
     code = raw(b"")
+    if check_height:
+        # Until the first hit, center_z holds the player's elevation.
+        code += graph.call("BreakVector", center, x, y, center_z)
     for dx, dy in GROUND_PROBE_OFFSETS:
         anchor = add(add(center, mul(forward, dx)), mul(right, dy)) if dx or dy else center
         start, end = add(anchor, vector(0, 0, 650)), add(anchor, vector(0, 0, -1350))
@@ -631,6 +634,12 @@ def trace_spawn_ground(graph, center, facing, ignore, on_miss):
         code += branch_false(on_miss, trace)
         code += graph.call("BreakHitResult", hit, *details.values())
         code += graph.call("BreakVector", details["ImpactPoint"], x, y, z)
+        if check_height:
+            # Reject overhead structures and steep drops. A corner on a roof
+            # must never lift the whole car above a garage floor.
+            delta = graph.call("Abs", graph.call("Subtract_FloatFloat", z, center_z))
+            limit = 80 if dx or dy else 220  # cm from center or player
+            code += branch_false(on_miss, graph.call("LessEqual_FloatFloat", delta, scalar(limit)))
         if not (dx or dy):
             code += set_hero_local(center_z, z)
             code += set_hero_local(highest_z, z)

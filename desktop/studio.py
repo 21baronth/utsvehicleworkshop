@@ -24,7 +24,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.0')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.1')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -44,7 +44,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.5.0')
+        label(left,'VEHICLE WORKSHOP     /     0.5.1')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -143,7 +143,7 @@ class Studio(App):
         self.play_button=ttk.Button(motion,text='Play cycle',command=self.play)
         self.play_button.pack(fill='x',pady=3)
         ttk.Checkbutton(motion,text='Show collision boxes',variable=self.overlay,command=self.draw).pack(anchor='w')
-        label(motion,'Hinge preview only. No contact response.')
+        label(motion,'Preview only. Panels reload closed in game.')
         self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
         button(left,'Export standalone PAK',self.export,'Build.TButton')
         self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)

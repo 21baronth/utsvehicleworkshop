@@ -1,6 +1,10 @@
 # UTS Vehicle Workshop
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.5.0. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.5.1. Experimental. Test on a backup save.
+
+## Version 0.5.1
+
+Spawn checks the ground ahead and then behind you. If all six spots are blocked or uneven, move to open ground and try again. Re-export older projects to update the shortcut. Like the stock Hamster, the SUV reloads with its panels closed.
 
 ## Version 0.5.0
 
@@ -44,7 +48,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.5.0.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.5.1.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

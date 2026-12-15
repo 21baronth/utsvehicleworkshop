@@ -37,7 +37,7 @@ function motionUI(){
  },'gold')
  play.id='cycle'
  button(controls,overlay?'Hide collision boxes':'Show collision boxes',()=>{overlay=!overlay;render()})
- label('Hinge preview only. No contact response.')
+ label('Preview only. Panels reload closed in game.')
 }
 let overlay=false
 function hingeTransform(key){

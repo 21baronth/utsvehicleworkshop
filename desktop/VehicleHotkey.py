@@ -96,6 +96,8 @@ def bind_vehicle(package, stock, vehicle, factory, loadout,
         ("WasInputKeyJustPressed", "PlayerController"), ("IsInputKeyDown", "PlayerController"),
         ("BooleanOR", "KismetMathLibrary"), ("GetActorOfClass", "GameplayStatics"),
         ("Multiply_VectorVector", "KismetMathLibrary"), ("LineTraceSingleByProfile", "KismetSystemLibrary"),
+        ("Abs", "KismetMathLibrary"), ("Subtract_FloatFloat", "KismetMathLibrary"),
+        ("LessEqual_FloatFloat", "KismetMathLibrary"),
         ("FMax", "KismetMathLibrary"), ("BeginDeferredActorSpawnFromClass", "GameplayStatics"),
         ("FinishSpawningActor", "GameplayStatics"), *SOFT_CLASS_FUNCTIONS,
     ])
@@ -134,7 +136,6 @@ def bind_vehicle(package, stock, vehicle, factory, loadout,
     forward = graph.call("GetForwardVector", facing)
     right = graph.call("GetRightVector", facing)
     anchor = graph.local("CallFunc_K2_GetActorLocation_ReturnValue")
-    ahead = graph.call("Add_VectorVector", origin, graph.call("Multiply_VectorFloat", forward, scalar(950)))
     ignore = graph.local("Temp_object_Variable", 3)
     graph.program += keep_yaw + op(0x31, ignore, op(0x32))
 
@@ -143,22 +144,22 @@ def bind_vehicle(package, stock, vehicle, factory, loadout,
 
     spawn = graph.store_obj(actor, graph.call("BeginDeferredActorSpawnFromClass", SELF, cls, transform, byte(3), NULL))
     attempts = []
-    for offset in (0, 560, -560):
-        candidate = ahead if not offset else graph.call(
-            "Add_VectorVector", ahead, graph.call("Multiply_VectorFloat", right, scalar(offset)))
-        configure = set_hero_local(anchor, candidate)
-        # If a ground probe misses, try the player's elevation and let the
-        # collision-aware spawn reject any obstructed placement.
-        configure += place(graph.call("Add_VectorVector", anchor, vector(0, 0, 35)))
-        start = graph.end + graph.program.vm + sum(code.vm+10+exists.vm for code in attempts)
-        probe, position, _ = trace_spawn_ground(graph, anchor, facing, ignore, 0)
-        # The success transform includes the trace height, so its VM size
-        # differs from the fallback and participates in the jump calculation.
-        spawn_at = start + configure.vm + probe.vm + place(position).vm
-        probe, position, _ = trace_spawn_ground(graph, anchor, facing, ignore, spawn_at)
-        attempts.append(configure + probe + place(position) + spawn)
+    start = graph.end + graph.program.vm
+    for distance in (950, -950):
+        ahead = graph.call("Add_VectorVector", origin, graph.call("Multiply_VectorFloat", forward, scalar(distance)))
+        for offset in (0, 560, -560):
+            candidate = ahead if not offset else graph.call(
+                "Add_VectorVector", ahead, graph.call("Multiply_VectorFloat", right, scalar(offset)))
+            configure = set_hero_local(anchor, candidate)
+            # A failed trace or unsafe surface skips the entire candidate,
+            # including the deferred spawn and the success branch.
+            probe, position, _ = trace_spawn_ground(graph, anchor, facing, ignore, 0, check_height=True)
+            submit = place(position) + spawn
+            start += configure.vm + probe.vm + submit.vm + 10 + exists.vm
+            probe, _, _ = trace_spawn_ground(graph, anchor, facing, ignore, start, check_height=True)
+            attempts.append(configure + probe + submit)
 
-    ready = graph.end + graph.program.vm + sum(code.vm+10+exists.vm for code in attempts)
+    ready = start
     for attempt in attempts:
         graph.program += attempt
         next_at = graph.end + graph.program.vm + 10 + exists.vm
