@@ -1,4 +1,10 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.19.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.20.0   |   Windows   |   Experimental
+
+## Version 0.20.0 — Workspace
+
+Select a component on the left and choose an editing tool along the top. The inspector on the right shows the controls for that tool. Use Components and Inspector to expand the vehicle preview, then use 3D, Side, Front or Top to reset the camera.
+
+Import a body, open Object Manager and Ctrl-select the pieces that belong together. Assign them to a panel, lock the assignment and apply. Use Move to check panel travel. A panel fused to the body still needs a cut in Fit.
 
 ## Version 0.18.0 — Edit engine bay
 

@@ -120,34 +120,13 @@ def manage_objects(obj,files,parts,s,initial,draft):
 class Studio(App):
     def __init__(self,r,files,paks=PAKS):
         self.paks=paks
-        self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
+        self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.19.0")
-        style=ttk.Style();style.theme_use('clam')
-        style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
-        style.configure('TNotebook.Tab',padding=(5,8),background='#253b47')
-        style.map('TNotebook.Tab',background=[('selected','#965126')])
-        style.configure('TButton',padding=5,background='#345160')
-        style.map('TButton',background=[('active','#446e80')])
-        style.configure('Build.TButton',background='#df9b50',foreground='#152433',font=('Segoe UI',11,'bold'))
-        style.configure('TEntry',fieldbackground='#101c24',insertcolor='white')
-        style.map('TCombobox',fieldbackground=[('readonly','#304753')],foreground=[('readonly','white')])
-        style.map('TCheckbutton',background=[('active','#274251')])
-        self.banner=ttk.Frame(r,padding=(14,6))
-        self.banner.pack(fill='x')
-        ttk.Label(self.banner,text="Baron's Vehicle Workshop",font=('Segoe UI',15,'bold')).pack(side='left')
-        ttk.Label(self.banner,text='UNDER THE SAND EDITION',foreground='#ffbd73',font=('Segoe UI',9)).pack(side='left',padx=14)
-        self.collision_launch=ttk.Button(self.banner,text='Collision Workshop',style='Build.TButton',command=lambda:self.guard(self.launch_collision))
-        self.collision_launch.pack(side='right')
-        self.cabin_actions=ttk.Frame(self.banner)
-        self.cabin_actions.pack(side='right')
-        ttk.Button(self.cabin_actions,text='Edit engine bay',command=lambda:self.guard(self.edit_engine_bay)).pack(side='right',padx=4)
-        for title,mode in [('Edit interior','cabin'),('Add trunk lining','trunk')]:
-            ttk.Button(self.cabin_actions,text=title,command=lambda m=mode:self.guard(lambda:self.edit_interior(m))).pack(side='right',padx=4)
-        self.workspace=r=ttk.Frame(r)
-        r.pack(fill='both',expand=True)
-        left=ttk.Frame(r,padding=10);left.pack(side='left',fill='y')
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.20.0")
+        import workspace
+        left=workspace.workspace(self,r,PARTS)
+        r=self.viewport
         def label(parent,t):ttk.Label(parent,text=t,foreground='#ddb078').pack(anchor='w',pady=(7,3))
         def button(parent,t,fn,style='TButton'):ttk.Button(parent,text=t,style=style,command=lambda:self.guard(fn)).pack(fill='x',pady=3)
         def combo(parent,options,fn):
@@ -156,13 +135,15 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        self.car=combo(left,list(names),self.reset)
-        self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
+        self.car=combo(self.library,list(names),self.reset)
+        self.car.configure(width=19)
+        workspace.components(self,PARTS)
+        self.tabs=ttk.Notebook(left,style='Inspector.TNotebook');self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
         for frame,t in zip((a,b,c,d,e),('Parts','Sockets','Collision','Tune','Build')):self.tabs.add(frame,text=t)
         self.part=combo(a,PARTS,self.select)
-        button(a,'Import OBJ / GLB / FBX / ZIP',self.load)
-        button(a,'Object Manager',self.open_objects)
+        tools=ttk.Frame(a);tools.pack(fill='x',pady=4)
+        label(a,'Orientation')
         self.axis=combo(a,['Z up   /   '+x for x in ['+X','-Y','-X','+Y']]+['Y up   /   '+x for x in ['+X','+Z','-X','-Z']]+['Y up / +Z mirrored (veh)'],lambda:None)
         self.mode=combo(a,['Replace paint','Replace whole part','Add geometry'],lambda:None)
         label(a,'Scale XYZ (%)');self.scale=entry(a,'100 100 100')
@@ -275,30 +256,26 @@ class Studio(App):
         button(motion,'Check body clearance',self.check_clearance)
         self.contact=ttk.Label(motion,wraplength=300);self.contact.pack(anchor='w')
         label(motion,'Preview only. Panels reload closed in game.')
-        self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
-        button(left,'Export standalone PAK',self.export,'Build.TButton')
         self.project_past=[];self.project_future=[];self.current_edit=None;self.replaying=False
         bar=ttk.Frame(r);bar.pack(fill='x')
-        for redo,title in enumerate(('Undo edit','Redo edit')):
-            ttk.Button(bar,text=title,command=lambda i=redo:self.guard(lambda:self.project_step(i))).pack(side='right')
         self.root.bind('<KeyPress>',self.project_key,add='+')
         for field in [*self.tune.values(),self.uid]:
             field.bind('<FocusOut>',lambda e:self.checkpoint(),add='+')
         for combo_field in (self.drive,self.profile,self.key):
             combo_field.bind('<<ComboboxSelected>>',lambda e:self.checkpoint(),add='+')
         self.preview=combo(bar,['Auto','Chassis only','Custom only','Full build'],self.refresh)
-        self.preview.pack_configure(side='left',padx=8)
-        self.guide=ttk.Label(bar);self.guide.pack(side='left')
-        tools=ttk.Frame(r);tools.pack(fill='x',padx=8,pady=3)
+        self.preview.configure(width=15);self.preview.pack_configure(side='left',padx=8)
+        self.guide=ttk.Label(bar,wraplength=290);self.guide.pack(side='left')
+        workspace.cameras(self,r)
         self.assembly_mode=combo(tools,['Preserve positions','Smart fit'],lambda:None)
-        self.assembly_mode.configure(width=19);self.assembly_mode.pack_configure(side='left')
+        self.assembly_mode.configure(width=19)
         self.detect=tk.BooleanVar(value=True)
-        ttk.Checkbutton(tools,text='Detect orientation',variable=self.detect).pack(side='left',padx=8)
-        ttk.Button(tools,text='Auto Assemble',command=lambda:self.guard(self.assemble_parts),style='Build.TButton').pack(side='left')
+        ttk.Checkbutton(tools,text='Detect orientation',variable=self.detect).pack(anchor='w')
+        ttk.Button(tools,text='Auto Assemble',command=lambda:self.guard(self.assemble_parts),style='Build.TButton').pack(fill='x',pady=3)
         self.undo_button=ttk.Button(tools,text='Undo assembly',command=lambda:self.guard(self.undo_assembly))
-        self.undo_button.pack(side='left',padx=6)
+        self.undo_button.pack(fill='x')
         self.summary=ttk.Label(r,wraplength=730);self.summary.pack(anchor='w',padx=10)
-        self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
+        self.c=cv=tk.Canvas(r,bg='#21282e',highlightthickness=0);cv.pack(fill='both',expand=True)
         cv.bind('<Configure>',lambda ev:self.draw())
         self.trace_tools()
         cv.bind('<MouseWheel>',self.wheel)
@@ -312,6 +289,7 @@ class Studio(App):
         cv.bind('<ButtonRelease-3>',lambda event:self.draw() if self.trace is not None else self.refresh())
         cv.bind('<ButtonRelease-1>',self.axis_finish)
         self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
+        self.tabs.update_idletasks()
         self.reset()
     def project_key(self,e):
         if self.trace is not None or not e.state&4 or e.widget.winfo_class() in ('TEntry','Text','Entry'):return
@@ -381,6 +359,7 @@ class Studio(App):
                     self.scene[i]=(col,tuple(tuple(x+y for x,y in zip(rotated(sub(v,pivot),r),pivot)) for v in face))
         self.draw(fast)
     def change_tab(self,event):
+        self.scroll.yview_moveto(0)
         self.stop_play()
         self.trace=None
         self.refresh()
@@ -1082,14 +1061,12 @@ class Studio(App):
         def restore(event):
             if event.widget is not panel:return
             self.workspace.pack(fill='both',expand=True)
-            self.collision_launch.pack(side='right')
-            self.cabin_actions.pack(side='right')
+            self.project_actions.pack(side='right')
             self.c.focus_set()
             self.refresh()
         panel.bind('<Destroy>',restore)
         self.workspace.pack_forget()
-        self.collision_launch.pack_forget()
-        self.cabin_actions.pack_forget()
+        self.project_actions.pack_forget()
         panel.pack(fill='both',expand=True)
         try:return VehicleEditor(panel,doc,part,self.collisionParts.get(part),commit)
         except Exception:
@@ -1183,6 +1160,8 @@ class Studio(App):
         if info['trim']:text+=' · visors off'
         self.cabin_note.configure(text=text)
         self.named_parts=set(separated or {})-set(disabled)
+        import workspace
+        workspace.sync(self,disabled)
         self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit,self.files)
         self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
         for key in self.collisionParts:self.generated.pop(key,None)
@@ -1218,11 +1197,11 @@ class Studio(App):
             self._view=(self.groups,self.image,deepcopy(view_key),self.guide.cget('text'))
         count=sum(map(len,self.generated.values()))+sum(map(len,self.custom_preview.values()))
         if 'Body' not in self.collisionParts:count+=len(self.collision)
-        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.closed),len(self.parts),count))
+        self.status.config(text='%s   /   %d triangles    ·    %d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.closed),len(self.parts),count))
         self.pose();self.checkpoint()
     def draw(self,fast=False):
         if self.trace is None:self.cutbar.pack_forget()
-        elif not self.cutbar.winfo_manager():self.cutbar.pack(before=self.c,fill='x')
+        elif not self.cutbar.winfo_manager():self.cutbar.pack(before=next(w for w in self.workspace.pack_slaves() if w in (self.library,self.inspector,self.status)),fill='x')
         if not self.scene:
             self.c.delete('all');return
         key=None

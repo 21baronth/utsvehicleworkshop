@@ -59,8 +59,8 @@ class App:
             x,y,z=p;x+=45;z-=110;t=x*b+y*a
             return origin_x+s*(x*a-y*b),origin_y-s*(z*d+t*e),t*d-z*e
         self.project=project
-        for i in range(-400,401,50):
-            for p,q in [((i,-400,0),(i,400,0)),((-400,i,0),(400,i,0))]:c.create_line(*project(p)[:2],*project(q)[:2],fill='#233641')
+        for i in range(-900,901,50) if not hasattr(self,'grid_visible') or self.grid_visible.get() else ():
+            for p,q in [((i,-900,0),(i,900,0)),((-900,i,0),(900,i,0))]:c.create_line(*project(p)[:2],*project(q)[:2],fill='#303840' if i%250 else '#404951')
         if w<2 or h<2:return
         from depth_view import render_pixels,png
         # Reduce pixel resolution during motion, keeping every triangle.

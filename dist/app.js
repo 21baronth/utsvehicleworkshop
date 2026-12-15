@@ -8,7 +8,30 @@ function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=acc
 function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
 function label(t,parent=controls){let l=document.createElement('label');l.textContent=t;parent.append(l);return l}
 function select(t,options,i,cb,parent=controls){let el=document.createElement('select');for(let o of options)el.add(new Option(o));el.selectedIndex=i;el.onchange=()=>cb(el.selectedIndex,el.value);label(t,parent).append(el)}
-function numbers(t,v,cb){let r=document.createElement('div');r.className=v.length==3?'row':'';v.forEach((n,i)=>{let a=document.createElement('input');a.type='number';a.step='any';a.value=+Number(n).toFixed(3);a.onchange=()=>{if(Number.isFinite(a.valueAsNumber)){v[i]=a.valueAsNumber;cb(v)}};r.append(a)});label(t).append(r)}
+function numbers(t,v,cb){
+ const row=document.createElement('div'),triple=v.length===3
+ if(triple)row.className='row'
+ const axes=/pitch/i.test(t)?['Pitch','Yaw','Roll']:['X','Y','Z']
+ v.forEach((n,i)=>{
+  const input=document.createElement('input')
+  input.type='number';input.step='any';input.value=+Number(n).toFixed(3)
+  input.setAttribute('aria-label',triple?t+' '+axes[i]:t)
+  input.onchange=()=>{
+   if(Number.isFinite(input.valueAsNumber)){v[i]=input.valueAsNumber;cb(v)}
+   else input.value=v[i]
+  }
+  if(triple){
+   const field=document.createElement('label')
+   field.className='axisField';field.title=axes[i];field.textContent=axes[i]
+   field.append(input);row.append(field)
+  }else row.append(input)
+ })
+ if(triple){
+  const group=document.createElement('fieldset'),legend=document.createElement('legend')
+  legend.textContent=t
+  group.append(legend,row);controls.append(group)
+ }else label(t).append(row)
+}
 function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function modal(html){$('#modal').innerHTML=html;if(!dialog.open)dialog.showModal();return $('#modal')}
 // Keep immutable File references separate from lightweight project snapshots.
@@ -60,7 +83,6 @@ let beforeFit=null,fitNote='',fitMode='Preserve',detect=true
 function forgetFit(){beforeFit=null;fitNote=''}
 function assemblyUI(){
  if(!state.parts.Body||!assets.stock)return
- button(controls,'Object Manager',()=>run(false,null,null,false,null,'open'),'active')
  select('Auto Assemble',['Preserve positions','Smart fit'],fitMode==='Smart'?1:0,i=>{fitMode=i?'Smart':'Preserve';render()})
  label(fitMode==='Smart'?'Estimate loose parts and engine mounts.':'Keep shared coordinates and proportions.')
  button(controls,detect?'Orientation · automatic':'Orientation · use Body setting',()=>{detect=!detect;render()})
@@ -79,12 +101,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.19.0'),fetch('./collision/workspace.html?v=0.19.0')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.20.0'),fetch('./collision/workspace.html?v=0.20.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.19.0'
+ css.href='./collision/web/style.css?v=0.20.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -137,7 +159,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.19.0')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.20.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -194,23 +216,41 @@ function render(){
  if(tab!==6)pauseMotion()
  let key=parts[part],p=state.parts[key],s=state.settings
  $('#title').textContent=labels[part];$('#car').value=state.car;$('#count').textContent=available.filter(i=>fitted.includes(parts[i])||state.parts[parts[i]]||s.fit?.[parts[i]]).length+' / '+available.length
- $('#parts').replaceChildren();labels.forEach((n,i)=>enabledPart(i)&&button($('#parts'),(fitted.includes(parts[i])||state.parts[parts[i]]||s.fit?.[parts[i]]?'●  ':'○  ')+n,()=>{let refresh=!!trace||tab===4;trace=null;part=i;tab=0;render();if(refresh)run()},part===i?'active':''))
- $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{let refresh=!!trace||!!assets.stock&&(i===4||tab===4);trace=null;if(i===2&&tab!==2)collisionIndex=part;tab=i;if(tab===5&&(part===0||part>6))part=1;selected=0;render();if(refresh)run()},(tab===i?'active ':'')+(i===2?'collisionTab':'')))
+ $('#parts').replaceChildren();labels.forEach((n,i)=>enabledPart(i)&&button($('#parts'),n,()=>{showInspector();let refresh=!!trace||tab===4;trace=null;part=i;tab=0;render();if(refresh)run()},(part===i?'active ':'')+(fitted.includes(parts[i])||state.parts[parts[i]]||s.fit?.[parts[i]]?'attached':'')))
+ $('nav').replaceChildren();tabs.forEach((n,i)=>button($('nav'),n,()=>{showInspector();let refresh=!!trace||!!assets.stock&&(i===4||tab===4);trace=null;if(i===2&&tab!==2)collisionIndex=part;tab=i;if(tab===5&&(part===0||part>6))part=available.find(i=>i>0&&i<7)??5;selected=0;render();if(refresh)run()},(tab===i?'active ':'')+(i===2?'collisionTab':'')))
  const target=tab===2?collisionIndex:part
  $('#collisionHint').textContent=labels[target]+(s.collisionParts?.[parts[target]]?' · edited':' · edit shapes')
  controls.replaceChildren();markers=[]
- if(!assets.stock){controls.innerHTML='<h3>Load the original game</h3><p>Choose UnderTheSandREDUX-WindowsNoEditor.pak in Content/Paks. The editor reads the stock Hamster locally. No mods needed.</p>'}
- button(controls,assets.stock?'Change game PAK':'Choose game PAK',()=>file('.pak',f=>{setStock(f);render();run()}))
+ updateWorkspace()
+ const stockButton=button(controls,assets.stock?'Change game PAK':'Choose game PAK',()=>file('.pak',f=>{setStock(f);render();run()}),'stockButton')
+ if(!assets.stock){
+  setupPanel(stockButton)
+  if(!p&&tab!==3){checkpoint();draw();return}
+ }
  if(tab===0){
- if(!part){assemblyUI();layoutUI(s)}
- label('Selected part · '+labels[part]);label(p?assets[key]?.name||'Restore mesh':'Using template geometry')
+ if(!part&&assets.stock&&!p){
+  setupImport()
+ }
+ if(!part){
+  assemblyUI()
+  inspectorGroup('Layout')
+  layoutUI(s)
+ }
+ inspectorGroup('Geometry')
+ const source=p?assets[key]?.name||'Restore mesh':s.fit?.[key]?.outline?'Cut from body':s.fit?.[key]?.source|| (fitted.includes(key)?'Fitted to body':'Stock geometry')
+ label(source).className='sourceName'
  if(p){
  select('Orientation',['Z up / +X','Z up / −Y','Z up / −X','Z up / +Y','Y up / +X','Y up / +Z','Y up / −X','Y up / −Z','Y up / +Z mirrored (veh)'],p.axis,i=>{p.axis=i;run()})
  select('Fit mode',['Replace paint','Replace whole part','Add geometry'],p.mode,i=>{p.mode=i;run()})
  for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].trim().split(/\s+/).map(Number),v=>{p[k]=v.join(' ');run()})
  button(controls,p.flip?'Restore winding':'Reverse winding',()=>{p.flip=!p.flip;run()})
  button(controls,'Restore part',()=>{forgetFit();delete state.parts[key];delete assets[key];if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
- }else{let e=document.createElement('p');e.textContent='Import a separate model for this component. Use a triangulated mesh with transforms applied.';controls.append(e)}
+ }else if(part){
+  if(fitted.includes(key)&&part<7)button(controls,'Adjust panel fit',()=>$('nav').children[5].click())
+  if(state.parts.Body)button(controls,'Review source objects',()=>$('#objectsLaunch').click())
+  button(controls,'Import '+labels[part].toLowerCase(),()=>$('#importer').click())
+ }
+ inspectorGroup('Project')
  button(controls,state.skin?'Clear UV texture':'Add UV texture',()=>{if(state.skin){delete assets.skin;state.skin=false;render();run()}else file('.png,.jpg,.jpeg',f=>{assets.skin=f;state.skin=true;render();run()})})
  label('Vehicle ID');let u=document.createElement('input');u.value=state.uid;u.onchange=()=>{state.uid=u.value.toUpperCase();u.value=state.uid};controls.append(u);button(controls,'Generate new ID',()=>{state.uid=id();render()})
  }else if(tab===1&&s.sockets){
@@ -255,6 +295,7 @@ function render(){
  let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
  ;['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>{s[k]=v[0];if(i<3)run()}))
  }
+ if(assets.stock)controls.append(stockButton)
  if(!assets.stock||state.settings.sockets)checkpoint()
  draw()
 }
@@ -279,7 +320,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.19.0')
+ const w=new Worker('./worker.js?v=0.20.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}
