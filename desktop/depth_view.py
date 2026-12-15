@@ -10,17 +10,36 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
     colors=memoryview(pixels).cast('I')
     depth=[math.inf]*(width*height)
     ceil=math.ceil
+    projected={}
+    palette={}
+    def vertex(p):
+        key=p if isinstance(p,tuple) else tuple(p)
+        point=projected.get(key)
+        if point is None:
+            point=project(p)
+            projected[key]=point
+        return point
     for i,(slot,face) in enumerate(scene):
         # Chassis is a background guide, never an obstacle to a custom panel.
         if i and i==guide_count:depth=[math.inf]*(width*height)
-        (x,y,z),(u,v,w),(a,b,c)=sorted(map(project,face),key=lambda p:p[1])
+        # Shared mesh vertices project once per camera position.
+        p,q,r=face
+        p,q,r=vertex(p),vertex(q),vertex(r)
+        if p[1]>q[1]:p,q=q,p
+        if q[1]>r[1]:q,r=r,q
+        if p[1]>q[1]:p,q=q,p
+        x,y,z=p;u,v,w=q;a,b,c=r
         x,y,u,v,a,b=(x/step-.5,y/step-.5,u/step-.5,v/step-.5,a/step-.5,b/step-.5)
+        if b<0 or y>=height or ceil(y)>=ceil(b):continue
+        if (x< -1e-7 and u< -1e-7 and a< -1e-7) or (x>=width and u>=width and a>=width):continue
         det=(u-x)*(b-y)-(v-y)*(a-x)
-        if abs(det)<1e-9 or b<0 or y>=height:continue
+        if abs(det)<1e-9:continue
         dx=((w-z)*(b-y)-(v-y)*(c-z))/det
         dy=((u-x)*(c-z)-(w-z)*(a-x))/det
         light=.65+.34*abs((.25*dx+.91*dy-.3*step)/(math.sqrt(dx*dx+dy*dy+step*step)))
-        rgb=bytes.fromhex((slot if isinstance(slot,str) else PALETTE[slot])[1:])
+        rgb=palette.get(slot)
+        if rgb is None:
+            palette[slot]=rgb=bytes.fromhex((slot if isinstance(slot,str) else PALETTE[slot])[1:])
         color=0xff000000|int(rgb[0]*light)|(int(rgb[1]*light)<<8)|(int(rgb[2]*light)<<16)
         slope=(a-x)/(b-y)
         for x0,y0,x1,y1 in ((x,y,u,v),(u,v,a,b)):
@@ -32,8 +51,9 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
                 left=x+slope*(row-y)
                 right=x0+side*(row-y0)
                 if left>right:left,right=right,left
-                first=max(0,ceil(left-1e-7))
-                last=min(width,ceil(right+1e-7))
+                first=ceil(left-1e-7) if left>0 else 0
+                last=ceil(right+1e-7) if right<width else width
+                if first>=last:continue
                 value=z+dx*(first-x)+dy*(row-y)
                 offset=row*width
                 for index in range(offset+first,offset+last):

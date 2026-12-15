@@ -27,7 +27,8 @@ function frameUI(s){
  for(let [j,n] of bayKeys.entries())button(controls,['Engine','Battery','Radiator'][j]+' / move and rotate',()=>{tab=1;pick(socketKeys(s).indexOf(n))})
  markers=bayKeys.map(n=>[s.sockets[n],null,true])
  for(let sign of [-1,1])for(let side of [-1,1])markers.push([[-29.315+sign*dims[2]/2,side*dims[3]/2,45.18+(s.Height||0)],null,false])
- button(controls,s.named?'Named mesh split on / wheels omitted':'Split named parts / omit wheels',()=>{s.named=!s.named;render();run()})
+ if(state.parts.Body?.objects)label('Split by Object Manager')
+ else button(controls,s.named?'Named mesh split on / wheels omitted':'Split named parts / omit wheels',()=>{s.named=!s.named;render();run()})
  if(s.named)button(controls,s.align?'Wheel alignment on / disable':'Align to named wheel centers',()=>{s.align=!s.align;render();run()})
  label(s.align&&s.named?'Wheel alignment overrides shell size on the imported body. Check collision and hinge clearance.':'Stock body dimensions before import scaling. Check fitted collision in Boxes. Check wheel and panel clearance.')
 }

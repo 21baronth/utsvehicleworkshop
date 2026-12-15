@@ -225,7 +225,7 @@ def compile_car(files,car,uid,groups,settings):
     layout=cabin_layout(groups,settings)
     groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
-    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'))
+    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
     from interior import decorate
     edit=settings.get('interior',{})
     if edit.get('name') or edit.get('trunk') or settings.get('engineBay'):

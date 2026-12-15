@@ -35,7 +35,7 @@ function reference(){
 // surfaces in a separate orthographic depth buffer, including the convex
 // starter polygons and double-sided imported faces.
 const surface=document.createElement('canvas'),surfaceCtx=surface.getContext('2d')
-let depth,frame
+let depth,frame,lastSurface
 function triangle(a,b,c,color,scale){
  const width=surface.width,height=surface.height
  const x=a[0]*scale,y=a[1]*scale
@@ -48,11 +48,23 @@ function triangle(a,b,c,color,scale){
  const bottom=Math.min(height-1,Math.floor(y+Math.max(0,by,cy)-.499999))
  if(left>right||top>bottom)return
  const du=cy/det,dv=-by/det,dz=b[2]-a[2],ez=c[2]-a[2]
+ // Restrict large triangles to their covered scanline instead of the entire bounding box.
+ const narrow=(right-left)*(bottom-top)>512
  const red=color>>16,green=color>>8&255,blue=color&255,pixels=frame.data
  for(let row=top;row<=bottom;row++){
-  const dy=row+.5-y,dx=left+.5-x
-  let u=dx*du-dy*cx/det,v=dx*dv+dy*bx/det,index=row*width+left
-  for(let col=left;col<=right;col++,index++,u+=du,v+=dv){
+  const dy=row+.5-y
+  let first=left,last=right
+  if(narrow){
+   const ab=by&&dy*bx/by,ac=cy&&dy*cx/cy,bc=cy!==by?bx+(dy-by)*(cx-bx)/(cy-by):bx
+   let lo=Infinity,hi=-Infinity
+   if(by&&dy*(dy-by)<=0){lo=hi=ab}
+   if(cy&&dy*(dy-cy)<=0){lo=Math.min(lo,ac);hi=Math.max(hi,ac)}
+   if(cy!==by&&(dy-by)*(dy-cy)<=0){lo=Math.min(lo,bc);hi=Math.max(hi,bc)}
+   if(hi>=lo){first=Math.max(left,Math.floor(x+lo-1));last=Math.min(right,Math.ceil(x+hi))}
+  }
+  const dx=first+.5-x
+  let u=dx*du-dy*cx/det,v=dx*dv+dy*bx/det,index=row*width+first
+  for(let col=first;col<=last;col++,index++,u+=du,v+=dv){
    if(u< -1e-8||v< -1e-8||u+v>1.00000001)continue
    const z=a[2]+u*dz+v*ez
    if(z>depth[index])continue
@@ -62,9 +74,21 @@ function triangle(a,b,c,color,scale){
   }
  }
 }
-function solid(W,H,s,proj,poses){
+function solid(W,H,s,proj,poses,source=null,target=ctx){
  const scale=Math.min(2,Math.sqrt(4500000/(W*H)))
  const w=Math.ceil(W*scale),h=Math.ceil(H*scale)
+ // A marker or control overlay can change without changing the projected vehicle.
+ const geometry=source||highlight||scene
+ const key=[geometry,W,H,s,panX,panY,yaw,pitch]
+ if(tab===6)for(const k of Object.keys(motionSpec)){
+  key.push(travel[k]||0)
+  if(travel[k])key.push(...state.settings.sockets[hinges[parts.indexOf(k)]])
+ }
+ if(lastSurface&&key.length===lastSurface.length&&key.every((v,i)=>v===lastSurface[i])){
+  target.drawImage(surface,0,0,w/scale,h/scale)
+  return
+ }
+ lastSurface=null
  if(!frame||surface.width!==w||surface.height!==h){
   surface.width=w;surface.height=h
   frame=surfaceCtx.createImageData(w,h);depth=new Float64Array(w*h)
@@ -73,7 +97,7 @@ function solid(W,H,s,proj,poses){
  // The chassis guide belongs behind the model regardless of camera angle.
  for(const guide of [true,false]){
   let drawn=false
-  for(const [color,face,key] of (highlight||scene)){
+  for(const [color,face,key] of geometry){
    if((key==='Chassis')!==guide)continue
    drawn=true
    const p=face.map(v=>proj(poses[key]?poses[key](v):v))
@@ -87,13 +111,16 @@ function solid(W,H,s,proj,poses){
   if(guide&&drawn)depth.fill(Infinity)
  }
  surfaceCtx.putImageData(frame,0,0)
- ctx.drawImage(surface,0,0,w/scale,h/scale)
+ lastSurface=key
+ target.drawImage(surface,0,0,w/scale,h/scale)
 }
 function draw(){
 let W=canvas.clientWidth,H=canvas.clientHeight
 if(!W||!H)return
 let D=Math.min(2,devicePixelRatio),s=Math.min(W/730,H/520)*zoom
-canvas.width=W*D;canvas.height=H*D;ctx.scale(D,D)
+const cw=Math.floor(W*D),ch=Math.floor(H*D)
+if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
+ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);ctx.globalAlpha=1;ctx.setLineDash([])
 let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
 function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
 function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}

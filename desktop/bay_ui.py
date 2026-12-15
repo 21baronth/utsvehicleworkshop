@@ -8,6 +8,7 @@ import engine_bay as bay
 class BayEditor:
     def __init__(self,app):
         self.app=app
+        self.cache={}
         self.source=bay.source(app.groups,app.orig,app.settings())
         self.edit=deepcopy(app.engine_bay)
         self.mounts={n:[app.positions[n][:],app.rotations[n][:]] for n in bay.BAY}
@@ -120,7 +121,7 @@ class BayEditor:
                          flip=self.flip.get(),lining=self.lining.get(),trim=self.trim.get())
         if index is None:index=self.selected
         r=bay.editor(self.app.files,*self.source,self.edit,self.mounts,index,self.side.get(),
-                     snap=self.snap.get(),engine=self.engine.get(),show=[v.get() for v in self.show],**kw)
+                     cache=self.cache,snap=self.snap.get(),engine=self.engine.get(),show=[v.get() for v in self.show],**kw)
         self.selected=index
         self.data=r;self.mounts=r['mounts']
         for k in ('center','size'):self.fields[k].set(fmt(self.edit[k]))
@@ -133,23 +134,36 @@ class BayEditor:
     def draw(self):
         c=self.cv;w,h=c.winfo_width(),c.winfo_height()
         if not self.data or w<5:return
-        c.delete('all')
+        # Keep at most the two projections of the latest clearance result.
+        views=self.cache['views']
+        if getattr(self,'canvas_views',None) is not views or self.canvas_size!=(w,h):
+            c.delete('all')
+            self.canvas_views=views
+            self.canvas_size=(w,h)
+            self.drawn=set()
+        c.delete('marks')
+        layer_tag='side' if self.side.get() else 'top'
+        c.itemconfigure('top' if self.side.get() else 'side',state='hidden')
         self.scale=k=min(w/920,h/560)
         self.left=a=(w-920*k)/2;self.top=b=(h-560*k)/2
         def points(v):return [t*k+(b if i%2 else a) for i,t in enumerate(v)]
-        for layer,_,col,pts in self.data['rows']:
-            c.create_polygon(*points(pts),fill=col,outline='#1e3035' if layer==1 else '')
-        c.create_rectangle(*points(self.data['rect']),outline='#61e3d2',dash=(6,4))
+        if layer_tag in self.drawn:
+            c.itemconfigure(layer_tag,state='normal')
+        else:
+            for layer,_,col,pts in self.data['rows']:
+                c.create_polygon(*points(pts),fill=col,outline='#1e3035' if layer==1 else '',tags=layer_tag)
+            self.drawn.add(layer_tag)
+        c.create_rectangle(*points(self.data['rect']),outline='#61e3d2',dash=(6,4),tags='marks')
         for point in self.data['hits']:
             x,y=points(point)
-            c.create_oval(x-2,y-2,x+2,y+2,fill='#ff4747',outline='')
+            c.create_oval(x-2,y-2,x+2,y+2,fill='#ff4747',outline='',tags='marks')
         x,y=points(self.data['ring'])
-        c.create_oval(x-15*k,y-15*k,x+15*k,y+15*k,outline='#ffbc64',width=2)
+        c.create_oval(x-15*k,y-15*k,x+15*k,y+15*k,outline='#ffbc64',width=2,tags='marks')
         for i,(name,x,y) in enumerate(self.data['pins']):
             x,y=points((x,y))
             color='#ffbd73' if i==self.selected else '#e8f6ff'
-            c.create_oval(x-5,y-5,x+5,y+5,fill=color)
-            c.create_text(x+9,y-9,anchor='w',text=name,fill=color,font=('Segoe UI',10,'bold'))
+            c.create_oval(x-5,y-5,x+5,y+5,fill=color,tags='marks')
+            c.create_text(x+9,y-9,anchor='w',text=name,fill=color,font=('Segoe UI',10,'bold'),tags='marks')
 
     def apply(self):
         self.refresh()

@@ -19,59 +19,73 @@ def patched(self,*a,**kw):
 Path.open=patched
 palette=['#dc8844','#547984','#78878a','#ffefce','#e9913a','#e7ddd4','#d64e32','#495960','#afbabf']
 files=None
+session=None
+scene_id=0
 cut_body=None
 cabin_source=None
 bay_source=None
+bay_cache={}
+route_cache={}
 def preview_json(args):
  if 'engineBay' in args:
   if bay_source is None:raise ValueError('Load the body first.')
-  return json.dumps(engine_bay.editor(files,*bay_source,**args['engineBay']))
+  return json.dumps(engine_bay.editor(files,*bay_source,cache=bay_cache,**args['engineBay']))
  if 'interior' in args:
   if cabin_source is None:raise ValueError('Load the body first.')
   return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],**args['interior']))
  if cut_body is None:raise ValueError('Wait for the body to load.')
  if 'route' in args:
   from smart_cut import build
-  return json.dumps(build(cut_body,args['route'],preview=True))
+  return json.dumps(build(cut_body,args['route'],preview=True,cache=route_cache))
  if args.pop('seams',False):
   from fitting import detect_seams
   return json.dumps(detect_seams(cut_body,args['part'],args['outline']))
  path=[]
  return json.dumps(dict(scene=preview_cut(cut_body,path=path,**args),path=path))
 def run(state,build=False):
- global files,cut_body,cabin_source,bay_source
+ global files,cut_body,cabin_source,bay_source,session,scene_id
  car=state['car']
  if files is None:files=stock_assets(Path('paks')/STOCK)
- orig={};positions={};coll=[]
- for part in PARTS:
-  name=mesh_label(car,part);p=package(files,name)[1]
-  orig[part]=body_triangles(p,name)
-  if part=='Body':
-   positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
-   coll=boxes(p)
+ if session is None:
+  orig={};positions={};coll=[]
+  for part in PARTS:
+   name=mesh_label(car,part);p=package(files,name)[1]
+   orig[part]=body_triangles(p,name)
+   if part=='Body':
+    positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
+    coll=boxes(p)
+  session=SimpleNamespace(cache={},orig=orig,positions=positions,coll=coll,texture_on=SimpleNamespace(get=lambda:True))
+ obj=session
+ orig,positions,coll=obj.orig,obj.positions,obj.coll
+ revisions=state.get('revisions')
+ if revisions is None or revisions!=getattr(obj,'revisions',None):
+  obj.cache.clear()
+  obj._prepared=None
+  obj.revisions=revisions
+ obj.image=state.get('skin',False)
  s=state['settings']
  disabled=inactive_doors(s)
  if not s.get('sockets'):s['sockets']=deepcopy(positions)
- if s.get('collision') is None:s['collision']=coll
- obj=SimpleNamespace(cache={},orig=orig,image=state.get('skin', False),texture_on=SimpleNamespace(get=lambda:True))
+ if s.get('collision') is None:s['collision']=deepcopy(coll)
  s['skin']='skin.png' if state.get('skin', False) else ''
- groups={};separated={} if s.get('named') else None
  for part,item in state['parts'].items():
   if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
   item['path']=part+'.'+item['ext']
  result=None
- if state.get('assemble'):
+ action=state.get('objectAction')
+ if action=='open':return json.dumps(dict(manager=object_view(obj,state['parts'])))
+ if action:
+  note=manage_objects(obj,files,state['parts'],s,positions,action)
+  result=dict(parts=state['parts'],settings=s,note=note)
+ elif state.get('assemble'):
   note=assemble(state['parts'],s,orig,files,ANCHOR,positions,state['assemble'],state.get('detect',True))
   result=dict(parts=state['parts'],settings=s,note=note)
-  separated={}
- for part,item in state['parts'].items():
-  groups[part]=Studio.geometry(obj,part,item,separated)
  editing=state.get('tracing')
  if editing and build:raise ValueError('Apply or cancel the cut before exporting.')
  preview_settings=s
  if editing:
   preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
- fit_parts(files,orig,groups,preview_settings,ANCHOR,rotated,separated)
+ groups,separated=prepare_geometry(obj,files,state["parts"],preview_settings)
  if state.get('collisionEdit'):
   part=state['collisionEdit']
   doc=vc.open_document(files,car,state['uid'],groups,s,part)
@@ -102,24 +116,34 @@ def run(state,build=False):
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
+ bay_cache.clear()
  bay_source=engine_bay.source(groups,orig,s)
  cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s))
  cut_body=groups.get('Body') if editing or proposal else None
- visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
- scene=[['#489e9c',face,'Chassis'] for face in frame]
- if obj.image:
-  from PIL import Image
-  image=Image.open('skin.png').convert('RGB').resize((256,256))
- for part,mesh in visible.items():
-  off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
-  for k,tris in mesh.items():
-   for tri in tris:
-    if k==99:
-     u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
-     col='#%02x%02x%02x'%image.getpixel((u,v))
-    else:col=palette[k]
-    scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
- auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'))
+ if cut_body is None:route_cache.clear()
+ view_key=(state.get('preview'),state.get('frameTab'),bool(editing or proposal),scene_inputs(s))
+ if getattr(obj,'rendered',None) is groups and obj.view_key==view_key and state.get('displayedScene')==scene_id:
+  scene=None
+ else:
+  visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
+  scene=[['#489e9c',face,'Chassis'] for face in frame]
+  if obj.image:
+   from PIL import Image
+   image=Image.open('skin.png').convert('RGB').resize((256,256))
+  for part,mesh in visible.items():
+   off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
+   for k,tris in mesh.items():
+    for tri in tris:
+     if k==99:
+      u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
+      col='#%02x%02x%02x'%image.getpixel((u,v))
+     else:col=palette[k]
+     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
+  obj.rendered=groups
+  obj.view_key=view_key
+  obj.reference=len(frame)
+  scene_id+=1
+ auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
  custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
  for key in custom:auto.pop(key,None)
- return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

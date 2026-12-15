@@ -60,6 +60,7 @@ let beforeFit=null,fitNote='',fitMode='Preserve',detect=true
 function forgetFit(){beforeFit=null;fitNote=''}
 function assemblyUI(){
  if(!state.parts.Body||!assets.stock)return
+ button(controls,'Object Manager',()=>run(false,null,null,false,null,'open'),'active')
  select('Auto Assemble',['Preserve positions','Smart fit'],fitMode==='Smart'?1:0,i=>{fitMode=i?'Smart':'Preserve';render()})
  label(fitMode==='Smart'?'Estimate loose parts and engine mounts.':'Keep shared coordinates and proportions.')
  button(controls,detect?'Orientation · automatic':'Orientation · use Body setting',()=>{detect=!detect;render()})
@@ -78,12 +79,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.18.0'),fetch('./collision/workspace.html?v=0.18.0')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.19.0'),fetch('./collision/workspace.html?v=0.19.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.18.0'
+ css.href='./collision/web/style.css?v=0.19.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -124,12 +125,19 @@ function launchCollision(){
  else status('Choose the original game PAK to start editing collision.')
 }
 $('#collisionLaunch').onclick=launchCollision
-function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null){
+// File identity survives undo and distinguishes replacements with the same filename.
+const mediaIds=new WeakMap()
+let lastMediaId=0,displayedScene=0
+function mediaId(f){
+ if(!mediaIds.has(f))mediaIds.set(f,++lastMediaId)
+ return mediaIds.get(f)
+}
+function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null,objectAction=null){
  if(state.settings.sockets)checkpoint()
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker)worker=new Worker('./worker.js?v=0.18.0')
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.19.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -137,7 +145,11 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(data.cutId==='engineBay'){receiveBay(data);return}
  if(data.cutId==='interior'){receiveInterior(data);return}
  if(data.cutId){receiveHighlight(data);return}
- if(data.error)status(data.error)
+ if(data.error){
+  status(data.error)
+  if(objectAction&&dialog.open&&$('#omNote')){$('#omNote').textContent=data.error;$('#omApply').disabled=false}
+ }
+ else if(data.manager&&!pending){status('');openObjects(data.manager)}
  else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
  else if(!pending){
@@ -145,14 +157,16 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(data.proposal)startOutline(data.proposal)
  if(data.approved){state.settings.fit[panelAction.part]=data.approved;trace=null}
  if(data.assembly){
+  if(objectAction)dialog.close()
   beforeFit=structuredClone({parts:state.parts,settings:state.settings})
   let {parts:items,settings,note}=data.assembly
   for(let item of Object.values(items))delete item.path
   state.parts=items;state.settings=settings;fitNote=note
  }
- cabinInfo=data.cabinInfo;contactNote=data.contact||'';scene=data.scene;fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()}
+ cabinInfo=data.cabinInfo;contactNote=data.contact||'';if(data.scene){scene=data.scene;displayedScene=data.sceneId}fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()}
  finish()}
- worker.postMessage({state:{...state,collisionEdit,checkClearance,panelAction,assemble,detect,tracing:trace?parts[part]:false,preview:preview.value,frameTab:tab===4},assets,build})
+ const revisions=Object.fromEntries(mediaKeys.filter(k=>assets[k]).map(k=>[k,mediaId(assets[k])]))
+ worker.postMessage({state:{...state,revisions,displayedScene,objectAction,collisionEdit,checkClearance,panelAction,assemble,detect,tracing:trace?parts[part]:false,preview:preview.value,frameTab:tab===4},assets,build})
 }
 function pick(i){selected=i;render()}
 let cabinInfo
@@ -265,7 +279,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.18.0')
+ const w=new Worker('./worker.js?v=0.19.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

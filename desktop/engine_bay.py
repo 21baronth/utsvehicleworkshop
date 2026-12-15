@@ -1,4 +1,5 @@
 """Fixed engine compartment meshes and a shared orthographic mounting editor."""
+from copy import deepcopy
 from math import isfinite, hypot, sin, cos, radians
 from types import SimpleNamespace
 from fitting import BASES,BAY,split,fan,transform
@@ -178,6 +179,14 @@ def component(files,label,mount):
         name=POWER[label]
         cache[label]=body_triangles(package(files.power,name)[1],name)
     pos,rot=mount
+    # Fit probes and real placements have different translations but often
+    # share a rotation. Keep one of each per stock component.
+    placed=files.__dict__.setdefault('placed_power',{})
+    key=(label,not any(pos))
+    pose=(tuple(pos),tuple(rot))
+    old=placed.get(key)
+    if old and old[0]==pose:return old[1]
+    if not all(isfinite(v) for v in (*pos,*rot)):raise ValueError('Invalid mount')
     # Unreal FRotator applies roll, pitch and then yaw in vehicle coordinates.
     p,y,r=map(radians,rot)
     cp,sp,cy,sy,cr,sr=cos(p),sin(p),cos(y),sin(y),cos(r),sin(r)
@@ -186,8 +195,17 @@ def component(files,label,mount):
         y,z=y*cr+z*sr,z*cr-y*sr
         x,z=x*cp-z*sp,z*cp+x*sp
         return x*cy-y*sy,x*sy+y*cy,z
-    g=transform(cache[label],[1]*3,rot,pos,rotate)
-    return [f for fs in g.values() for f in fs]
+    positions={};normals={}
+    def vertex(v):
+        point,normal,uv=v
+        if point not in positions:
+            x,y,z=rotate(point,None)
+            positions[point]=(x+pos[0],y+pos[1],z+pos[2])
+        if normal not in normals:normals[normal]=rotate(unit(normal),None)
+        return positions[point],normals[normal],uv
+    faces=[tuple(map(vertex,f)) for fs in cache[label].values() for f in fs]
+    placed[key]=(pose,faces)
+    return faces
 
 def lower(g,xs,ys):
     inv={0:[tuple(((x,y,-z),n,t) for (x,y,z),n,t in f) for fs in g.values() for f in fs]}
@@ -321,17 +339,28 @@ def check(body,hood,edit,mounts,faces,items):
         spans.append((name,tris))
     return ('Hood underside' if hood else 'Body surface estimate'),gaps,overlap,hits
 
-def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=True,refit=False,load=False,show=(True,True,True),engine='VRUM'):
-    target=suggest(body,hood)
-    if not edit.get('center') or refit:edit.update(target)
+def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=True,refit=False,load=False,show=(True,True,True),engine='VRUM',cache=None):
+    # A cache belongs to one editor session with a fixed body and hood.
+    if cache is None:cache={}
+    if 'target' not in cache:cache['target']=suggest(body,hood)
+    target=cache['target']
+    if not edit.get('center') or refit:edit.update(deepcopy(target))
     edit.setdefault('mode',MODES[0])
     edit.setdefault('donor','Hamster')
     actual=box(edit)
-    factory=fit_clearance(files,edit,hood,body,engine)
+    if cache.get('template')!=(edit,engine):
+        cache['factory']=fit_clearance(files,edit,hood,body,engine)
+        cache['template']=(deepcopy(edit),engine)
+    factory=cache['factory']
     if load:mounts={k:[p[:],r[:]] for k,(p,r) in factory.items()}
     for n in BAY:
         xyz(mounts[n][0]);xyz(mounts[n][1])
-    faces=mesh(files,edit,mounts)
+    def shell():
+        inputs=(edit,mounts if edit.get('trim') and edit['mode']=='Stock donor' else None)
+        if cache.get('shell_key')!=inputs:
+            cache['shell']=mesh(files,edit,mounts)
+            cache['shell_key']=deepcopy(inputs)
+        return cache['shell']
     x,y,z=target['center'];a,b,h=target['size']
     scale=min(720/(a if side else b),405/(h if side else a))
     def screen(pos):
@@ -352,15 +381,22 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
             else:
                 p[0],p[1]=x+(280-v)/scale,y+(u-460)/scale
                 if snap:
-                    hit=sample({2:faces},'Hood',[p[0]],[p[1]])
+                    hit=sample({2:shell()},'Hood',[p[0]],[p[1]])
                     if hit:
                         p[2]=hit[0,0]
                         note='Snapped to bay surface'
             mounts[key][0]=xyz([round(q,2) for q in p])
             if not note:note='Moved in view plane'
-    if click and edit.get('trim'):faces=mesh(files,edit,mounts)
-    items=[component(files,label,mounts[n]) if flag else [] for label,n,flag in zip([engine,'Battery','Radiator'],BAY,show)]
-    rows=[]
+    faces=shell()
+    analysis=(edit,mounts,show,engine)
+    if cache.get('analysis')!=analysis:
+        items=[component(files,label,mounts[n]) if flag else [] for label,n,flag in zip([engine,'Battery','Radiator'],BAY,show)]
+        cache['check']=check(body,hood,edit,mounts,faces,items)
+        cache['items']=items
+        cache['views']={}
+        cache['analysis']=deepcopy(analysis)
+    limits,gaps,overlap,hits=cache['check']
+    rows=cache['views'].get(side)
     def draw(f,layer):
         points=[v[0] for v in f]
         if layer==0:
@@ -377,16 +413,18 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
             color='#'+''.join('%02x'%int(int(base[i:i+2],16)*(.4+c/140)) for i in (1,3,5))
         rows.append([min(layer,2),round(sum(-p[1] if side else p[2] for p in points),2),color,
                      [round(t,1) for pt in pts for t in pt]])
-    for group in body.values():
-        for f in group:draw(f,0)
-    for f in faces:draw(f,1)
-    if side and hood:
-        for group in hood.values():
-            for f in group:draw(f,2)
-    for i,group in enumerate(items):
-        for f in group:draw(f,3+i)
-    rows.sort(key=lambda row:row[:2])
-    limits,gaps,overlap,hits=check(body,hood,edit,mounts,faces,items)
+    if rows is None:
+        rows=[]
+        for group in body.values():
+            for f in group:draw(f,0)
+        for f in faces:draw(f,1)
+        if side and hood:
+            for group in hood.values():
+                for f in group:draw(f,2)
+        for i,group in enumerate(cache['items']):
+            for f in group:draw(f,3+i)
+        rows.sort(key=lambda row:row[:2])
+        cache['views'][side]=rows
     def fmt(n):return '—' if n is None else '%g'%n
     report=limits+' · cm\n'+'   '.join(k+' '+fmt(v) for k,v in zip(['Bay',*NAMES],gaps))
     if any(g is not None and g<0 for g in gaps):report+='\nCheck negative gaps before export.'

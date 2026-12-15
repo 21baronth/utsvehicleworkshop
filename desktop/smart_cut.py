@@ -44,18 +44,37 @@ class Mesh:
                 key=face_key(v[0] for v in tri)
                 self.add(slot,tri,key)
 
+    def fork(self):
+        # Hover paths insert temporary points. Share the index, copying affected
+        # adjacency sets only when an edge is split.
+        other=Mesh({})
+        other.tris=self.tris.copy()
+        other.links=self.links.copy()
+        other.origins=self.origins.copy()
+        other.index=self.index
+        other.shared=self
+        return other
+
+    def writable(self,table,key):
+        items=table[key]
+        if hasattr(self,'shared'):
+            original=self.shared.links if table is self.links else self.shared.origins
+            if items is original.get(key):
+                table[key]=items=items.copy()
+        return items
+
     def add(self,slot,tri,origin):
         i=self.index
         self.index+=1
         points=tuple(vertex_key(v[0]) for v in tri)
         self.tris[i]=(slot,tri,origin,points)
-        self.origins[origin].add(i)
-        for p in points:self.links[p].add(i)
+        self.writable(self.origins,origin).add(i)
+        for p in points:self.writable(self.links,p).add(i)
 
     def split(self,i,p,bary):
         slot,tri,origin,points=self.tris.pop(i)
-        self.origins[origin].remove(i)
-        for v in set(points):self.links[v].remove(i)
+        self.writable(self.origins,origin).remove(i)
+        for v in set(points):self.writable(self.links,v).remove(i)
         v=mix(tri,bary)
         # Use a common position on welded edges even across UV duplicates.
         v=(p,v[1],v[2])
@@ -161,12 +180,17 @@ class Mesh:
         raise ValueError('No connected path. Pick a closer point or use Include face for detached trim.')
 
 
-def build(body,surface,preview=False):
+def build(body,surface,preview=False,cache=None):
     loop=surface['loop']
     faces=surface.get('sources',[])
     if not (2 if preview else 3)<=len(loop)<=128 or len(faces)!=len(loop):
         raise ValueError('Pick 3–128 points on the surface.')
-    mesh=Mesh(body)
+    if preview and cache is not None:
+        if cache.get('body') is not body:
+            cache.update(mesh=Mesh(body),body=body)
+        mesh=cache['mesh'].fork()
+    else:
+        mesh=Mesh(body)
     picks=[mesh.insert(p,f) for p,f in zip(loop,faces)]
     if len(set(picks))!=len(picks):raise ValueError('Pick distinct points. The loop closes automatically.')
     strength=max(0,min(1,surface.get('strength',.65)))

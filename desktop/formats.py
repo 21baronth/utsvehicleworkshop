@@ -42,12 +42,15 @@ def group_part(name):
     return 'Body'
 
 def objread(path,named=False):
-    group='Body'
+    group='Body';label='Body';index=0
     pts=[];uv=[];mat='paint'
     for line in path.read_text(encoding='utf-8-sig',errors='replace').splitlines():
         w=line.split('#')[0].split()
         if not w:continue
-        if named and w[0] in ('o','g') and len(w)>1:group=classify(' '.join(w[1:])) if named=='assembly' else group_part(w[1])
+        if named and w[0] in ('o','g') and len(w)>1:
+            index+=1
+            label=' '.join(w[1:])
+            group=classify(label) if named in ('assembly','objects') else group_part(w[1])
         if w[0]=='v':pts.append(tuple(map(float,w[1:4])))
         if w[0]=='vt':uv.append((float(w[1]),1-float(w[2])))
         if w[0]=='usemtl':mat=w[1].lower()
@@ -59,7 +62,9 @@ def objread(path,named=False):
             f=[v.split('/') for v in w[1:]]
             tex=[uv[idx(v[1])] for v in f] if all(len(v)>1 and v[1] for v in f) else None
             material='glass' if named and mat in ('window','windows') else mat
-            yield from triangles(pts,tex,[idx(v[0]) for v in f],(group,material) if named else material)
+            tag=(group,material) if named else material
+            if named=='objects':tag=(index,label,group,material)
+            yield from triangles(pts,tex,[idx(v[0]) for v in f],tag)
 def glb(path,named=False):
     data=path.read_bytes()
     if struct.unpack_from('<4sII',data)!=(b'glTF',2,len(data)):raise ValueError('Use GLB 2.0')
@@ -71,9 +76,10 @@ def glb(path,named=False):
         if a['count']>1000000:raise ValueError('Reduce mesh size')
         start=v.get('byteOffset',0)+a.get('byteOffset',0)
         return [fmt.unpack_from(binary,start+i*v.get('byteStride',fmt.size)) for i in range(a['count'])]
-    def node(i,parent,seen,inherited="Body"):
+    def node(i,parent,seen,inherited="Body",branch=()):
         if i in seen:raise ValueError('Cycle in GLB')
         o=g['nodes'][i];m=o.get('matrix')
+        branch=branch+(i,)
         part=classify(o.get('name','')) if named else 'Body'
         if named and part=='Body' and 'mesh' in o:part=classify(g['meshes'][o['mesh']].get('name',''))
         if part=='Body':part=inherited
@@ -90,9 +96,12 @@ def glb(path,named=False):
                 ids=[j[0] for j in acc(q['indices'])] if 'indices' in q else list(range(len(pts)))
                 mat=g['materials'][q['material']].get('name','paint').lower() if 'material' in q else 'paint'
                 if named:mat=(part,'glass' if mat in ('window','windows') else mat)
+                if named=='objects':
+                    label=o.get('name') or g['meshes'][o['mesh']].get('name') or 'Node '+str(i)
+                    mat=(branch,label,*mat)
                 for j in range(0,len(ids),3):
                     f=ids[j:j+3];yield mat,tuple(pts[k] for k in f),tuple(uv[k] for k in f) if uv else None
-        for child in o.get('children',[]):yield from node(child,tr,seen|{i},part)
+        for child in o.get('children',[]):yield from node(child,tr,seen|{i},part,branch)
     for i in g['scenes'][g.get('scene',0)]['nodes']:yield from node(i,lambda p:p,set())
 def fbx(path,named=False):
     s=io.BytesIO(path.read_bytes())
@@ -147,7 +156,8 @@ def fbx(path,named=False):
             material='paint'
             if named:
                 current=parents.get(meta[0]);seen=set()
-                part=classify(meta[1])
+                label=meta[1];part=classify(label)
+                object_name=models.get(current,(label,))[0] or label
                 while current in models:
                     if current in seen or len(seen)>64:raise ValueError('Bad FBX hierarchy')
                     seen.add(current)
@@ -155,7 +165,7 @@ def fbx(path,named=False):
                     if part=='Body':part=classify(label)
                     pts=fbx_transform(pts,props)
                     current=parents.get(current)
-                material=(part,'paint')
+                material=(meta[0],object_name,part,'paint') if named=='objects' else (part,'paint')
             t=dict(g.get('LayerElementUV',[]));u=t.get('UV',());ix=t.get('UVIndex')
             face=[];uv=[]
             for j,index in enumerate(g['PolygonVertexIndex']):

@@ -26,6 +26,12 @@ Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the ch
 5. **Check movement and collision.** In **Move**, open each panel and turn on the collision overlay. If a shape blocks an opening, select the affected component in **Collision**, open **Collision Workshop**, edit its shapes and choose **Apply to vehicle**.
 6. **Save the project**, then [export and install the PAK](#export-and-install). Keep the project so you can adjust the vehicle after testing.
 
+## Assign parts without cutting
+
+Import a body and open **Object Manager**. Click the model or search the source list. Hold **Ctrl** to select several objects, such as a door and its window. Choose **Front left door**, then **Assign**. Use **Lock** to protect the selection from reassignment and **Re-detect unlocked**. Apply the changes, then check the hinge in **Move**. The first application runs Preserve assembly on an unassembled body without traced cuts.
+
+Expand an object or enable **Pick connected piece** to select a disconnected section of the mesh. **Hide** and **Isolate** only affect this view. **Exclude from export** removes geometry from the build. **Interior** and **Trim** remain attached to the body. Wheel references help position the chassis. If the panel shares continuous geometry with the shell, use **Fit** to trace its boundary.
+
 ## Customize the build
 
 | Tool | What you can change |

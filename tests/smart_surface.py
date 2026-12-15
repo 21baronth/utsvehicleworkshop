@@ -26,7 +26,15 @@ def test(points,ids,seed):
         for t in g[99]:
             for p,n,uv in t:
                 assert max(abs(uv[i]*100-p[i]) for i in range(2))<.004
-    assert build(body,s,preview=True)[0]==points[0]
+    expected=build(body,s,preview=True)
+    assert expected[0]==points[0]
+    cache={}
+    for _ in range(3):
+        assert build(body,s,preview=True,cache=cache)==expected
+        assert len(cache['mesh'].tris)==len(faces)
+    before=cache['mesh']
+    assert build(deepcopy(body),s,preview=True,cache=cache)==expected
+    assert cache['mesh'] is not before
     return s,area(panel)
 
 s,size=test([(20,20,0),(80,20,0),(80,80,0),(20,80,0)],[0,0,1,1],(60,50,0))

@@ -1,3 +1,4 @@
+const loaded=new Map()
 let py,stock,reader=new FileReaderSync()
 self.stockLength=()=>stock.size
 self.stockRead=(start,n)=>new Uint8Array(reader.readAsArrayBuffer(stock.slice(start,start+n)))
@@ -5,10 +6,10 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.18.0.zip')
+ const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.19.0.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
- p.runPython(await (await fetch('./bridge.py?v=0.18.0')).text())
+ p.runPython(await (await fetch('./bridge.py?v=0.19.0')).text())
  return p
 }
 onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
@@ -33,10 +34,15 @@ onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
   }
   stock=assets.stock
   if(!stock)throw Error('Select the original game PAK first.')
-  if(state.skin){await py.loadPackage('pillow');write('skin.png',assets.skin)}
+  function sync(name,path){
+   const revision=state.revisions?.[name]
+   if(revision&&loaded.get(path)===revision)return
+   write(path,assets[name]);loaded.set(path,revision)
+  }
+  if(state.skin){await py.loadPackage('pillow');sync('skin','skin.png')}
   for(let [name,item] of Object.entries(state.parts)){
    if(!/^[A-Za-z]+$/.test(name)||!['obj','glb','fbx'].includes(item.ext))throw Error('Invalid model')
-   write(name+'.'+item.ext,assets[name])
+   sync(name,name+'.'+item.ext)
   }
   if(build){
    for(let n of fs.readdir('paks'))if(n.endsWith('.pak'))fs.unlink('paks/'+n)
@@ -45,6 +51,6 @@ onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
   py.globals.set('request_json',JSON.stringify(state))
   let result=JSON.parse(py.runPython('run(json.loads(request_json),'+(build?'True':'False')+')'))
   if(build)result.pak=fs.readFile('output.pak')
-  postMessage(result)
+  postMessage(result,build?[result.pak.buffer]:[])
  }catch(e){postMessage({cutId,error:String(e).split('\n').filter(Boolean).slice(-2).join(' ')})}
 }

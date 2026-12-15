@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.18.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.19.0   |   Windows   |   Experimental
 
 ## Version 0.18.0 — Edit engine bay
 

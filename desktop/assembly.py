@@ -37,6 +37,7 @@ def orientation(raw,default):
     return max(range(9),key=score)
 
 def panel_side(name,tri,axis,mid):
+    if name.startswith("!"):return name[1:]
     # Some exporters give both pieces of side glass the same name.
     if name.startswith('Door') and name.endswith(('Left','Right')):
         y=sum(orient(v,axis)[1] for v in tri)/3
@@ -54,10 +55,16 @@ def wheel_centers(points):
             result.append(center(bounds(part)))
     return result
 
-def hinge(key,box):
+def hinge(key,box,vertices=None):
     x,y,z=center(box)
     if key=='Hood':return [box[0][0],y,box[2][1]]
-    if key=='DoorTrunk':return [x,y,box[2][1]]
+    if key=='DoorTrunk':
+        top=box[2][1]
+        if vertices is not None:
+            # On sloped liftbacks the pivot sits at the forward roof edge.
+            band=max(.1,(top-box[2][0])*.025)
+            x=max((p[0] for p in vertices if p[2]>=top-band),default=x)
+        return [x,y,top]
     if key=='Windshield':return [x,y,z]
     # Mirrors can extend well past the door skin.
     inner=box[1][1 if key.endswith('Left') else 0]
@@ -68,9 +75,12 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
     if mode not in ('Preserve','Smart'):raise ValueError('Unknown assembly mode')
     if any('outline' in v for v in s.get('fit',{}).values()):
         raise ValueError('Keep this traced project or reset its outlines before assembling.')
-    rows={k:model(v['path'],'assembly') for k,v in parts.items()}
+    from object_manager import Catalog
+    rows={k:Catalog(v['path']).routed(v['objects']) if k=='Body' and v.get('objects')
+          else model(v['path'],'assembly') for k,v in parts.items()}
     points=defaultdict(list)
-    for (name,_),tri,_ in rows['Body']:points[name].extend(tri)
+    for (name,_),tri,_ in rows['Body']:
+        if name!='Exclude':points[name.lstrip('!')].extend(tri)
     if not points['Body']:raise ValueError('No body group found. Check the part assignments.')
     raw={k:bounds(v) for k,v in points.items()}
     item=parts['Body']
@@ -79,7 +89,8 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
     body=converted(raw['Body'],axis)
     mid=center(body)[1]
     points.clear()
-    for (key,_),tri,_ in rows['Body']:points[panel_side(key,tri,axis,mid)].extend(tri)
+    for (key,_),tri,_ in rows['Body']:
+        if key!='Exclude':points[panel_side(key,tri,axis,mid)].extend(tri)
     raw={k:bounds(v) for k,v in points.items()}
     item['sideCenter']=mid
     length,width,height=span(body)
@@ -122,7 +133,7 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
             raise ValueError(key+' is outside the fit range. Check units or try Smart fit.')
         fmt=lambda a:' '.join('%.10g'%x for x in a)
         parts[key].update(axis=axis,mode=1,scale=fmt(size),offset=fmt(shift),assembled=True)
-    full=bounds(v for pts in points.values() for v in pts)
+    full=bounds(v for _,tri,_ in rows['Body'] for v in tri)
     full=converted(full,axis)
     configure('Body',full,world(full),[0]*3)
     dest=world(body)
@@ -161,7 +172,10 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
                             box[dim]=[x+delta for x in box[dim]]
                         notes.append(key+' estimated')
         else:box=world(converted(raw[key],axis))
-        pivot=hinge(key,box)
+        vertices=None
+        if key=='DoorTrunk' and key not in parts and item.get('objects'):
+            vertices=([t+(v-o)*scale for t,v,o in zip(target,orient(p,axis),origin)] for p in points[key])
+        pivot=hinge(key,box,vertices)
         s['sockets'][socket]=pivot
         if key in parts:configure(key,source,box,pivot)
         spec.pop(key,None)

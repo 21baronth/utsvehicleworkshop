@@ -48,3 +48,18 @@ dialog.cabDialog{width:min(1320px,96vw);padding:20px}
 #bayParts button{cursor:grab}
 
 #cabForm [hidden]{display:none}
+
+dialog.omDialog{width:min(1260px,96vw);padding:18px}
+#om{display:grid;grid-template-columns:min(34%,365px) 1fr;gap:12px}
+#omTree{overflow:auto;height:min(54vh,580px);background:#111a20;border-radius:6px}
+#omTree summary{cursor:pointer;color:#ecb275}
+dialog #om button:not(.close){width:auto;margin:0;padding:7px 10px}
+dialog #omTree button:not(.close){width:100%;text-align:left;display:block;border:0;background:none;overflow-wrap:anywhere}
+dialog #omTree button.active:not(.close){background:#235853;color:white}
+#omTree small{display:block;color:#a6c6c7}
+#omTree details{padding-left:14px;font-size:12px}
+#om canvas{width:100%;height:auto;display:block;background:#111a20;touch-action:none;cursor:crosshair}
+#om input[type=search]{width:100%;margin-bottom:6px}
+#om .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#om select{width:auto}
+#omNote{color:#ffbe81;min-height:1.4em}

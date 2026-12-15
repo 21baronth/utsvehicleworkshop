@@ -54,9 +54,10 @@ class App:
         c=self.c;c.delete('all');w,h=c.winfo_width(),c.winfo_height()
         s=min(w/770,h/540)*self.zoom
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
+        origin_x=w/2+getattr(self,"pan_x",0);origin_y=h/2+getattr(self,"pan_y",0)
         def project(p):
             x,y,z=p;x+=45;z-=110;t=x*b+y*a
-            return w/2+getattr(self,'pan_x',0)+s*(x*a-y*b),h/2+getattr(self,'pan_y',0)-s*(z*d+t*e),t*d-z*e
+            return origin_x+s*(x*a-y*b),origin_y-s*(z*d+t*e),t*d-z*e
         self.project=project
         for i in range(-400,401,50):
             for p,q in [((i,-400,0),(i,400,0)),((-400,i,0),(400,i,0))]:c.create_line(*project(p)[:2],*project(q)[:2],fill='#233641')
@@ -65,9 +66,14 @@ class App:
         # Reduce pixel resolution during motion, keeping every triangle.
         step=max(1,math.ceil(math.sqrt(w*h/(260000 if fast else 3200000))))
         width,height=(w+step-1)//step,(h+step-1)//step
-        pixels=render_pixels(self.scene,project,width,height,getattr(self,'reference_count',0),step)
-        layer=tk.PhotoImage(master=c,data=png(pixels,width,height),format='png')
-        self.layer=layer.zoom(step,step) if step>1 else layer
+        # Reuse the depth-tested layer for overlay-only redraws (sockets, tuning, cuts).
+        view=(w,h,step,self.zoom,self.angle,self.pitch,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))
+        if getattr(self,'_rendered_scene',None) is not self.scene or self._rendered_view!=view:
+            pixels=render_pixels(self.scene,project,width,height,getattr(self,'reference_count',0),step)
+            layer=tk.PhotoImage(master=c,data=png(pixels,width,height),format='png')
+            self.layer=layer.zoom(step,step) if step>1 else layer
+            self._rendered_scene=self.scene
+            self._rendered_view=view
         c.create_image(0,0,image=self.layer,anchor='nw')
         if self.ghost.get() and self.faces:
             for k,f in self.ref:

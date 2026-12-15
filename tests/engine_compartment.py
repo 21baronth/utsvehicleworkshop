@@ -57,6 +57,16 @@ def checks(files):
         r=eb.editor(files,body,None,draft,deepcopy(mounts),side=side,click=[400,340],show=[False]*3)
         assert r['mounts']['socEngine'][0]!=mounts['socEngine'][0]
         assert all(row[0]<2 for row in r['rows'])
+    # Switching cameras may reuse clearance. Editing a mount or the lining cannot.
+    cache={}
+    edit=dict(size=[136,142,72],center=[135,0,48])
+    moved=deepcopy(mounts)
+    for i in range(5):
+        if i==2:moved['socEngine'][0][2]+=40
+        if i==3:edit['size'][1]+=10
+        opts=dict(side=bool(i%2),engine='SATAMA' if i==4 else 'VRUM')
+        current=eb.editor(files,body,None,edit,moved,cache=cache,**opts)
+        assert current==eb.editor(files,body,None,deepcopy(edit),deepcopy(moved),**opts)
     # A triangle passing through a second surface is visible in the overlap report.
     f=lambda points:tuple((v,(0,0,1),(0,0)) for v in points)
     left=eb.triangles([f([(0,0,0),(10,0,0),(0,10,0)])])

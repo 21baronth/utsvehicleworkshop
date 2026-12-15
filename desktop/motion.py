@@ -123,23 +123,34 @@ def surface_boxes(groups,limit,doors=None,band=None):
     return [[[round((a+b)/2,5) for a,b in bb],
              [round(max(2,b-a),5) for a,b in bb],[0,0,0]] for _,bb,_ in cells]
 
-def generate(groups,level,sockets=None,fit=None):
+def generate(groups,level,sockets=None,fit=None,assets=None):
     body,panel=DETAIL[level]
     if not body:return {}
     doors={'Left':[],'Right':[]}
-    for k,hinge in [('DoorFrontLeft','socDoorLeft'),('DoorFrontRight','socDoorRight'),
-                    ('DoorRearLeft','socDoorLeft_Rear'),('DoorRearRight','socDoorRight_Rear')]:
-        if k not in groups or not sockets or hinge not in sockets:continue
-        spans=extent([[v[0] for v in t] for ts in groups[k].values() for t in ts])
-        doors['Left' if k.endswith('Left') else 'Right'].append(
-            [(a+off,b+off) for (a,b),off in zip(spans,sockets[hinge])])
+    if level!='Surface':
+        hinges=[('DoorFrontLeft','socDoorLeft'),('DoorFrontRight','socDoorRight'),
+                        ('DoorRearLeft','socDoorLeft_Rear'),('DoorRearRight','socDoorRight_Rear')]
+        for k,hinge in hinges:
+            if k not in groups or not sockets or hinge not in sockets:continue
+            spans=extent([[v[0] for v in t] for ts in groups[k].values() for t in ts])
+            doors['Left' if k.endswith('Left') else 'Right'].append(
+                [(a+off,b+off) for (a,b),off in zip(spans,sockets[hinge])])
     def fitted(k,v):
         band=notch_band(k,(fit or {}).get(k,{}))
         if level=='Surface':
             from cw.surface import surface_boxes as shell
-            faces=[[pt[0] for pt in tri] for tris in v.values() for tri in tris]
-            if k=='Body':return shell(faces,body,7.5,5.)[0]
-            return shell(faces,panel,3.,3.)[0]
+            # Surface fitting depends only on ordered local positions and the box budget.
+            # Keep one entry per component and return independent editable boxes.
+            from copy import deepcopy
+            budget,spacing,thickness=(body,7.5,5.) if k=='Body' else (panel,3.,3.)
+            faces=tuple(tuple(tuple(pt[0]) for pt in tri) for tris in v.values() for tri in tris)
+            cache=assets.__dict__.setdefault('_surface_cache',{}) if hasattr(assets,'__dict__') else {}
+            key=(budget,spacing,thickness,faces)
+            old=cache.get(k)
+            if old and old[0]==key:return deepcopy(old[1])
+            result=shell(faces,budget,spacing,thickness)[0]
+            cache[k]=(key,deepcopy(result))
+            return result
         if level=='Sloped' and k!='Body' and not band and not (fit or {}).get(k,{}).get('outline'):
             from cw.angled import panel_box
             box=panel_box([[pt[0] for pt in tri] for tris in v.values() for tri in tris])
