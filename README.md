@@ -1,228 +1,89 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.18.0. Experimental. Test on a backup save.
+Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the chassis, cut working doors and panels, place game components, and export a playable `.pak` with its own vehicle ID and spawn shortcut.
 
-[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Illustrated guide (PDF, 32 pages)](dist/Vehicle-Workshop-Guide-0.18.0.pdf) · [Download both editions](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.18.0)
+**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf)**
 
-## Version 0.18.0 — Edit engine bay
+![The Move tab shows the Camaro's rear hatch raised 51 degrees, with separate controls for the doors and hood.](docs/camaro-hatch.png)
 
-Load the original game PAK and fit the body. Cut or fit a separate hood first for a more reliable clearance check. Open **Edit engine bay** from the web sidebar or the Windows toolbar.
+## What you need
 
-- **Generated** builds a compartment with a floor, firewall, side walls, raised wheel housings and radiator ledge.
-- **Stock donor** crops the compartment from a game body independently of the chassis. Try Hamster, Bear, Cobra, Farmer, Sparrow, Pickup or Wrangel. Trim donor around mounts cuts clearance around the engine families, battery and radiator. It affects only the donor insert and can leave gaps.
-- **Custom OBJ** fits a separate OBJ to the bay dimensions. Check orientation and reverse faces if needed. The project embeds the geometry source. The insert uses neutral game trim, with a limit of 8 MB and 20,000 triangles.
+- A copy of **UNDER the SAND** and its original game archive. The workshop reads the stock Hamster from your installation. No separate vehicle mod is required.
+- A triangulated **OBJ**, **GLB** or **binary FBX**. You can also import a **ZIP** containing multiple parts and a shared PNG or JPEG texture.
+- A backup save for testing. The editor previews geometry and movement. Check driving, damage and save persistence in the game.
 
-Adjust floor center, length, width and height in cm. X points forward, Y right and Z up. Refit bay estimates the dimensions again. Optional lining adds a floor and walls to a donor or imported compartment. The tool adds geometry to the fixed body. It leaves existing geometry in place. Use Collision Workshop separately for collision.
+## Build your first vehicle
 
-**Fit all mounts** replaces the three socket positions and rotations in the draft. The tool uses the selected template and checks the unscaled component dimensions. Drag an item from the list or select it and click. The gold ring shows the suggested mount. Overhead placement can snap to the compartment surface. Side view adjusts X and Z. Fine-tune XYZ and pitch, yaw and roll, then Preview. Apply updates the project, including Sockets. Remove shell keeps the current socket edits. Use Undo to revert a whole edit.
+1. **Load the game archive.** In the [web editor](https://21baronth.github.io/utsvehicleworkshop/dist/), click **Choose game PAK** and select the file below from your game folder. The first preview downloads the Python runtime. The browser processes your files locally.
 
-Show or hide the engine, battery and radiator separately. VRUM and SATAMA switch the preview engine only. These meshes come from the local game archive and are never baked into the body. The editor shows the main meshes without accessories. Negative numbers indicate potential hood clipping. A dash means hidden or no matching samples. Red marks show possible surface crossings. Clearance samples the closed hood underside, or estimates the body surface when the hood is fused. It checks the insert and visible components, excluding other body details and gameplay motion. Inspect the result in Move and test in game.
+   ```text
+   UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak
+   ```
 
-## Version 0.17.0 — Trunk lining and interior editor
+2. **Import the body.** Select **Body → Import model or ZIP**. Check the suggested assignments, then run **Auto Assemble**. For a complete custom body, choose **Replace whole part**. Use **Full build** to spot stock panels that overlap your model.
+3. **Set the frame before cutting.** In **Frame**, choose a chassis layout, align the wheel centers and set the side door count. For a two-door coupe, choose the front pair. The hood and hatch have their own slots.
+4. **Fit the moving panels.** In **Fit**, use a separate mesh, choose a stock panel or trace one directly on the body. **Smart Surface Cut** follows folds and splits triangles. Check the teal selection and place the hinge before applying the cut.
+5. **Check movement and collision.** In **Move**, open each panel and turn on the collision overlay. If a shape blocks an opening, select the affected component in **Collision**, open **Collision Workshop**, edit its shapes and choose **Apply to vehicle**.
+6. **Save the project**, then [export and install the PAK](#export-and-install). Keep the project so you can adjust the vehicle after testing.
 
-Load the original game PAK, then fit your body and panels first. On the web, look below Import model or ZIP. On Windows, use the top toolbar. Both tools save their changes in your project when you choose Apply.
+## Customize the build
 
-### Add trunk lining
+| Tool | What you can change |
+| --- | --- |
+| **Edit engine bay** | Generate a compartment, extract one from seven stock donors or import a separate OBJ. Fit the engine, battery and radiator, then inspect clearance from above and the side. |
+| **Edit interior** | Place gauges, radio, ignition, switches, pedals, shifter and handbrake from a fixed seat view. Add raised lettering to the dashboard. |
+| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Check cargo collision separately. |
+| **Collision Workshop** | Generate shapes from the mesh, angle boxes along slopes, draw triangular prisms and lock shapes you want to keep. |
+| **Tune** | Adjust drivetrain, suspension, steering, torque, braking and mass. Save a baseline before changing handling. |
 
-Start with the estimated rear compartment. Teal shows the floor and four walls in an overhead cutaway with the front facing up. Adjust the floor center, length, width and height in cm. X points forward, Y right and Z up. Use Floor only to close just the bottom. Preview, then Apply. Open the hatch in Move to check for gaps and wheel arch intersections. Refit after scaling a body.
+![Overhead engine bay view showing a VRUM engine in orange, battery in purple and radiator in blue.](docs/engine-bay.png)
 
-The open tub stays on the body when the hatch moves. It adds visual geometry. Inspect cargo collision separately in Collision Workshop.
+**Checking engine clearance** — Switch between the VRUM and SATAMA previews and toggle each component separately. Red marks flag possible intersections. Negative clearance means a part may protrude through the hood. Choosing a preview engine leaves the in-game engine selection unchanged.
 
-### Edit interior
+## Export and install
 
-The fixed camera looks forward from between the seats. Adjust Editor camera to see around obstructions without changing the driving camera. Drag an item from the list or select it and click. The markers show pivots for the stock controls. Each item moves one existing component or assembly. Placing a shifter or handbrake restores it in Fit and hide trim mode. The radio moves the cassette socket as well.
+1. Give each vehicle a unique **VW ID** and an unused shortcut. Keep the same ID when revising an existing vehicle.
+2. Choose **Clean game** for an unmodified installation. For **Installed mods**, include every active `_P.pak` patch, including previously installed workshop vehicles. If you change an earlier patch, rebuild later vehicles in installation order.
+3. Export to a working folder. Close the game, back up your saves and patches, then copy the generated file into `UnderTheSandREDUX/Content/Paks/`. Keep the filename, priority number and `_P.pak` suffix intact. Leave the original game archive in place.
+4. Load a test save, stand on foot on open, level ground and press **Ctrl + F7** or your chosen shortcut. If nothing appears, check whether a vehicle with that ID already exists.
+5. Drive, park, open the panels, save and reload. Panels can reload closed. Check that each still operates.
 
-The gold ring indicates the original fitted mount. Drop near it to snap there. Elsewhere, the tool uses the nearest body surface in range. Use the factory depth plane when a mesh is missing or an obstruction gets in the way. Fine-tune XYZ in cm and choose Preview. Reset part restores automatic placement. Imported props baked into an OBJ remain in the mesh.
+## Illustrated vehicle guide
 
-Enter up to 24 letters, digits, dots, spaces or hyphens. Drag Dash name onto the passenger side. The backing strip aligns to the slope where possible. Adjust the letter height, relief depth and tilt, then Preview. Raised letters use body paint. The editor highlights the letters in gold for placement. Check the fit from outside as well.
+The **[32-page guide](dist/Vehicle-Workshop-Guide-0.18.0.pdf)** walks through an SUV build and uses a Camaro to demonstrate advanced editing. [Download the PDF](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.18.0/Vehicle-Workshop-Guide-0.18.0.pdf) or jump to a section below.
 
-## Version 0.16.0 — Smart Surface Cut
+| Pages | Walkthrough |
+| --- | --- |
+| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
+| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
+| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
+| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=23) | Build a coupe, cut the hatch and refine collision |
+| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=27) | Arrange cabin controls, add a dash name and line the trunk |
+| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
 
-1. Import a body and open Fit. For a hatch, choose Hatch and place the hinge along the roof edge. Choose Trace on imported body (Trace on Windows), then Smart Surface Cut.
-2. Click around the perimeter in order. Hover to preview the gold route. Add a point at each sharp bend, especially where glass meets the deck or the deck turns down at the rear. Right-drag to orbit and Shift-drag to pan.
-3. Check the teal faces. The smaller side is selected first. To choose the other side, use Select interior and click inside the desired panel, away from the boundary. Use smaller side resets this choice.
-4. Use Include face or Exclude face for individual original triangles, including disconnected trim. Restore face clears that override. Apply cut and open Move to check the hinge and panel travel.
+## Run locally
 
-Edge snap defaults to 8 pixels. Choose 4 or 16 pixels to adjust it, or Off to place points inside triangles. New vertices preserve interpolated texture coordinates. Set the preference for seams and creases to Strong for distinct panel lines or Off if the path keeps following an unwanted seam.
+### Windows desktop
 
-Use up to 128 points. If the route crosses itself or takes a shortcut, undo and add an intermediate point. A continuous route requires connected geometry. Clear 3D starts over. The original outline and edge-only 3D trace remain available.
+Download the Windows ZIP from [Releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) and extract the whole archive. Install Python 3.14 with Tk, then install the texture and collision dependencies.
 
-## Version 0.15.0 — Side doors and cabin fit
+```powershell
+python -m pip install Pillow numpy scipy
+```
 
-In Frame, choose the side door count. The web editor also shows these controls under Parts → Body. For a coupe, choose 2 after Auto Assemble. The hood and hatch are independent. One door uses front left. Three doors add rear left to the front pair.
+Run `Launch.cmd` from the extracted folder, or [desktop/Launch.cmd](desktop/Launch.cmd) from a checkout.
 
-Unused doors are skipped at factory spawn and their mounts are removed. Named panels from the imported body stay fixed when their door is off. Separate door files, panel settings and collision edits are retained in the project for later use. Check Full build before export. A door opening must already be filled in the source mesh if you want a solid side. Use a fresh vehicle ID to test a new layout. Existing vehicles in a save may still carry previously attached parts.
+### Web editor from source
 
-New projects use Fit and hide trim for custom bodies. The editor samples the roof above the front seats and lowers the inside camera and dashboard controls on low cars. It removes the stock sun visors and hides the gear stick and handbrake meshes while retaining their gameplay logic. Fit controls to roof keeps those meshes and removes the visors only on low roofs. Original game placement preserves the previous behavior and is the default for older projects. Steering and cassette sockets receive the control offset at export. Check the driving view in game, particularly on open vehicles or models with roof accessories.
+From the repository root, run the following command and open [localhost:8080](http://localhost:8080/).
 
-## Version 0.14.0 — 3D panel cuts
+```powershell
+python -m http.server 8080 --bind 127.0.0.1 --directory dist
+```
 
-Open Fit, choose the panel, then start a trace or edit a saved cut. For a hood with a vertical front lip, either trace the top normally and choose Include face for the front triangles, or use 3D surface trace for the entire panel.
+### Project files
 
-1. Right-drag to orbit. Hover over a triangle to see the nearest vertex. In 3D surface trace, click vertices in order around the edge, including the corners where the panel folds down. The loop closes automatically along mesh edges. Teal shows the selected patch. Undo removes the last edit.
-2. Include face moves the entire clicked triangle with the panel. Exclude face keeps it on the body. Restore face removes an override. Clear 3D removes the loop, and Clear faces resets the overrides. Check the selection from both sides.
-3. Choose Apply cut. Use Move to check hinge travel, then save the project. Check collision separately.
+The two editions use separate project formats. Open a project in the edition that created it.
 
-The 3D loop follows connected mesh edges and chooses the smaller enclosed surface by area. Use individual face picks for disconnected trim. Coincident triangles at the same coordinates are selected together. Outline gap and inward reach apply to the projected outline only. Changes to the imported geometry can invalidate saved picks.
-
-## Version 0.13.0 — Box controls and mesh skin
-
-In Collision Workshop, choose Add box for an 80 × 30 × 5 cm strip with mass off. Drag either colored endpoint to change the length and angle while the opposite end stays fixed. Use Side, Front or Top to work in a specific plane. Hold Shift for 5° snapping or Ctrl while starting a drag for symmetric resizing. Drag Pitch, Yaw or Roll horizontally in the viewport or type precise degrees in Transform.
-
-Choose Generate from mesh → Mesh skin for thin collision on both visible and hidden surfaces. This includes seats and internal detail if present. Use separate components for moving panels. A real hole must exist in the mesh. Transparent faces still count. Inspect the coverage estimate and check openings from several views. Reduce spacing for narrow openings and increase the budget for missing pieces. Use Replace all unlocked collision to clear old solid fills if needed. Locked pieces remain. More shapes can slow the editor and game.
-
-## Triangular collision
-
-Select the component, then open Collision Workshop. Choose Add triangle in the browser or Tools → Draw triangle in Windows. Set the placement and width, then click three corners in Side view. Use Escape to cancel. A triangle creates a solid prism. Size X changes its longest edge, Y its width and Z its altitude. For manually drawn wedges, Position Y sets the lateral location. The near and far presets use the component's outer bounds, so inspect narrow pillars from Top or Orbit and adjust as needed. New manual triangles have mass off.
-
-For automatic wedges, choose Generate from mesh → Surface and enable Use triangular prisms on tapered faces. This option uses sufficiently exposed mesh faces and retains boxes on broad rectangular sections. Generated triangles are replaced along with generated boxes on regeneration unless locked. Use Undo to compare the result. Existing manually drawn wedges remain unless you replace all unlocked collision.
-
-Apply to vehicle and save your project to keep each wedge editable as a single shape. Each prism uses two convex pieces in the PAK. The browser reuses a precomputed right prism on the eight verified stock vehicle physics layouts. Unknown layouts need native Windows validation. Original cooked hulls remain in their original order. Check for overlaps, especially around opening doors. Test on a backup save.
-
-## Version 0.11.0 — Exterior collision
-
-New projects use Surface. Existing projects keep their saved preset and component edits. Pick Collision → Surface to switch automatic fitting. Open Collision Workshop for per-component control.
-
-1. Choose Collision tools → Generate from mesh (Windows Tools → Generate from mesh). Surface samples the mesh from six directions, then fits thin boxes to continuous faces. Use Volume for the previous solid grid method.
-2. For cars, start at 96 body boxes, 7.5 cm spacing and 5 cm thickness. Reduce spacing to see smaller details. Raise the budget if important patches are missing. Changing the budget does not enlarge the sampling grid. The coverage percentage estimates the area of sampled patches selected by the budget. It cannot guarantee physical coverage or predict handling.
-3. Replace generated shapes keeps manual and locked shapes. Lock any adjusted generated boxes you want to retain. Replace all unlocked boxes also clears older unmarked boxes. Replace all unlocked collision removes unlocked primitives and disables existing unlocked cooked hulls. Use this last option only when you intend to rebuild all unlocked collision on this component. New generated boxes contribute to mass if any replaced active shapes did. Check physics settings before applying.
-4. Check the side view. Blue outlines show attached component boxes in their closed position and are read-only. Edit those components separately to keep collision attached when opening or removing a panel. Use Visibility or Display to hide them.
-5. Use Add box for missing strips. Drag the ends into place and check width from above. Undo reverses a generated layout or a completed drag.
-6. Apply to vehicle, check panel travel in Move, and save the vehicle project. Openings smaller than the sample spacing, curved edges and interior recesses require inspection. Test the exported PAK on a backup save.
-
-## Version 0.10.1 — Angled collision
-
-Select a component and choose Collision Workshop under the main vehicle banner. In the browser, use the shortcut below Import or the Collision tab. Windows also has a banner shortcut. Apply to vehicle commits the preview as one project edit. Cancel returns to the vehicle.
-
-- Collision tools → Generate from mesh (Windows Tools → Generate collision) fits angled boxes by default. A thin sloping panel can become one box. On larger meshes, broad sloping faces get rotated boxes before the remaining cells are merged. Flat sections and uncertain slopes keep grid boxes. Smaller cells can reveal more detail. Turn off Fit angled boxes on slopes to keep the grid layout. A Windows budget of 0 uses exact grid merging.
-- To regenerate earlier fills, check Replace previous generated boxes (Windows calls these wireframe-fill boxes). Locked shapes and other existing collision are preserved. Check for overlap before applying. From 0.11.0 onward, replacement boxes inherit mass contribution if any replaced active shape contributed.
-- Fit angled box lets you choose several steps with matching mode and mass. Fit selected steps encloses their corners and any gaps. Fit entire mesh fits the whole component and replaces only the checked boxes. Clear the selection first to add a box. Inspect the preview and use Undo if the fit covers an opening.
-- The optional Sloped setting in Collision uses Balanced generation with one-box fits for thin sloping panels. Hand-cut outlines keep the existing split logic. Review travel in Move.
-
-## Version 0.10.0 — Collision Workshop
-
-Open Collision, select the body, a door, hood, hatch (DoorTrunk) or windshield, then choose Open Collision Workshop. The editor works on the fitted component in local coordinates. Add boxes, spheres or capsules, edit hull transforms, move and resize shapes, set interaction and mass flags, or generate boxes from the mesh. Lock protects a shape from bulk edits and hides it in the shape editor. It still exports. Use NoCollision to disable it.
-
-Apply to vehicle replaces that component's entire collision layout, including generated and manual boxes. Cancel discards the pending edit. Use Move with the collision overlay to inspect articulation. The outlines show enabled shapes, including locked ones. Shape colors indicate combined (teal), query (blue) or physics (gold) modes. The preview is geometric and does not simulate game physics.
-
-Save the vehicle project after applying. Each component can be reset independently to the current generation settings. If geometry changes, export stops until you review and reapply or reset the affected component. Shape projects require the same compiled asset and fingerprint. Vehicle export writes a single PAK and checks the edited shapes against the rebuilt meshes.
-
-On Windows install the collision tools with python -m pip install Pillow numpy scipy. Native convex cooking also needs the game's PhysX DLLs. Select the game installation under Source if necessary. Browser generation uses the local mesh and a downloaded Python runtime. It supports existing hull transforms, box merging and simplification. Creating new convex hulls requires Windows.
-
-## Version 0.9.2
-
-The web and Windows editors now share the name Baron's Vehicle Workshop - Under the Sand Edition. Existing projects, vehicle IDs, spawn shortcuts and generated PAK names stay compatible.
-
-## Version 0.9.1
-
-In Fit, start with Suggest cut or trace an outline, then choose Find seams. It checks for nearby mesh boundaries, changes of material and sharp creases within 8 cm. Inspect the result in the teal preview. Undo restores your previous points.
-
-For sloped or curved panels, choose Exterior surface on the web or Follow surface depth on desktop. Inward reach then starts at the outer skin at each clipped vertex and stops at the body midpoint. For side doors, an additional limit of twice the reach or 25 cm behind the hinge, whichever is larger, avoids capturing deep cabin surfaces through openings. The outline still projects along the panel axis. Check recessed areas and overlapping trim. A small reach helps keep interior geometry in place.
-
-Panel gap trims the moving panel inward in the outline plane and leaves the opening unchanged. Try 0.3 to 0.5 cm. Reduce the gap if short edges collapse. Existing projects default to hinge depth and zero gap. With surface depth or a gap enabled, Balanced and Detailed collision reserve space at the deepest inward corner of unrotated panels. Collision boxes approximate the outline. Inspect the boxes in Move.
-
-## Version 0.9.0
-
-The Fit editor highlights the cut surface in teal before applying. Turn Preview cut off for the original colors. Preview uses the same clipping as export, before lining and panel adjustments. Edits still project along the panel axis.
-
-Choose Free, Vertex, Edge or Grid 1 cm. Vertex and Edge snap to nearby features of the visible triangle. Round corner replaces a selected point with five editable points along a quadratic curve. On a symmetric body, apply a door cut, select its opposite door, start a trace and choose Mirror opposite cut. Inspect the mirrored outline before applying.
-
-Drag an X, Y or Z handle in Fit, Sockets or Collision to move the selection along that axis. In Fit and Boxes, hold Shift while dragging a handle to change size or Ctrl to rotate. Adjustments to fitted panels rebuild on release. Orbit if an axis points toward the camera.
-
-Undo edit and Redo edit (Ctrl+Z and Ctrl+Y outside text fields) cover up to 50 project edits in this session. While tracing, undo and redo act on outline points instead. Apply or cancel to return to project history. Opening a project starts a fresh history. Desktop projects reference local source files, so keep them accessible.
-
-## Version 0.8.0
-
-Use Fit to start a trace or suggest a cut. Click around the panel in order. Click an edge to insert a point or drag a handle to move it. Outlines accept 3 to 128 points, including inward bends. Avoid crossing or touching edges.
-
-Right-drag to orbit during a cut. Shift-drag or middle-drag to pan and scroll to zoom. Panel view (Home) restores the working angle. Clicks on the body use the visible triangle. Each cut still projects through the body along the panel axis, so check inward reach and inspect the opposite side before exporting.
-
-Copy and Paste (Ctrl+C/V) transfer the whole outline within the editor, including between opposite doors. Flip U or V reflects the outline around its center. Delete removes the selected point. Arrow keys move it 0.1 cm in panel coordinates, or 1 cm with Shift. Undo and Redo (Ctrl+Z/Y) track up to 100 outline edits during the current trace. Click the viewport first if typing in a field.
-
-Apply before saving or exporting. Reopen an applied outline with Edit cut on the web or Trace on desktop. Cancel discards pending edits and keeps the last applied cut.
-
-## Version 0.7.1
-
-Solid previews now resolve visibility per pixel across camera angles. The desktop editor keeps every face during orbit and restores full resolution on release. This update affects previews only.
-
-## Version 0.7.0
-
-To separate a fused hood, side door or hatch, use Auto Assemble first, then open Fit, choose the missing panel and select Suggest cut. The editor samples the exterior in a typical panel region. These are estimates. Check the highlighted corners, drag them to match the seams and adjust inward reach before applying. Use Trace for a manual outline if the estimate misses. Already separate parts need no cut.
-
-Apply cut transfers the selected faces and interpolated UVs to a movable part. For a suggestion it places the hinge along the estimated edge. Reset panel removes that cut and restores its previous socket. Optional interior lining adds a reversed inner surface and edge strips. Turn it off for thick or double-sided meshes. Check the result in Full build and use Balanced or Detailed collision.
-
-Move → Check body clearance samples panel vertices and face centers at 16 steps against the stationary body. It ignores the first few centimeters near closed seams. Warnings show the first sampled crossing for each panel. This check can miss contacts or flag minor intersections. It does not simulate game physics or check panel-to-panel contact.
-
-## Version 0.6.0
-
-Auto Assemble is available in Parts and Frame on the web and in the desktop toolbar. Load the original game PAK, import the body and any separate panels, then choose Auto Assemble. In a ZIP, check assignments before importing.
-
-- Preserve positions uses one uniform scale and a shared origin. Use it when the files were exported together in the same units. It reads named groups in OBJ, GLB nodes and standard binary FBX model transforms.
-- Smart fit also estimates positions for loose panels from the matching body group or the stock opening and nearby surface. It fits the selected bay mounts to the body. Check clearances before export.
-- Both modes estimate hinges, use recognizable wheel groups to set wheelbase and track, and regenerate collision. Stock collision switches to Balanced. The game supplies the wheels. Check facing and wheel spacing on unusual vehicles, especially trailers or more than two axles.
-- Disable orientation detection to use the Body orientation. Check Full build for unchanged game parts and Move for hinge travel. Use Fit for manual corrections and to mirror side-door adjustments. Undo assembly restores the previous fit until a project or new part is loaded.
-- Intact panels baked into the shell stay there. Use Fit to trace those panels after assembly. Existing traces must be reset before reassembly. Bake nonstandard FBX pivots, rigs and transforms first.
-
-## Version 0.5.2
-
-Auto displays the imported body and fitted parts with a teal chassis reference from the selected Frame layout. Chassis only isolates the underframe. Custom only hides the guide. Full build shows the actual meshes used for export, including any unchanged stock doors, hood, hatch or windshield. The guide never adds triangles or collision to the PAK. Each reference is extracted from the lower portion of a stock body and can include some attached underbody details.
-
-New body imports default to Replace whole part. Existing projects keep their original fit mode. If Full build still shows unwanted trim, change Body to Replace whole part and review the fit before exporting.
-
-## Version 0.5.1
-
-Spawn checks the ground ahead and then behind you. If all six spots are blocked or uneven, move to open ground and try again. Re-export older projects to update the shortcut. Like the stock Hamster, the SUV reloads with its panels closed.
-
-## Version 0.5.0
-
-### Automatic collision and movement
-
-Collision offers Stock, Light, Balanced, Detailed, Sloped and Surface. New projects start on Surface. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
-
-Only fitted meshes get replacement boxes. Untouched stock parts and the windshield retain their original collision. The PAK keeps the indexed hull data but disables the old hulls on replaced parts. Generated shapes participate in mass and use simple collision for interaction checks. The approximation can span small gaps, mirrors, wheel arches or thin trim and can change handling. Inspect the overlay and test in a copied save.
-
-Move lets you drag six individual sliders or play and pause a four-second cycle. Open all and Close all set the endpoints. Show collision boxes overlays fitted and manual boxes. The sliders preview the stock hinge travel in degrees, using the current socket positions. This is a visual clearance check, with no physical contact response or clipping detection. Export and project save always use the closed geometry.
-
-## Version 0.4.0
-
-### Frame and Fit
-
-Frame selects one of seven stock layouts. The Hamster base class and four suspension points remain. The layout sets reference shell length and width before model scaling, wheelbase and track. Set dimensions before cutting. Select the engine bay separately to copy the engine, battery (socAccum) and radiator positions and rotations. Use Sockets to fine-tune them. The mounts do not move the body panels. Check hood clearance in game.
-
-Fit selects a stock panel for a door, hood or hatch. Adjust XYZ size, local shift and pitch, yaw and roll around the hinge. Move the gold hinge with a drag on the web or a right-drag on desktop. Some stock meshes reuse paint for unsupported trim materials. Imported panels remain available under Current. Check both open and closed positions. Check the collision preset after changing a part.
-
-To cut a panel, import a body, set its UV texture and place the hinge. Choose Trace, click 3 to 128 points in order around the panel and finish. Doors use a side view, hood uses top and trunk uses rear. Inward reach determines how much geometry behind the hinge is included. Use a small value to avoid cutting seats or trim. UVs interpolate across intersected triangles. The tool does not create interior faces, wall thickness or separate shapes for new edges. Reset the panel to undo a cut.
-
-### ZIP import
-
-The import picker scans folders and one level of nested ZIPs. Check suggested part assignments and the shared texture. Leave a field blank to keep it unchanged. Texture-only ZIPs work too. Desktop projects reference selected files cached under %LOCALAPPDATA%/UTSVehicleWorkshop/Imported. Keep these files for future edits. The browser embeds selected files when saving the project. Limits are 128 MiB per file, 256 MiB selected, a 64 MiB nested ZIP scan budget and 512 MiB per browser archive.
-
-For a combined OBJ with DOOR_FL, DOOR_FR, DOOR_BL, DOOR_BR and matching WIN groups, turn on named splitting in Frame. The importer omits named wheel groups. Wheel alignment uses the four wheel centers to fit the body to the suspension, overriding shell scaling on that body. Set the orientation first. Try Y up / +Z mirrored for the supplied sedan. Explicit panel imports and Fit overrides take priority. Unnamed doors can be traced. Check for baked windshields, interior geometry and fixtures overlapping stock parts.
-
-## Version 0.3.2
-
-Re-export your project to restore visible damage on custom windshields. The exporter maps the original crack texture across the fitted glass, even on models without UVs. Keep the same VW ID and shortcut.
-
-## Version 0.3.1
-
-New exports attach all four tires to their rims and the rims to the vehicle so they stay mounted across saves. Rebuild older PAKs with the same VW ID and shortcut. Back up your save and test with a newly spawned vehicle. This update does not repair loose wheels already recorded in a save.
-
-## Browser
-
-[Open Baron's Vehicle Workshop - Under the Sand Edition](https://21baronth.github.io/utsvehicleworkshop/)
-
-Serve the dist directory over HTTPS or run `python -m http.server 8080 --directory dist` and open http://localhost:8080. The first preview loads Pyodide 0.29.4 from jsDelivr. Game archives are processed in the browser. The web project format embeds your custom meshes and texture but excludes game PAKs.
-
-## Desktop
-
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.18.0.zip). See [detailed instructions](desktop/README.txt).
-
-## Build inputs
-
-Select the game's original `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak`. The editor reads the stock Hamster directly. No external vehicle mod is needed. No game files are bundled.
-
-Import an OBJ into **Body**. Choose **Replace whole part** to replace all body geometry or **Replace paint** to retain stock trim. Doors, hood, hatch and windshield are separate interactive parts. Unchanged parts keep their stock meshes. Adjust scale, orientation, sockets, extra collision boxes and tuning. Choose Stock under Collision to keep the original collision. Migrating an Outback or Huntress project to the Hamster base resets sockets and collision boxes.
-
-**Clean game** is the default. For installed builds include all active patches in the web editor. The output overrides BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Rebuild in installation order if the mod stack changes.
-
-Select parts individually. Apply transforms before exporting triangulated OBJ, GLB or binary FBX. Choose a unique ID and shortcut, save your project, then export. Copy the generated PAK beside your game archives with the game closed. Press Ctrl + F7 on foot by default. Gameplay and save persistence require testing.
+- **Web** — `.vwproject` embeds imported models and the shared texture. Select the original game PAK again when reopening the editor.
+- **Windows** — `.utsvehicle` references local model and texture files. Keep those files in place. Retain any extracted ZIP assets in `%LOCALAPPDATA%\UTSVehicleWorkshop\Imported`.
