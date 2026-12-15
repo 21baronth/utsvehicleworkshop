@@ -1,5 +1,5 @@
 import {icon,decorate} from './icons.js';
-import {scene} from './scene.js?v=0.11.0';
+import {scene} from './scene.js?v=0.13.0';
 import {starter,part} from './model.js';
 
 export function mount(root){
@@ -25,21 +25,16 @@ const view=scene($('viewport'),{
   parts:()=>doc.shapes,selected:()=>selected,select,busy:()=>working,
   live(s){doc.shapes[selected]=s;syncFields()},
   finish(before,cancel){if(cancel)doc.shapes=before;else record(before,selected);refresh()},
-  drawSlope(start,end){
-    const dx=end[0]-start[0],dz=end[2]-start[2];
-    let lo=Infinity,hi=-Infinity;
-    for(const p of doc.vertices){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
-    const shape=part('Box','',[(start[0]+end[0])/2,(lo+hi)/2,(start[2]+end[2])/2],
-                     [Math.hypot(dx,dz),Math.max(1,hi-lo),5]);
-    shape.rotation[0]=Math.atan2(dz,dx)*180/Math.PI;
-    if(shape.rotation[0]>90)shape.rotation[0]-=180;
-    if(shape.rotation[0]<-90)shape.rotation[0]+=180;
-    shape.mass=false;
-    append(shape);notify('Slope added · adjust width Y and thickness Z in the inspector');
+  async triangle(input){
+    try{
+      const shape=await work('triangle',input,'Building triangular prism…');
+      append(shape);
+      notify('Triangle added · adjust depth with Y position and width with Y size');
+    }catch(e){error(e.message)}
   },
   context(e,index,point){
     if(index!=null)select(index);
-    menu(e,[...addOptions(point),null,['Copy part',copy,'copy',!current()||current().kind==='Convex'],['Paste here',()=>paste(point),'file',!clipboard],null,[current()?.locked?'Unlock and show':'Lock and hide',lock,'lock',!current()],['Remove',remove,'trash',!editable()]]);
+    menu(e,[...addOptions(point),null,['Copy part',copy,'copy',!current()||current().kind==='Convex'&&!current().triangle],['Paste here',()=>paste(point),'file',!clipboard],null,[current()?.locked?'Unlock and show':'Lock and hide',lock,'lock',!current()],['Remove',remove,'trash',!editable()]]);
   }
 });
 function notify(message){
@@ -99,17 +94,22 @@ function list(){
   if(!parts.childElementCount)parts.innerHTML='<p class="sub" style="padding:8px">'+(q?'No matching parts.':'Use + to add a collision part.')+'</p>';
 }
 function rounded(n){return Number(n.toFixed(4))}
+function dimensionFactor(s,field,j){
+  if(field!=='scale'||!s.triangle)return 1;
+  const axis=s.vertices.map(v=>v[j]);
+  return Math.max(...axis)-Math.min(...axis);
+}
 function syncFields(){
   root.querySelectorAll('[data-field]').forEach(input=>{
     const field=input.dataset.field,j=input.dataset.index;
-    input.value=rounded(j==null?current()[field]:current()[field][j]);
+    input.value=rounded(j==null?current()[field]:current()[field][j]*dimensionFactor(current(),field,j));
   });
 }
 function inspector(){
   const box=$('inspector'),s=current();
   if(!s){box.innerHTML='<div class="block sub">Select a collision part to edit its position, size and physics.</div>';return}
   const group=(title,field,labels=['X','Y','Z'])=>'<div class="group"><label>'+title+'</label><div class="triple">'+labels.map((label,j)=>'<label>'+label+'<input type="number" step="any" aria-label="'+title+' '+label+'" data-field="'+field+'"'+(Array.isArray(s[field])?' data-index="'+j+'"':'')+'></label>').join('')+'</div></div>';
-  let dims=s.kind==='Box'?group('Size · cm','size'):s.kind==='Convex'?group('Scale','scale'):group('Radius · cm','Radius',['R'])+(s.kind==='Capsule'?group('Length · cm','Length',['L']):'');
+  let dims=s.kind==='Box'?group('Size · cm','size'):s.kind==='Convex'?group(s.triangle?'Size · cm':'Scale','scale'):group('Radius · cm','Radius',['R'])+(s.kind==='Capsule'?group('Length · cm','Length',['L']):'');
   box.innerHTML='<div class="block"><div class="row"><input class="name" aria-label="Part name" id="name" maxlength="80"><span class="pill">'+s.kind+'</span></div><button class="wide" id="lock">'+icon(s.locked?'unlock':'lock')+(s.locked?'Unlock and show':'Lock and hide')+'</button></div>'+
     '<div class="block"><h3>Transform</h3>'+group('Position · cm','center')+dims+(s.kind!=='Sphere'?group('Rotation · °','rotation',['P','Y','R']):'')+
     '<div class="group"><label>Arrow step · cm</label><input id="step" type="number" min=".01" step="any" value="'+step+'"></div></div>'+
@@ -124,7 +124,7 @@ function inspector(){
     input.onchange=()=>{
       const field=input.dataset.field,j=input.dataset.index,value=input.valueAsNumber;
       if(!Number.isFinite(value)||Math.abs(value)>=1e6||(!['center','rotation'].includes(field)&&value<=0)){syncFields();notify('Enter a valid value. Dimensions must be positive.');return}
-      change(p=>{if(j==null)p[field]=value;else p[field][j]=value});
+      change(p=>{if(j==null)p[field]=value;else p[field][j]=value/dimensionFactor(p,field,j)});
     };
     input.onkeydown=e=>{if(e.key==='Enter')input.blur()};
   });
@@ -137,7 +137,7 @@ function refresh(){
   $('count').textContent=doc.shapes.filter(enabled).length;
   $('stats').textContent=doc.shapes.filter(enabled).length+' active · '+doc.shapes.filter(s=>s.locked).length+' locked · cm';
   $('status').textContent=dirty?'Unsaved changes':doc.demo?'Sample loaded':'Ready';
-  $('duplicate').disabled=!current()||current()?.kind==='Convex';$('remove').disabled=!editable();
+  $('duplicate').disabled=!current()||(current()?.kind==='Convex'&&!current()?.triangle);$('remove').disabled=!editable();
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   list();inspector();view.redraw();
 }
@@ -149,26 +149,26 @@ function lock(){if(current()){record();current().locked=!current().locked;refres
 function remove(){
   if(!editable())return;
   record();
-  if(current().kind==='Convex')current().mode='NoCollision';
+  if(current().kind==='Convex'&&!current().triangle)current().mode='NoCollision';
   else doc.shapes.splice(selected,1);
   selected=doc.shapes.findIndex(s=>!s.locked&&enabled(s));refresh();
 }
 function newName(kind){
-  let n=0;for(const s of doc.shapes){const m=s.label.match(/^(Box|Sphere|Capsule|Convex) (\d+)$/);if(m&&m[1]===kind)n=Math.max(n,Number(m[2]))}
+  let n=0;for(const s of doc.shapes){const m=s.label.match(/^(Box|Sphere|Capsule|Convex|Triangle) (\d+)$/);if(m&&m[1]===kind)n=Math.max(n,Number(m[2]))}
   return kind+' '+(n+1);
 }
 function append(s){
   if(doc.shapes.length>=1000)return notify('The maximum is 1,000 parts.');
-  record();s.label=newName(s.kind);s.locked=false;s.raw='';delete s._cleared;delete s.generated;
+  record();s.label=newName(s.triangle?'Triangle':s.kind);s.locked=false;s.raw='';delete s._cleared;delete s.generated;
   doc.shapes.push(s);$('filter').value='';select(doc.shapes.length-1);
 }
 function copy(){
   if(!current())return;
-  if(current().kind==='Convex')return notify('New convex hulls require the Windows editor.');
+  if(current().kind==='Convex'&&!current().triangle)return notify('New convex hulls require the Windows editor.');
   clipboard=clone(current());notify('Copied '+clipboard.label);
 }
 function paste(point){if(clipboard)append({...clone(clipboard),center:point})}
-function duplicate(){if(!current()||current().kind==='Convex')return;const s=clone(current());s.center[1]+=10;append(s)}
+function duplicate(){if(!current()||current().kind==='Convex'&&!current().triangle)return;const s=clone(current());s.center[1]+=10;append(s)}
 function addOptions(point){return kinds.slice(0,3).map(k=>['Add '+k,()=>append(part(k,'',point)),k.toLowerCase()])}
 $('filter').oninput=list;$('add').onclick=e=>menu(e,addOptions(view.center()));
 $('remove').onclick=remove;$('duplicate').onclick=duplicate;
@@ -177,7 +177,7 @@ $('fit').onclick=view.fit;$('focus').onclick=view.focus;
 root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view.look(b.dataset.view));
 $('display').onclick=()=>{
   const d=view.display;
-  modal('Viewport display',['model','wire','grid','all','disabled','linked'].map((key,i)=>'<label class="check"><input type="checkbox" id="d-'+key+'" '+(d[key]?'checked':'')+'>'+['Vehicle model','Wireframe','Ground grid','All collision parts','Disabled parts','Attached boxes (blue)'][i]+'</label>').join('')+'<p>Vehicle opacity <span id="percent">'+d.opacity+'%</span></p><input type="range" id="opacity" min="0" max="100" value="'+d.opacity+'"><button class="wide" id="done">Done</button>');
+  modal('Viewport display',['model','wire','grid','all','disabled','linked'].map((key,i)=>'<label class="check"><input type="checkbox" id="d-'+key+'" '+(d[key]?'checked':'')+'>'+['Vehicle model','Wireframe','Ground grid','All collision parts','Disabled parts','Attached shapes (blue)'][i]+'</label>').join('')+'<p>Vehicle opacity <span id="percent">'+d.opacity+'%</span></p><input type="range" id="opacity" min="0" max="100" value="'+d.opacity+'"><button class="wide" id="done">Done</button>');
   for(const key of ['model','wire','grid','all','disabled','linked'])$('d-'+key).onchange=e=>{d[key]=e.target.checked;view.settings()};
   $('opacity').oninput=e=>{d.opacity=Number(e.target.value);$('percent').textContent=d.opacity+'%';view.settings()};$('done').onclick=close;
 };
@@ -188,7 +188,7 @@ function work(action,data,message){
   }
   if(working)return Promise.reject(Error('A file operation is already running.'));
   working=true;$('activity').textContent=message;$('busy').hidden=false;
-  worker??=new Worker(new URL('./worker.js?v=0.11.0',import.meta.url));
+  worker??=new Worker(new URL('./worker.js?v=0.13.0',import.meta.url));
   return new Promise((resolve,reject)=>{
     worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.result);
     worker.onerror=e=>reject(Error(e.message||'Could not start the local PAK reader. Check your internet connection.'));
@@ -291,9 +291,27 @@ $('export').onclick=async()=>{
   }catch(e){error(e.message)}
 };
 $('tools').onclick=e=>menu(e,[['Generate from mesh',()=>tool('fill'),'layers',doc.demo],['Merge exact boxes',()=>tool('merge'),'cube'],['Simplify collision',()=>tool('simplify'),'tools'],null,['Delete all unlocked',()=>tool('clear'),'trash']]);
-$('drawSlope').onclick=()=>{
-  view.armSlope();
-  if($('drawSlope').classList.contains('on'))notify('Drag along the slope. The new box spans the mesh width. Esc cancels.');
+$('drawTriangle').onclick=()=>{
+  view.cancel();
+  let low=Infinity,high=-Infinity;
+  for(const p of doc.vertices){low=Math.min(low,p[1]);high=Math.max(high,p[1])}
+  modal('Draw triangular collision','<p>Click three corners in Side view to create a solid wedge. Escape cancels drawing.</p>'+
+    '<label>Placement<select id="triPosition"><option>Near side (−Y)</option><option>Center</option><option>Far side (+Y)</option><option>Full component width</option></select></label>'+
+    '<label>Width across Y (cm)<input id="triWidth" type="number" required min="0.5" max="10000" step="any" value="5"></label>'+
+    '<button id="startTriangle" class="primary wide">Start drawing</button>');
+  const field=$('triWidth'),placement=$('triPosition');
+  placement.onchange=()=>{field.disabled=placement.selectedIndex===3};
+  $('startTriangle').onclick=()=>{
+    if(!field.reportValidity())return;
+    const i=placement.selectedIndex,width=i===3?Math.max(.5,high-low):Number(field.value);
+    const depth=i===0?low+width/2:i===2?high-width/2:(low+high)/2;
+    close();view.armTriangle({width,depth});notify('Click three corners · Esc cancels');
+  };
+};
+$('addStrip').onclick=()=>{
+  view.cancel();
+  const box=part('Box','',view.center(),[80,30,5]);
+  box.mass=false;append(box);
 };
 $('slope').onclick=()=>{
   const rows=doc.shapes.map((s,i)=>{
@@ -323,31 +341,33 @@ $('slope').onclick=()=>{
 };
 function generateDialog(){
   const body=doc.asset.endsWith('_Body');
-  const replaceable=doc.shapes.filter(s=>s.kind==='Box'&&!s.locked&&['vehicle-auto','wireframe-fill','surface-fit'].includes(s.generated)).length;
-  modal('Generate from mesh',`<label>Method<select id="method"><option value="surface">Surface · follow exterior panels</option><option value="volume">Volume · fill the interior</option></select></label>
+  const replaceable=doc.shapes.filter(s=>(s.kind==='Box'||s.triangle)&&!s.locked&&['vehicle-auto','wireframe-fill','surface-fit'].includes(s.generated)).length;
+  modal('Generate from mesh',`<label>Method<select id="method"><option value="surface">Surface · follow exterior panels</option><option value="skin">Mesh skin · exterior and interior</option><option value="volume">Volume · fill the interior</option></select></label>
     <p id="methodHelp"></p>
     <div class="fitSettings">
-      <label>Box budget<input id="limit" type="number" min="1" max="512"></label>
+      <label>Shape budget<input id="limit" type="number" min="1" max="512"></label>
       <label><span id="resolution">Sample spacing (cm)</span><input type="number" min="0.5" max="100" step="0.5" id="cell"></label>
       <label id="skinRow">Thickness (cm)<input id="thickness" type="number" min="0.5" max="50" step="0.5" value="${body?5:3}"></label>
     </div>
+    <label class="check" id="wedgeRow"><input type="checkbox" id="wedges">Use triangular prisms on tapered faces</label>
     <label class="check" id="slopeRow"><input type="checkbox" id="slopes" checked>Fit angled boxes on slopes</label>
-    <label>Existing collision<select id="policy"><option value="auto">Replace generated boxes (${replaceable})</option><option value="boxes">Replace all unlocked boxes</option><option value="add">Add only</option><option value="all">Replace all unlocked collision</option></select></label>
+    <label>Existing collision<select id="policy"><option value="auto">Replace generated shapes (${replaceable})</option><option value="boxes">Replace all unlocked boxes</option><option value="add">Add only</option><option value="all">Replace all unlocked collision</option></select></label>
     <p>Lock shapes to keep them. Replace all unlocked collision also disables original hulls. Review before applying.</p>
     <button id="perform" class="primary wide">Generate preview</button>`);
   function method(){
-    const shell=$('method').value==='surface';
-    $('methodHelp').textContent=shell?'Thin boxes follow slopes and leave the cabin hollow. A higher budget includes smaller surfaces.':'Fills a solid grid. Low budgets can close openings and coarsen detail.';
-    $('skinRow').hidden=!shell;$('slopeRow').hidden=shell;
+    const skin=$('method').value==='skin',shell=$('method').value!=='volume';
+    $('wedges').checked=skin;$('thickness').value=skin?2:body?5:3;
+    $('methodHelp').textContent=skin?'Thin pieces follow all sampled layers, including the cabin. Check coverage and openings. Existing collision can still block them.':shell?'Thin boxes follow slopes and leave the cabin hollow. A higher budget includes smaller surfaces.':'Fills a solid grid. Low budgets can close openings and coarsen detail.';
+    $('wedgeRow').hidden=!shell;$('skinRow').hidden=!shell;$('slopeRow').hidden=shell;
     $('resolution').textContent=shell?'Spacing (cm)':'Cell size (cm)';
-    $('cell').value=shell?(body?7.5:3):10;
-    $('limit').value=shell?(body?96:16):24;
+    $('cell').value=skin?(body?4:2):shell?(body?7.5:3):10;
+    $('limit').value=skin?(body?256:64):shell?(body?96:16):24;
   }
   $('method').onchange=method;method();
   $('perform').onclick=async()=>{
     for(const id of ['limit','cell','thickness']){if($(id).closest('[hidden]'))continue;$(id).required=true;if(!$(id).reportValidity())return}
     const data={method:$('method').value,policy:$('policy').value,shapes:doc.shapes,
-      cell:Number($('cell').value),limit:Number($('limit').value),thickness:Number($('thickness').value),slopes:$('slopes').checked};
+      triangles:$('wedges').checked,cell:Number($('cell').value),limit:Number($('limit').value),thickness:Number($('thickness').value),slopes:$('slopes').checked};
     close();
     try{
       const {shapes,stats}=await work('fill',data,'Fitting collision to the component…');
@@ -372,7 +392,7 @@ function tool(action){
     if(!Number.isInteger(limit)||limit<1||limit>256)return error('Use 1–256 boxes.');
     close();
     try{
-      const result=action==='clear'?doc.shapes.filter(s=>s.locked||s.kind==='Convex'&&!s._cooked).map(s=>s.locked?s:{...s,mode:'NoCollision',_cleared:true}):
+      const result=action==='clear'?doc.shapes.filter(s=>s.locked||s.kind==='Convex'&&!s._cooked&&!s.triangle).map(s=>s.locked?s:{...s,mode:'NoCollision',_cleared:true}):
         (await work(action,{shapes:doc.shapes,fingerprint:doc.fingerprint,limit},title+'…')).shapes;
       if(JSON.stringify(result)===JSON.stringify(doc.shapes))return notify('No changes needed with these settings.');
       const before=doc.shapes.filter(enabled).length;record();doc.shapes=result;select(result.findIndex(s=>!s.locked&&enabled(s)));
@@ -404,7 +424,7 @@ return host=>{
   $('guide').textContent=host.vehicleDoc.linked?.length?'Blue = attached parts · edit each separately':'Drag to move · Shift locks an axis · Scroll to zoom';
   $('project').textContent='Load shapes';
   $('save').textContent='Save shapes';
-  $('help').onclick=()=>modal('Collision Workshop','<p>Drag a shape to move it or use its handles to resize. Shift constrains movement. Drag empty space to orbit, right-drag to pan, and scroll to zoom.</p><p>Surface fits thin boxes to the exterior. Volume fills the interior. Blue outlines are read-only boxes on attached components. Draw slope adds a 5 cm box across the mesh width. Adjust Y for narrower strips. Lock adjusted generated shapes before regenerating. Apply to vehicle replaces collision on this component. Inspect the result in Move and save your vehicle project.</p>');
+  $('help').onclick=()=>modal('Collision Workshop','<p>Drag a shape to move it or use its handles to resize. Shift constrains movement. Drag empty space to orbit, right-drag to pan, and scroll to zoom.</p><p>Surface fits thin boxes to the exterior. Volume fills the interior. Blue outlines are read-only boxes on attached components. Add triangle creates a solid wedge from three clicks in Side view. Size Y controls width. Add box creates a straight strip. Drag either end to change length and angle, or drag Pitch, Yaw or Roll horizontally. Shift snaps to 5°. Ctrl-drag a handle for symmetric resizing. Mesh skin samples all layers, including interior surfaces. Lock adjusted generated shapes before regenerating. Apply to vehicle replaces collision on this component. Inspect the result in Move and save your vehicle project.</p>');
   $('viewport').focus();
   reset({...host.vehicleDoc,embedded:true});
   $('vehicle').disabled=true;

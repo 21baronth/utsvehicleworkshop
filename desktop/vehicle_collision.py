@@ -28,7 +28,7 @@ def prepare(doc,shapes):
     shapes=deepcopy(shapes)
     originals={(s['kind'],s['raw']):s for s in doc.original}
     for s in shapes:
-        if s['kind']=='Convex' and not s.get('_cooked'):
+        if s['kind']=='Convex' and not s.get('_cooked') and not s.get('triangle'):
             base=originals.get(('Convex',s.get('raw')))
             if not base:raise ValueError('Hull source changed. Reset this component before editing.')
             s['vertices']=base['vertices']
@@ -61,7 +61,8 @@ def apply_overrides(out,uid,settings):
         doc=document(out,uid,part)
         if saved['geometry']!=doc.geometry:
             raise ValueError(part+' geometry changed. Review and apply its Collision Workshop edits or reset that component.')
-        shapes=prepare(doc,saved['shapes'])
+        from cw.prism import expand
+        shapes=expand(prepare(doc,saved['shapes']))
         built=doc.build(shapes)
         restored=Document(VehicleAssets(built),doc.key)
         if restored.vertices!=doc.vertices or restored.triangles!=doc.triangles:
@@ -127,7 +128,8 @@ def open_document(files,car,uid,groups,settings,part):
             if pivot is None:continue
             others=override['shapes'] if override else document(out,uid,name).shapes
             for s in others:
-                if s['kind']=='Box' and s['mode']!='NoCollision':
+                if (s['kind']=='Box' or s.get('triangle')) and s['mode']!='NoCollision':
                     doc.linked.append(dict(center=[a+b for a,b in zip(s['center'],pivot)],
-                                           size=s['size'],rotation=s['rotation'],part=name,kind='Box'))
+                                           size=s['size'],rotation=s['rotation'],part=name,kind=s['kind'],
+                                           scale=s['scale'],vertices=s.get('vertices',[])))
     return doc

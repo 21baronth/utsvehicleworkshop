@@ -53,11 +53,12 @@ def build_ui(e):
     button(library,'Refresh vehicles',e.scan).pack(fill='x')
     for title,description,cmd in [
         ('Generate from mesh','Follow the exterior or fill the interior.',e.fill_dialog),
+        ('Draw triangle','Click three corners for a solid wedge.',e.triangle_dialog),
         ('Fit angled box','Combine steps or fit a sloping panel.',e.slope_dialog),
         ('Simplify collision','Replace fine detail with fewer broad pieces.',lambda:e.merge_collisions(simplify=True)),
         ('Merge collision','Combine overlapping pieces.',e.merge_collisions)]:
         button(tools,title,cmd).pack(fill='x',pady=(0,4))
-        label(tools,description,MUTED,9,wraplength=195,justify='left').pack(anchor='w',pady=(0,10))
+        label(tools,description,MUTED,9,wraplength=195,justify='left').pack(anchor='w',pady=(0,5))
     ttk.Separator(tools).pack(fill='x',pady=6)
     button(tools,'Delete all collisions',e.delete_all,style='Danger.TButton').pack(fill='x',pady=8)
     label(tools,'Start from scratch. Ctrl+Z restores your previous layout.',MUTED,9,wraplength=195,justify='left').pack(anchor='w')
@@ -68,7 +69,7 @@ def build_ui(e):
     middle=tk.Frame(main,bg=BG);main.add(middle,stretch='always',minsize=450)
     toolbar=tk.Frame(middle,bg=PANEL,padx=6,pady=5);toolbar.pack(fill='x')
     for text,cmd in [('Orbit',lambda:e.view(-.65,.48)),('Fit vehicle',e.fit),('Focus part',e.focus_selected)]:button(toolbar,text,cmd).pack(side='left',padx=2)
-    button(toolbar,'Draw slope',e.arm_slope).pack(side='left',padx=2)
+    button(toolbar,'Add box',e.add_strip).pack(side='left',padx=2)
     button(toolbar,'Redo',e.redo).pack(side='right',padx=2);button(toolbar,'Undo',e.undo).pack(side='right',padx=2)
     viewbar=tk.Frame(middle,bg=PANEL,padx=8,pady=5);viewbar.pack(fill='x')
     label(viewbar,'View').pack(side='left',padx=(0,5))
@@ -84,12 +85,13 @@ def build_ui(e):
     menu.add_separator()
     menu.add_checkbutton(label='Show all collision parts',variable=e.show_all,command=e.refresh_shapes)
     e.show_linked=tk.BooleanVar(value=True)
-    menu.add_checkbutton(label='Attached boxes (blue)',variable=e.show_linked,command=e.schedule_draw)
+    menu.add_checkbutton(label='Attached shapes (blue)',variable=e.show_linked,command=e.schedule_draw)
     menu.add_checkbutton(label='Show disabled parts',variable=e.show_disabled,command=e.refresh_shapes)
     helpbar=tk.Frame(middle,bg=BG,pady=7);helpbar.pack(side='bottom',fill='x')
     label(helpbar,'Right-click to add or paste · Drag squares to resize',MUTED,9).pack()
     label(helpbar,'Drag part: move · Shift: axis lock · Empty space: orbit',MUTED,9).pack()
     e.canvas=tk.Canvas(middle,bg='#101a21',highlightthickness=0);e.canvas.pack(fill='both',expand=True)
+    e.canvas.bind('<Motion>',e.triangle_guide)
     for event,cmd in [('<Configure>',lambda event:e.schedule_draw()),('<ButtonPress-1>',e.begin_drag),('<B1-Motion>',e.orbit),('<ButtonRelease-1>',e.end_drag),('<ButtonPress-3>',e.begin_pan),('<B3-Motion>',e.pan_drag),('<ButtonRelease-3>',e.end_pan),('<MouseWheel>',e.wheel)]:e.canvas.bind(event,cmd)
 
     right=tk.Frame(main,bg=PANEL,width=310,padx=10,pady=10);main.add(right,minsize=310,stretch='never')

@@ -186,6 +186,9 @@ class Document:
         return [],[]
 
     def validate(self,shapes):
+        if any(s.get('triangle') for s in shapes):
+            from .prism import expand
+            shapes=expand(shapes)
         if len(shapes)>1000:raise ValueError('Maximum 1000 collision shapes')
         for s in shapes:
             if s['kind'] not in STRUCTS or s['mode'] not in MODES:raise ValueError('Unknown shape type or collision mode')
@@ -205,6 +208,8 @@ class Document:
                 if not all(len(v)==3 and all(math.isfinite(x) for x in v) for v in s['vertices']):raise ValueError('Invalid generated hull vertices')
 
     def build(self,shapes):
+        from .prism import expand
+        shapes=expand(shapes)
         self.validate(shapes)
         if shapes==self.original:return dict(self.assets)
         p=CookedBlueprint(self.assets[self.key+'.uasset'],self.assets[self.key+'.uexp'])
@@ -257,19 +262,27 @@ class Document:
             length,disk=unpack('II',tail,52)
             if length!=disk or length>len(tail)-68:raise ValueError('Invalid inline PhysX bulk length; export aborted')
             if additions:
-                from .physx_bridge import request,enc,dec
-                native=request({'bulk':enc(bytes(tail[68:68+length]))})
-                normal,mirrored,triangles=native['counts'];expected=sum(s['kind']=='Convex' for s in self.original)
-                if normal!=expected or mirrored not in (0,expected):raise ValueError('Physics hull count does not match original shape array')
-                # Validate all newly cooked streams in the same runtime parser.
-                newnormal=[b'\x01'+dec(s['_cooked']['normal']) for s in additions]
-                newmirror=[b'\x01'+dec(s['_cooked']['mirrored']) for s in additions]
-                append_mirror=mirrored==expected
-                payload=b'\x01'+pack('III',normal+len(additions),mirrored+(len(additions) if append_mirror else 0),triangles)
-                payload+=b''.join(dec(v) for v in native['groups'][0])+b''.join(newnormal)
-                payload+=b''.join(dec(v) for v in native['groups'][1])+(b''.join(newmirror) if append_mirror else b'')+dec(native['tail'])
-                checked=request({'bulk':enc(payload)})
-                if checked['counts'][0]!=normal+len(additions):raise ValueError('New cooked hull verification failed')
+                from .prism import portable_append
+                bulk=bytes(tail[68:68+length])
+                expected=sum(s['kind']=='Convex' for s in self.original)
+                payload=portable_append(bulk,additions,expected)
+                if payload is None:
+                    import sys
+                    if sys.platform=='emscripten':
+                        raise ValueError('This physics asset needs Windows validation. Use the original supported game PAK for browser triangles.')
+                    from .physx_bridge import request,enc,dec
+                    native=request({'bulk':enc(bulk)})
+                    normal,mirrored,triangles=native['counts']
+                    if normal!=expected or mirrored not in (0,expected):raise ValueError('Physics hull count does not match original shape array')
+                    # Validate all newly cooked streams in the same runtime parser.
+                    newnormal=[b'\x01'+dec(s['_cooked']['normal']) for s in additions]
+                    newmirror=[b'\x01'+dec(s['_cooked']['mirrored']) for s in additions]
+                    append_mirror=mirrored==expected
+                    payload=b'\x01'+pack('III',normal+len(additions),mirrored+(len(additions) if append_mirror else 0),triangles)
+                    payload+=b''.join(dec(v) for v in native['groups'][0])+b''.join(newnormal)
+                    payload+=b''.join(dec(v) for v in native['groups'][1])+(b''.join(newmirror) if append_mirror else b'')+dec(native['tail'])
+                    checked=request({'bulk':enc(payload)})
+                    if checked['counts'][0]!=normal+len(additions):raise ValueError('New cooked hull verification failed')
                 tail[68:68+length]=payload;struct.pack_into('<II',tail,52,len(payload),len(payload))
                 import uuid
                 tail[12:28]=uuid.uuid4().bytes_le

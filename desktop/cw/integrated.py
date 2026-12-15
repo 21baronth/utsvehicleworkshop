@@ -22,7 +22,7 @@ class VehicleEditor(Editor):
         self.asset_info.set(doc.key)
         self.refresh_shapes()
         self.fit()
-        self.status.set('Mesh changed. Review the fit before applying.' if data['changed'] else part+(' | Blue outlines show attached boxes. Edit each component separately.' if doc.linked else ' | Apply replaces collision for this part only.'))
+        self.status.set('Mesh changed. Review the fit before applying.' if data['changed'] else part+(' | Blue outlines show attached shapes. Edit each component separately.' if doc.linked else ' | Apply replaces collision for this part only.'))
         self.canvas.focus_set()
 
     def scan(self):

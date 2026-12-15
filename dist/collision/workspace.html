@@ -13,11 +13,16 @@
     <div class="partsHead"><h2>Collision parts <span id="count"></span></h2><button id="add" data-i="plus" title="Add collision part"></button></div>
     <div class="search"><i data-i="search"></i><input id="filter" placeholder="Find a part" aria-label="Find a part" type="search"></div>
     <div id="parts"></div>
-    <div class="toolrow"><button id="drawSlope">Draw slope · Side</button><button id="slope">Fit angled box</button></div>
+    <div class="toolrow"><button id="drawTriangle">Add triangle</button><button id="addStrip">Add box</button><button id="slope">Fit angled box</button></div>
     <div class="toolrow"><button id="tools" data-i="tools">Collision tools <i data-i="chevron"></i></button></div>
   </aside>
   <section id="stage">
-    <div id="viewport" tabindex="0" aria-label="3D vehicle editor"></div>
+    <div id="viewport" tabindex="0" aria-label="3D vehicle editor">
+      <div id="angles" hidden>
+        <button data-angle="0">↔ Pitch</button><button data-angle="1">↔ Yaw</button><button data-angle="2">↔ Roll</button>
+        <small>Drag ends or angles · Shift snaps 5° · Ctrl resizes</small>
+      </div>
+    </div>
     <div class="views"><div class="segment" id="views"><button class="on" data-view="orbit" data-i="cube">Orbit</button><button data-view="top">Top</button><button data-view="side">Side</button><button data-view="front">Front</button></div>
     <div class="segment"><button data-i="fit" id="fit" title="Fit vehicle (F)"></button><button data-i="focus" id="focus" title="Focus selected part"></button><button data-i="layers" id="display" title="Display settings"></button></div></div>
     <div id="axis"></div>

@@ -37,12 +37,21 @@ export function scene(host,api){
       }).join('')+'</svg>';
     });
   }
+  function placeGrip(h){
+    h.scale.setScalar(9/zoom);
+    const offset=h.userData.offset;
+    if(offset){
+      const screen=offset.clone().applyQuaternion(camera.quaternion.clone().invert());
+      h.visible=Math.hypot(screen.x,screen.y)*zoom>=10;
+    }
+  }
   function update(){
     const cp=Math.cos(pitch);
     camera.position.set(cp*Math.cos(yaw),cp*Math.sin(yaw),Math.sin(pitch)).multiplyScalar(40000).add(target);
     camera.lookAt(target);camera.left=-width/2;camera.right=width/2;camera.top=height/2;camera.bottom=-height/2;
     camera.zoom=zoom;camera.updateProjectionMatrix();camera.updateMatrixWorld();
-    for(const h of grips)h.scale.setScalar(9/zoom);
+    if(triangle)triangleGuide();
+    for(const h of grips)placeGrip(h);
     render();
   }
   function fit(){
@@ -53,15 +62,33 @@ export function scene(host,api){
     const size=bounds.getSize(new V());zoom=Math.min(width*.81/Math.max(size.x,size.y,1),height*.67/Math.max(size.z,size.length()*.6,1));
     update();
   }
-  const guide=document.createElement('div'),drawButton=root.getElementById('drawSlope');
-  guide.className='slopeGuide';guide.hidden=true;host.append(guide);
-  let drawing=false;
-  function disarm(){
-    drawing=false;guide.hidden=true;drawButton.classList.remove('on');host.style.cursor='grab';
+  const angles=root.getElementById('angles');
+  const triangleButton=root.getElementById('drawTriangle');
+  const outline=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  outline.setAttribute('class','triangleGuide');host.append(outline);
+  let triangle=null;
+  function triangleGuide(cursor){
+    if(!triangle)return;
+    const pts=triangle.points.map(p=>[...p]);
+    if(cursor)pts.push(cursor);
+    const pixels=pts.map(([x,z])=>{
+      const pt=new V(x,0,z).project(camera);
+      return [(1+pt.x)*width/2,(1-pt.y)*height/2];
+    });
+    outline.innerHTML='<polygon points="'+pixels.map(p=>p.join(',')).join(' ')+'" stroke="#ff675a" stroke-width="2" fill="#ff675a33"/>'+
+      pixels.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#ffbc71"/>').join('');
   }
-  function armSlope(){
-    if(drawing){disarm();return}
-    look('side');drawing=true;drawButton.classList.add('on');host.style.cursor='crosshair';host.focus();
+  function armTriangle(options){
+    look('side');angles.hidden=true;triangle={points:[],...options};
+    triangleButton.classList.add('on');host.style.cursor='crosshair';host.focus();
+  }
+  function disarm(){
+    triangle=null;outline.replaceChildren();triangleButton.classList.remove('on');
+    angles.hidden=!canAngle();host.style.cursor='grab';
+  }
+  function canAngle(){
+    const s=api.parts()[api.selected()];
+    return s?.kind==='Box'&&!s.locked&&!triangle;
   }
   function look(which){
     disarm();
@@ -77,7 +104,7 @@ export function scene(host,api){
   function load(data){
     dispose(model);dispose(linked);
     for(const box of data.linked||[]){
-      const geometry=new T.BoxGeometry(...box.size);
+      const geometry=box.kind==='Convex'?new ConvexGeometry(box.vertices.map(v=>new V(...v))).scale(...box.scale):new T.BoxGeometry(...box.size);
       const lines=new T.LineSegments(new T.EdgesGeometry(geometry),new T.LineBasicMaterial({color:0x7abfff,transparent:true,opacity:.68,depthTest:false,depthWrite:false}));
       geometry.dispose();
       lines.position.fromArray(box.center);lines.quaternion.copy(rotation(box.rotation));linked.add(lines);
@@ -106,6 +133,7 @@ export function scene(host,api){
     }else{
       dispose(collisions);picks.length=0;
     }
+    angles.hidden=!canAngle();
     dispose(handles);grips.length=0;
     api.parts().forEach((s,i)=>{
       const selected=i===api.selected();
@@ -128,9 +156,11 @@ export function scene(host,api){
         geo.computeBoundingBox();const center=geo.boundingBox.getCenter(new V()),size=geo.boundingBox.getSize(new V());
         axes.forEach((v,k)=>{
           for(const sign of [-1,1]){
-            const h=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:colors[k],depthTest:false,transparent:true}));
+            const h=new T.Mesh(s.kind==='Box'?new T.SphereGeometry(.62,12,8):new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:colors[k],depthTest:false,transparent:true}));
             h.position.copy(center).addScaledVector(v,size.getComponent(k)*.5*sign).applyQuaternion(group.quaternion).add(group.position);
-            h.userData={axis:k,sign};h.renderOrder=10;h.scale.setScalar(9/zoom);grips.push(h);handles.add(h);
+            h.userData={axis:k,sign};
+            if(s.kind==='Box')h.userData.offset=h.position.clone().sub(group.position);
+            h.renderOrder=10;placeGrip(h);grips.push(h);handles.add(h);
           }
         });
       }
@@ -149,7 +179,7 @@ export function scene(host,api){
   function cast(e){
     const rect=host.getBoundingClientRect();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/width-1,1-2*(e.clientY-rect.top)/height),camera);
-    const handle=ray.intersectObjects(grips,false)[0]?.object;
+    const handle=ray.intersectObjects(grips.filter(h=>h.visible),false)[0]?.object;
     const hits=ray.intersectObjects(picks,false);
     const part=(hits.find(hit=>hit.object.userData.index===api.selected())||hits[0])?.object.userData.index;
     return {handle,part,point:ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new V()),target),new V()).toArray()};
@@ -164,26 +194,33 @@ export function scene(host,api){
   }
   host.onpointerdown=e=>{
     if(e.button>2||drag||api.busy())return;
+    if(triangle&&e.button===0){
+      const [x,,z]=cast(e).point;
+      triangle.points.push([x,z]);
+      triangleGuide();
+      if(triangle.points.length===3){
+        const input=triangle;
+        disarm();api.triangle(input);
+      }
+      return;
+    }
+    const angle=e.target.dataset.angle;
     host.focus();host.setPointerCapture(e.pointerId);
-    const {handle,part,point}=cast(e),kind=e.button!==0?'pan':drawing?'slope':handle?'resize':part!=null?'move':'orbit';
+    const {handle,part,point}=cast(e),kind=e.button!==0?'pan':angle!=null?'angle':handle?'resize':part!=null?'move':'orbit';
     if(kind==='move'&&part!==api.selected())api.select(part);
-    drag={x:e.clientX,y:e.clientY,kind,point,part,handle:handle?.userData,yaw,pitch,target:target.clone(),original:structuredClone(api.parts()[api.selected()]),before:api.parts().slice()};
+    drag={x:e.clientX,y:e.clientY,kind,angle:Number(angle),ctrl:e.ctrlKey,point,part,handle:handle?.userData,yaw,pitch,target:target.clone(),original:structuredClone(api.parts()[api.selected()]),before:api.parts().slice()};
   };
   host.oncontextmenu=e=>e.preventDefault();
   host.onpointermove=e=>{
     if(!drag){
-      if(drawing)return;
+      if(triangle){
+        const [x,,z]=cast(e).point;triangleGuide([x,z]);return;
+      }
+
       const {handle,part}=cast(e);host.style.cursor=handle?'nwse-resize':part!=null?'move':'grab';return;
     }
     const d=drag,x=e.clientX-d.x,y=e.clientY-d.y;
     if(!d.moved&&Math.hypot(x,y)<3)return;d.moved=true;
-    if(d.kind==='slope'){
-      const rect=host.getBoundingClientRect(),h=Math.max(4,5*zoom);
-      guide.hidden=false;
-      Object.assign(guide.style,{left:(d.x-rect.left)+'px',top:(d.y-rect.top-h/2)+'px',
-        width:Math.hypot(x,y)+'px',height:h+'px',transform:'rotate('+Math.atan2(y,x)+'rad)'});
-      return;
-    }
     if(d.kind==='orbit'){
       yaw=d.yaw-x*.008;pitch=Math.max(-1.56,Math.min(1.56,d.pitch+y*.008));
       root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==='orbit'));update();return;
@@ -198,6 +235,25 @@ export function scene(host,api){
         move=axes[d.lock].clone().multiplyScalar(values[d.lock].amount);
       }else d.lock=null;
       s.center=new V(...s.center).add(move).toArray();
+    }else if(d.kind==='angle'){
+      const value=s.rotation[d.angle]+x*.5;
+      s.rotation[d.angle]=e.shiftKey?5*Math.round(value/5):value;
+    }else if(s.kind==='Box'&&!d.ctrl){
+      const {axis:k,sign}=d.handle,q=rotation(s.rotation);
+      const old=axes[k].clone().applyQuaternion(q).multiplyScalar(sign*s.size[k]);
+      const tip=old.clone().add(delta(x,y)).applyQuaternion(camera.quaternion.clone().invert());
+      const length=Math.hypot(tip.x,tip.y);
+      if(length<.1)return;
+      if(e.shiftKey){
+        const a=Math.round(Math.atan2(tip.y,tip.x)/(5*rad))*5*rad;
+        tip.set(length*Math.cos(a),length*Math.sin(a),tip.z);
+      }
+      tip.applyQuaternion(camera.quaternion);
+      s.center=new V(...s.center).addScaledVector(tip,.5).addScaledVector(old,-.5).toArray();
+      s.size[k]=tip.length();
+      q.premultiply(new T.Quaternion().setFromUnitVectors(old.normalize(),tip.normalize()));
+      const a=new T.Euler().setFromQuaternion(q,'ZYX');
+      s.rotation=[-a.y/rad,a.z/rad,-a.x/rad];
     }else{
       const {axis:k,sign}=d.handle;
       const v=axes[k].clone().applyQuaternion(rotation(s.rotation));
@@ -228,10 +284,7 @@ export function scene(host,api){
   function finish(e,cancel=false){
     if(!drag)return;
     const d=drag;drag=null;
-    if(d.kind==='slope'){
-      disarm();
-      if(d.moved&&!cancel)api.drawSlope(d.point,cast(e).point);
-    }else if(d.kind==='move'||d.kind==='resize'){
+    if(['move','resize','angle'].includes(d.kind)){
       if(d.moved)api.finish(d.before,cancel);
       else if(!cancel)focus();
     }else if(!cancel&&!d.moved&&e.button===2)api.context(e,d.part,d.point);
@@ -248,5 +301,5 @@ export function scene(host,api){
     const first=width===1;width=host.clientWidth;height=host.clientHeight;
     renderer.setSize(width,height,false);if(first)fit();else update();
   }).observe(host);
-  return {load,redraw,fit,focus,look,armSlope,display,settings,center:()=>target.toArray(),dragging:()=>!!drag,cancel:()=>{disarm();finish({pointerId:-1},true)}};
+  return {load,redraw,fit,focus,look,armTriangle,display,settings,center:()=>target.toArray(),dragging:()=>!!drag,cancel:()=>{disarm();finish({pointerId:-1},true)}};
 }

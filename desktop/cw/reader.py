@@ -49,6 +49,9 @@ def run(action, data):
         return index_files(data['paths'])
     if action == 'open':
         return load_mesh(data)
+    if action == 'triangle':
+        from .prism import triangle
+        return triangle(data['points'],data['width'],data['depth'])
     shapes = data['shapes']
     if action == 'export':
         if not current or current.fingerprint != data['fingerprint'] or current.key != data['asset']:

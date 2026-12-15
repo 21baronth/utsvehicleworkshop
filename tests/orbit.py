@@ -30,6 +30,6 @@ def check(stock,project,output=None):
     print('Depth order and 36 desktop SUV angles passed')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.11.0.zip') as z:z.extractall(tmp)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.13.0.zip') as z:z.extractall(tmp)
         sys.path.insert(0,tmp)
         check(*[Path(arg).resolve() for arg in sys.argv[1:]])

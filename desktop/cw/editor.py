@@ -30,7 +30,7 @@ class Editor:
     def __init__(self,root):
         self.root=root
         self.drawing=False
-        self.line_start=None
+        self.triangle_points=None
         if not self.embedded:
             root.title('UNDER the SAND · Collision Workshop');root.geometry('1440x880');root.minsize(1120,720)
         root.configure(bg=BG)
@@ -176,7 +176,7 @@ class Editor:
         panel=ttk.Frame(dialog,padding=16)
         panel.pack(fill='both',expand=True)
         body=self.doc.key.endswith('_Body')
-        method=ttk.Combobox(panel,state='readonly',values=['Surface · follow exterior panels','Volume · fill the interior'])
+        method=ttk.Combobox(panel,state='readonly',values=['Surface · follow exterior panels','Mesh skin · exterior and interior','Volume · fill the interior'])
         method.pack(fill='x')
         method.current(0)
         help_text=ttk.Label(panel,wraplength=440)
@@ -190,25 +190,32 @@ class Editor:
             entry=ttk.Entry(row,textvariable=var,width=9)
             entry.pack(side='right')
             return var,label,entry
-        budget,budget_label,budget_entry=field('Box budget','96')
+        budget,budget_label,budget_entry=field('Shape budget','96')
         spacing,spacing_label,spacing_entry=field('Sample spacing (cm)','7.5')
         depth,_,depth_entry=field('Surface thickness (cm)','5' if body else '3')
+        wedges=tk.BooleanVar(value=False)
+        wedge_check=ttk.Checkbutton(panel,text='Use triangular prisms on tapered faces',variable=wedges)
+        wedge_check.pack(anchor='w')
         slopes=tk.BooleanVar(value=True)
         slope_check=ttk.Checkbutton(panel,text='Fit angled boxes in volume mode',variable=slopes)
         slope_check.pack(anchor='w',pady=4)
         def change(event=None):
-            shell=method.current()==0
-            help_text.configure(text=('Thin boxes follow exterior slopes. Raise the budget for smaller features.'
+            shell=method.current()!=2
+            skin=method.current()==1
+            help_text.configure(text=('Follows all sampled layers, including cabin details. Openings need empty mesh space. Inspect coverage.' if skin else 'Thin boxes follow exterior slopes. Raise the budget for smaller features.'
                 if shell else 'Fill the interior. Coarse cells can close openings. Use budget 0 for exact grid merging.'))
             spacing_label.configure(text='Sample spacing (cm)' if shell else 'Cell size (cm)')
-            spacing.set(('7.5' if body else '3') if shell else '10')
-            budget.set(('96' if body else '16') if shell else '24')
+            spacing.set(('4' if body else '2') if skin else ('7.5' if body else '3') if shell else '10')
+            depth.set('2' if skin else '5' if body else '3')
+            wedges.set(skin)
+            budget.set(('256' if body else '64') if skin else ('96' if body else '16') if shell else '24')
             depth_entry.configure(state='normal' if shell else 'disabled')
             slope_check.configure(state='disabled' if shell else 'normal')
+            wedge_check.configure(state='normal' if shell else 'disabled')
         method.bind('<<ComboboxSelected>>',change)
         change()
-        count=sum(s['kind']=='Box' and not s.get('locked') and s.get('generated') in GENERATED for s in self.shapes)
-        policy=ttk.Combobox(panel,state='readonly',values=[f'Replace generated boxes ({count})','Replace all unlocked boxes','Add only','Replace all unlocked collision'])
+        count=sum((s['kind']=='Box' or s.get('triangle',False)) and not s.get('locked') and s.get('generated') in GENERATED for s in self.shapes)
+        policy=ttk.Combobox(panel,state='readonly',values=[f'Replace generated shapes ({count})','Replace all unlocked boxes','Add only','Replace all unlocked collision'])
         policy.pack(fill='x',pady=6)
         policy.current(0)
         ttk.Label(panel,text='Lock shapes to keep them. Replacing all collision also disables unlocked hulls.\nCheck the preview before applying. Ctrl+Z restores the old layout.').pack(anchor='w')
@@ -223,8 +230,8 @@ class Editor:
             dialog.destroy()
         def start():
             try:
-                opts=dict(method=('surface','volume')[method.current()],policy=('auto','boxes','add','all')[policy.current()],
-                          limit=int(budget.get()),cell=float(spacing.get()),thickness=float(depth.get()),slopes=slopes.get())
+                opts=dict(method=('surface','skin','volume')[method.current()],policy=('auto','boxes','add','all')[policy.current()],
+                          limit=int(budget.get()),cell=float(spacing.get()),thickness=float(depth.get()),slopes=slopes.get(),triangles=wedges.get())
             except ValueError:
                 message.set('Enter a whole box count and numeric dimensions.')
                 return
@@ -333,26 +340,37 @@ class Editor:
             self.edit_title.set('No selection · use + Box to start')
             for key,entry in self.entries.items():self.fields[key].set('');entry.configure(state='disabled')
             return
-        s=self.shapes[self.active];self.lock_button.configure(text='Unlock and show' if s.get('locked') else 'Lock and hide',state='normal');self.mode_control.configure(state='disabled' if s.get('locked') else 'readonly');self.mass_control.configure(state='disabled' if s.get('locked') else 'normal');self.edit_title.set(s['label']+'  /  '+s['kind'])
+        s=self.shapes[self.active];self.lock_button.configure(text='Unlock and show' if s.get('locked') else 'Lock and hide',state='normal');self.mode_control.configure(state='disabled' if s.get('locked') else 'readonly');self.mass_control.configure(state='disabled' if s.get('locked') else 'normal');self.edit_title.set(s['label']+'  /  '+('Prism' if s.get('triangle') else s['kind']))
         for keys,field in [('cx cy cz','center'),('rx ry rz','rotation'),('sx sy sz','size'),('kx ky kz','scale')]:
             for k,v in zip(keys.split(),s[field]):self.fields[k].set(f'{v:.6g}')
         self.fields['radius'].set(str(s.get('Radius',25)));self.fields['length'].set(str(s.get('Length',50)));self.mode.set(s['mode']);self.mass.set(s['mass'])
         for kind,frame in self.dimension_groups.items():
-            if kind in ('Position','Rotation') or (kind=='Size' and s['kind']=='Box') or (kind=='Scale' and s['kind']=='Convex') or (kind=='Round' and s['kind'] in ('Sphere','Capsule')):frame.pack(fill='x',pady=(0,7))
+            if kind in ('Position','Rotation') or (kind=='Size' and (s['kind']=='Box' or s.get('triangle'))) or (kind=='Scale' and s['kind']=='Convex' and not s.get('triangle')) or (kind=='Round' and s['kind'] in ('Sphere','Capsule')):frame.pack(fill='x',pady=(0,7))
             else:frame.pack_forget()
         enabled=set('cx cy cz'.split())
         if s['kind']!='Sphere':enabled.update('rx ry rz'.split())
         if s['kind']=='Box':enabled.update('sx sy sz'.split())
-        if s['kind']=='Convex':enabled.update('kx ky kz'.split())
+        if s.get('triangle'):
+            enabled.update('sx sy sz'.split())
+            for k,v in zip(('sx','sy','sz'),self.prism_dimensions(s)):self.fields[k].set(f'{v:.6g}')
+        elif s['kind']=='Convex':enabled.update('kx ky kz'.split())
         if s['kind'] in ('Sphere','Capsule'):enabled.add('radius')
         if s['kind']=='Capsule':enabled.add('length')
         if s.get('locked'):enabled=set()
         for key,entry in self.entries.items():entry.configure(state='normal' if key in enabled else 'disabled')
+    @staticmethod
+    def prism_dimensions(s):
+        return [(max(c)-min(c))*scale for c,scale in zip(zip(*s['vertices']),s['scale'])]
+
     def apply(self):
         if self.active is None or self.shapes[self.active].get('locked'):return
         s=copy.deepcopy(self.shapes[self.active])
         for keys,field in [('cx cy cz','center'),('rx ry rz','rotation'),('sx sy sz','size'),('kx ky kz','scale')]:
             for i,k in enumerate(keys.split()):
+                if field=='size' and s.get('triangle'):
+                    old=self.prism_dimensions(s)[i]
+                    if self.fields[k].get()!=f'{old:.6g}':s['scale'][i]*=float(self.fields[k].get())/old
+                    continue
                 if str(self.entries[k].cget('state'))!='disabled' and self.fields[k].get()!=f'{s[field][i]:.6g}':s[field][i]=float(self.fields[k].get())
         for k,field,default in [('radius','Radius',25),('length','Length',50)]:
             if str(self.entries[k].cget('state'))!='disabled' and self.fields[k].get()!=str(s.get(field,default)):s[field]=float(self.fields[k].get())
@@ -367,12 +385,12 @@ class Editor:
     def duplicate(self):
         if self.active is None:return
         s=self.shapes[self.active]
-        if s['kind']=='Convex':messagebox.showinfo('Cooked hull','Cooked convex hulls cannot be duplicated without recooking. Add a primitive shape instead.');return
-        self.checkpoint();s=copy.deepcopy(s);s['label']=next_label(self.shapes,s['kind']);s.pop('locked',None);s.pop('generated',None);s['center'][1]+=10;self.shapes.append(s);self.active=len(self.shapes)-1;self.refresh_shapes()
+        if s['kind']=='Convex' and not s.get('triangle'):messagebox.showinfo('Cooked hull','Cooked convex hulls cannot be duplicated without recooking. Add a primitive shape instead.');return
+        self.checkpoint();s=copy.deepcopy(s);s['label']=next_label(self.shapes,'Triangle' if s.get('triangle') else s['kind']);s.pop('locked',None);s.pop('generated',None);s['center'][1]+=10;self.shapes.append(s);self.active=len(self.shapes)-1;self.refresh_shapes()
     def remove(self):
         if self.active is None or self.shapes[self.active].get('locked'):return
         self.checkpoint()
-        if self.shapes[self.active]['kind']=='Convex':self.shapes[self.active]['mode']='NoCollision'
+        if self.shapes[self.active]['kind']=='Convex' and not self.shapes[self.active].get('triangle'):self.shapes[self.active]['mode']='NoCollision'
         else:self.shapes.pop(self.active)
         if not self.shapes:self.active=None
         self.refresh_shapes()
@@ -387,7 +405,7 @@ class Editor:
         remaining=[]
         for shape in self.shapes:
             if shape.get('locked'):remaining.append(copy.deepcopy(shape));continue
-            if shape['kind']=='Convex' and not shape.get('_cooked'):
+            if shape['kind']=='Convex' and not shape.get('_cooked') and not shape.get('triangle'):
                 shape=copy.deepcopy(shape);shape['mode']='NoCollision';shape['_cleared']=True;remaining.append(shape)
         if remaining==self.shapes:return
         self.doc.validate(remaining);self.checkpoint();self.shapes=remaining;self.active=None
@@ -514,31 +532,99 @@ class Editor:
             tag=next((t for t in self.canvas.gettags(item) if t.startswith('shape:')),None)
             if tag:return int(tag.split(':')[1])
         return None
-    def arm_slope(self):
-        if self.drawing:
-            self.cancel_resize()
-            return
+    def triangle_dialog(self):
         if not self.doc or not self.doc.vertices:raise ValueError('Open a mesh first.')
+        self.cancel_resize()
         self.apply()
-        self.view(-math.pi/2,0)
-        self.drawing=True
-        self.canvas.focus_set()
-        self.canvas.configure(cursor='crosshair')
-        self.status.set('Drag along the slope in Side view. The box spans the mesh width. Esc cancels.')
+        dialog=tk.Toplevel(self.root)
+        dialog.title('Draw triangular collision')
+        dialog.transient(self.root.winfo_toplevel())
+        panel=ttk.Frame(dialog,padding=16)
+        panel.pack(fill='both',expand=True)
+        ttk.Label(panel,text='Click three corners in Side view. Esc cancels.').pack(anchor='w')
+        placement=ttk.Combobox(panel,state='readonly',values=['Near side (−Y)','Center','Far side (+Y)','Full component width'])
+        placement.pack(fill='x',pady=8)
+        placement.current(0)
+        ttk.Label(panel,text='Width across Y (cm)').pack(anchor='w')
+        field=ttk.Entry(panel)
+        field.insert(0,'5')
+        field.pack(fill='x',pady=6)
+        placement.bind('<<ComboboxSelected>>',lambda _:field.configure(state='disabled' if placement.current()==3 else 'normal'))
+        def start():
+            lo,hi=min(p[1] for p in self.doc.vertices),max(p[1] for p in self.doc.vertices)
+            i=placement.current()
+            try:
+                width=max(.5,hi-lo) if i==3 else float(field.get())
+                if not .5<=width<=10000:raise ValueError()
+            except ValueError:
+                messagebox.showerror('Triangle','Choose a width between 0.5 and 10000 cm.',parent=dialog)
+                return
+            self.triangle_depth=lo+width/2 if i==0 else hi-width/2 if i==2 else (lo+hi)/2
+            self.triangle_width=width
+            dialog.destroy()
+            self.view(-math.pi/2,0)
+            self.triangle_points=[]
+            self.drawing=True
+            self.canvas.focus_set()
+            self.canvas.configure(cursor='crosshair')
+            self.status.set('Click three corners in Side view · Esc cancels')
+        ttk.Button(panel,text='Start drawing',command=start).pack(fill='x')
+        dialog.grab_set()
+        return dialog
+
+    def triangle_guide(self,event=None):
+        if self.triangle_points is None:return
+        c=self.canvas
+        c.delete('slope-line')
+        points=[self.project((x,0,z)) for x,z in self.triangle_points]
+        if event:points.append((event.x,event.y))
+        if len(points)>1:c.create_line(points+[points[0]],width=2,fill='#ff675a',tags='slope-line')
+        for x,y in points:c.create_oval(x-4,y-4,x+4,y+4,fill='#ffbc71',tags='slope-line')
+
+    def triangle_click(self,event):
+        from .prism import triangle
+        x,_,z=self.cursor_position(event.x,event.y)
+        self.triangle_points.append([x,z])
+        if len(self.triangle_points)<3:
+            self.triangle_guide()
+            self.status.set(f'{len(self.triangle_points)} / 3 corners · Esc cancels')
+            return
+        points=self.triangle_points
+        self.cancel_resize()
+        try:
+            shape=triangle(points,self.triangle_width,self.triangle_depth)
+            self.doc.validate(self.shapes+[shape])
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        shape['label']=next_label(self.shapes,'Triangle')
+        self.checkpoint()
+        self.shapes.append(shape)
+        self.active=len(self.shapes)-1
+        self.refresh_shapes()
+        self.status.set('Triangle added · position Y sets depth, size Y adjusts width · Ctrl+Z to undo')
+
+    def add_strip(self):
+        if not self.doc:return
+        self.cancel_resize()
+        self.apply()
+        self.add('Box')
+        self.shapes[-1].update(size=[80,30,5],mass=False)
+        self.refresh_shapes()
+        self.status.set('Drag either end to angle the box · Shift snaps to 5° · Ctrl resizes')
 
     def begin_drag(self,e):
-        if self.drawing:
-            self.line_start=(e.x,e.y)
-            return
+        if self.triangle_points is not None:return self.triangle_click(e)
         self.canvas.focus_set()
         hits=[]
         for axis in self.resize_handles:
             for item in self.canvas.find_withtag('resize:'+str(axis)):
                 x1,y1,x2,y2=self.canvas.coords(item);distance=math.hypot(e.x-(x1+x2)/2,e.y-(y1+y2)/2)
-                if distance<=11:hits.append((distance,axis))
+                if axis>=6 and x1<=e.x<=x2 and y1<=e.y<=y2:hits.append((0,axis))
+                elif distance<=9:hits.append((distance,axis))
         if hits and self.active is not None:
             axis=min(hits)[1];self.apply()
-            self.resize_drag={'axis':axis,'start':(e.x,e.y),'vector':self.resize_handles[axis],'before':copy.deepcopy(self.shapes),'index':self.active}
+            self.resize_drag={'axis':axis,'ctrl':bool(e.state & 4),'start':(e.x,e.y),'vector':self.resize_handles[axis],'before':copy.deepcopy(self.shapes),'index':self.active}
             self.drag=None;self.canvas.configure(cursor='sizing');return
         index=self.part_at(e.x,e.y)
         if index is not None:
@@ -568,10 +654,10 @@ class Editor:
         self.populate();self.schedule_draw();self.status.set(message+' · Shift: straight axis · Esc: cancel')
     def cancel_resize(self):
         if self.drawing:
+            self.triangle_points=None
             self.canvas.delete('slope-line')
             self.canvas.configure(cursor='')
             self.drawing=False
-            self.line_start=None
             self.status.set('Ready')
         if self.move_drag is not None:
             self.shapes=self.move_drag['before'];self.move_drag=None;self.canvas.configure(cursor='');self.refresh_shapes()
@@ -583,12 +669,18 @@ class Editor:
         from .resize_handles import resized
         state=self.resize_drag;vx,vy=state['vector'];dx=e.x-state['start'][0];dy=e.y-state['start'][1]
         delta=(dx*vx+dy*vy)/(vx*vx+vy*vy)
-        changed=resized(state['before'][state['index']],state['axis'],delta,bool(e.state & 1))
+        source=state['before'][state['index']]
+        axis=state['axis']
+        if source['kind']=='Box' and (axis>=6 or not state['ctrl']):
+            from .resize_handles import adjust_box
+            changed=adjust_box(source,axis,dx,dy,self.yaw,self.pitch,self.zoom,bool(e.state & 1))
+        else:
+            changed=resized(source,axis//2 if source['kind']=='Box' else axis,delta,bool(e.state & 1))
         proposed=list(self.shapes);proposed[state['index']]=changed
         try:self.doc.validate(proposed)
         except ValueError:return
         self.shapes=proposed;self.collision_points[state['index']]=shape_points(changed);self.populate();self.schedule_draw()
-        self.status.set('Resizing '+changed['label']+' · Shift: uniform · Esc: cancel · release to finish')
+        self.status.set('Pitch / yaw / roll    '+'  /  '.join(f'{a:.1f}°' for a in changed['rotation'])+'   · Shift snaps to 5°' if source['kind']=='Box' else 'Resizing '+changed['label']+' · Shift: uniform · Esc: cancel · release to finish')
     def navigation_changed(self):
         self.navigation_until=time.perf_counter()+.16
         if self.detail_job is not None:self.root.after_cancel(self.detail_job)
@@ -596,10 +688,6 @@ class Editor:
     def finish_navigation(self):
         self.detail_job=None;self.navigation_until=0;self.schedule_draw()
     def orbit(self,e):
-        if self.line_start:
-            self.canvas.delete('slope-line')
-            self.canvas.create_line(*self.line_start,e.x,e.y,fill='#ff615b',width=max(3,self.zoom*5),tags='slope-line')
-            return
         if self.move_drag is not None:self.move_motion(e);return
         if self.resize_drag is not None:self.resize_motion(e);return
         if self.drag:dx=e.x-self.drag[0];dy=e.y-self.drag[1];self.yaw+=dx*.008;self.pitch=max(-math.pi/2,min(math.pi/2,self.pitch+dy*.008));self.drag=(e.x,e.y);self.navigation_changed();self.schedule_draw()
@@ -609,24 +697,6 @@ class Editor:
         if self.drag and max(abs(e.x-self.drag_start[0]),abs(e.y-self.drag_start[1]))>=5:self.right_moved=True
         if self.drag and self.right_moved:self.pan[0]+=e.x-self.drag[0];self.pan[1]+=e.y-self.drag[1];self.drag=(e.x,e.y);self.navigation_changed();self.schedule_draw()
     def end_drag(self,e):
-        if self.line_start:
-            x,y=self.line_start
-            self.cancel_resize()
-            dx,dz=e.x-x,y-e.y
-            if math.hypot(dx,dz)<3:return
-            if len(self.shapes)>=1000:
-                self.status.set('Maximum 1000 shapes')
-                return
-            left,right=min(p[1] for p in self.doc.vertices),max(p[1] for p in self.doc.vertices)
-            ox,oy=self.project([0,0,0])
-            center=[((x+e.x)/2-ox)/self.zoom,(left+right)/2,(oy-(y+e.y)/2)/self.zoom]
-            self.add('Box',center)
-            angle=math.degrees(math.atan2(dz,dx))
-            self.shapes[-1].update(rotation=[(angle+90)%180-90,0,0],
-                size=[math.hypot(dx,dz)/self.zoom,max(1,right-left),5],mass=False)
-            self.refresh_shapes()
-            self.status.set('Slope added · adjust width Y and thickness Z in the inspector')
-            return
         if self.move_drag is not None:
             state=self.move_drag;before=state['before'];self.move_drag=None;self.canvas.configure(cursor='')
             if self.shapes!=before:
@@ -657,13 +727,13 @@ class Editor:
     def paste_part(self,position):
         if not self.doc or self.shape_clipboard is None:return
         shape=copy.deepcopy(self.shape_clipboard);shape['raw']='';shape.pop('_cleared',None);shape.pop('generated',None)
-        if shape['kind']=='Convex' and not shape.get('_cooked'):
+        if shape['kind']=='Convex' and not shape.get('_cooked') and not shape.get('triangle'):
             from .physx_bridge import request
             shape['_cooked']=request({'vertices':[shape['vertices']]})['hulls'][0]
         points=shape_points(shape)
         midpoint=[(min(p[i] for p in points)+max(p[i] for p in points))/2 for i in range(3)]
         shape['center']=[c+t-m for c,t,m in zip(shape['center'],position,midpoint)]
-        shape['label']=next_label(self.shapes,shape['kind']);shape.pop('locked',None)
+        shape['label']=next_label(self.shapes,'Triangle' if shape.get('triangle') else shape['kind']);shape.pop('locked',None)
         self.doc.validate(self.shapes+[shape]);self.checkpoint();self.shapes.append(shape);self.active=len(self.shapes)-1
         self.focused_selection=self.selection_token();self.refresh_shapes()
         self.status.set('Pasted at pointer · depth follows orbit focus · Ctrl+Z to undo')
@@ -767,9 +837,25 @@ class Editor:
         if self.active is not None and self.active<len(self.shapes) and not self.shapes[self.active].get('locked'):
             from .resize_handles import geometry
             center,axes,half=geometry(self.shapes[self.active]);cx,cy=project(center);placed=[]
+            box=self.shapes[self.active]['kind']=='Box'
+            if box:
+                for i,title in enumerate(('Pitch','Yaw','Roll')):
+                    x,y=58+94*i,height-49
+                    c.create_rectangle(x-44,y-14,x+44,y+14,fill='#293640',outline='#e8a455',tags=('resize:'+str(6+i),))
+                    c.create_text(x,y,text='↔ '+title,fill='#ffbd73')
+                    self.resize_handles[6+i]=(1,0)
+                c.create_text(15,height-18,anchor='w',text='Drag ends or angles   ·   Shift snaps 5°   ·   Ctrl resizes',fill=FG)
             for axis,(vector,extent,color) in enumerate(zip(axes,half,('#ff7373','#7be5a0','#6baaff'))):
                 px,py=project([a+b for a,b in zip(center,vector)]);vx,vy=px-cx,py-cy;length=math.hypot(vx,vy)
                 if length<self.zoom*.15:continue
+                if box:
+                    if length*extent<10:continue
+                    for j,sign in enumerate((-1,1)):
+                        handle=axis*2+j
+                        x,y=cx+sign*vx*extent,cy+sign*vy*extent
+                        self.resize_handles[handle]=(sign*vx,sign*vy)
+                        c.create_oval(x-5,y-5,x+5,y+5,fill=color,outline='white',tags=('resize:'+str(handle),))
+                    continue
                 distance=max(38,extent*length+14);x,y=cx+vx/length*distance,cy+vy/length*distance
                 while any(math.hypot(x-a,y-b)<24 for a,b in placed):
                     distance+=24;x,y=cx+vx/length*distance,cy+vy/length*distance

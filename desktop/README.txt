@@ -1,4 +1,18 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.11.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.13.0   |   Windows   |   Experimental
+
+## Version 0.13.0 — Box controls and mesh skin
+
+In Collision Workshop, choose Add box for an 80 × 30 × 5 cm strip with mass off. Drag either colored endpoint to change the length and angle while the opposite end stays fixed. Use Side, Front or Top to work in a specific plane. Hold Shift for 5° snapping or Ctrl while starting a drag for symmetric resizing. Drag Pitch, Yaw or Roll horizontally in the viewport or type precise degrees in Transform.
+
+Choose Generate from mesh → Mesh skin for thin collision on both visible and hidden surfaces. This includes seats and internal detail if present. Use separate components for moving panels. A real hole must exist in the mesh. Transparent faces still count. Inspect the coverage estimate and check openings from several views. Reduce spacing for narrow openings and increase the budget for missing pieces. Use Replace all unlocked collision to clear old solid fills if needed. Locked pieces remain. More shapes can slow the editor and game.
+
+## Triangular collision
+
+Select the component, then open Collision Workshop. Choose Add triangle in the browser or Tools → Draw triangle in Windows. Set the placement and width, then click three corners in Side view. Use Escape to cancel. A triangle creates a solid prism. Size X changes its longest edge, Y its width and Z its altitude. For manually drawn wedges, Position Y sets the lateral location. The near and far presets use the component's outer bounds, so inspect narrow pillars from Top or Orbit and adjust as needed. New manual triangles have mass off.
+
+For automatic wedges, choose Generate from mesh → Surface and enable Use triangular prisms on tapered faces. This option uses sufficiently exposed mesh faces and retains boxes on broad rectangular sections. Generated triangles are replaced along with generated boxes on regeneration unless locked. Use Undo to compare the result. Existing manually drawn wedges remain unless you replace all unlocked collision.
+
+Apply to vehicle and save your project to keep each wedge editable as a single shape. Each prism uses two convex pieces in the PAK. The browser reuses a precomputed right prism on the eight verified stock vehicle physics layouts. Unknown layouts need native Windows validation. Original cooked hulls remain in their original order. Check for overlaps, especially around opening doors. Test on a backup save.
 
 ## Version 0.11.0 — Exterior collision
 
@@ -6,9 +20,9 @@ New projects use Surface. Existing projects keep their saved preset and componen
 
 1. Choose Collision tools → Generate from mesh (Windows Tools → Generate from mesh). Surface samples the mesh from six directions, then fits thin boxes to continuous faces. Use Volume for the previous solid grid method.
 2. For cars, start at 96 body boxes, 7.5 cm spacing and 5 cm thickness. Reduce spacing to see smaller details. Raise the budget if important patches are missing. Changing the budget does not enlarge the sampling grid. The coverage percentage estimates the area of sampled patches selected by the budget. It cannot guarantee physical coverage or predict handling.
-3. Replace generated boxes keeps manual and locked shapes. Lock any adjusted generated boxes you want to retain. Replace all unlocked boxes also clears older unmarked boxes. Replace all unlocked collision removes unlocked primitives and disables existing unlocked cooked hulls. Use this last option only when you intend to rebuild all unlocked collision on this component. New generated boxes contribute to mass if any replaced active shapes did. Check physics settings before applying.
+3. Replace generated shapes keeps manual and locked shapes. Lock any adjusted generated boxes you want to retain. Replace all unlocked boxes also clears older unmarked boxes. Replace all unlocked collision removes unlocked primitives and disables existing unlocked cooked hulls. Use this last option only when you intend to rebuild all unlocked collision on this component. New generated boxes contribute to mass if any replaced active shapes did. Check physics settings before applying.
 4. Check the side view. Blue outlines show attached component boxes in their closed position and are read-only. Edit those components separately to keep collision attached when opening or removing a panel. Use Visibility or Display to hide them.
-5. To cover an overlooked edge, choose Draw slope and drag between its ends in Side view. The new box starts at 5 cm thickness across the mesh width, with mass off. Adjust Y position and size for narrow strips. Escape cancels drawing. Undo reverses a generated or drawn layout.
+5. Use Add box for missing strips. Drag the ends into place and check width from above. Undo reverses a generated layout or a completed drag.
 6. Apply to vehicle, check panel travel in Move, and save the vehicle project. Openings smaller than the sample spacing, curved edges and interior recesses require inspection. Test the exported PAK on a backup save.
 
 ## Version 0.10.1 — Angled collision
