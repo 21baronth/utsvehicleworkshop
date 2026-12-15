@@ -1,4 +1,5 @@
 """Stock-derived mounting layouts, panel fitting and UV-preserving body cuts."""
+from panels import backing
 from math import isfinite
 from workshop import bounds,defaultdict,cross,sub,unit
 from mesh import package,mesh_info,body_triangles,property_list,unpack
@@ -92,6 +93,7 @@ def cut(body,part,outline,hinge,depth=25):
     top=part=='Hood';rear=part=='DoorTrunk'
     i,j=(0,1) if top else (1,2) if rear else (0,2)
     edges=list(zip(outline,outline[1:]+outline[:1]))
+    if any((x-u)**2+(y-v)**2<1e-6 for (x,y),(u,v) in edges):raise ValueError('Separate overlapping corners')
     area=sum(x*v-y*u for (x,y),(u,v) in edges)
     if abs(area)<1:raise ValueError('Panel outline is too small')
     sign=1 if area>0 else -1
@@ -160,13 +162,23 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
         if 'outline' in item:
             if not imported:raise ValueError('Import a body to trace a panel')
             groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25))
+            groups[part]=backing(groups[part],part,item.get('thickness',0))
         elif item.get('source'):
             key=item['source']
             groups[part]=orig[part] if key=='Hamster' else files.panel(key,part)
         if item or factor!=[1,1,1]:
             scale=[a*b/100 for a,b in zip(item.get('size',[100]*3),[1]*3 if auto or 'outline' in item else factor)]
             groups[part]=transform(groups.get(part,orig[part]),scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
-    if factor!=[1,1,1]:
+    if separated and 'Windshield' in separated and 'Windshield' not in groups:
+        pivot=s['sockets'][anchors['Windshield']]
+        glass=transform(separated['Windshield'],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in pivot],rotate)
+        (_, _),(left,right),(bottom,top)=bounds(v[0] for t in glass[0] for v in t)
+        (u0,u1),(v0,v1)=bounds(v[2] for t in orig['Windshield'][0] for v in t)
+        def project(v):
+            (x,y,z),n,_=v
+            return (x,y,z),n,(u0+(u1-u0)*(z-bottom)/max(top-bottom,1e-9),v0+(v1-v0)*(right-y)/max(right-left,1e-9))
+        groups['Windshield']={0:[tuple(map(project,t)) for t in glass[0]]}
+    elif factor!=[1,1,1]:
         groups['Windshield']=transform(groups.get('Windshield',orig['Windshield']),factor,[0]*3,[0]*3,rotate)
 
 # The cooked bodies share materials between the cabin and running gear.

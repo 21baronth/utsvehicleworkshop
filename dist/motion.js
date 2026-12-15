@@ -1,5 +1,5 @@
 // Preview pose is intentionally separate from the saved project and worker state.
-let travel={},automatic={},motionSpec={},animation=null
+let contactNote='',travel={},automatic={},motionSpec={},animation=null
 function pauseMotion(){
  if(animation!==null)cancelAnimationFrame(animation)
  animation=null
@@ -37,6 +37,8 @@ function motionUI(){
  },'gold')
  play.id='cycle'
  button(controls,overlay?'Hide collision boxes':'Show collision boxes',()=>{overlay=!overlay;render()})
+ button(controls,'Check body clearance',()=>{pauseMotion();run(false,null,null,true)})
+ if(contactNote)label(contactNote)
  label('Preview only. Panels reload closed in game.')
 }
 let overlay=false

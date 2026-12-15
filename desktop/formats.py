@@ -4,6 +4,26 @@ def triangles(points,uv,ids,material,tex=None):
     for i in range(1,len(ids)-1):
         a=(0,i,i+1)
         yield material,tuple(points[ids[j]] for j in a),tuple(uv[j] for j in a) if uv else None
+def classify(name):
+    import re
+    token=re.sub('[^A-Z0-9]+','_',name.upper()).strip('_')
+    token=re.sub(r'_(?:CUBE|CIRCLE|PLANE|MESH|TORUS)(?:_|$).*','',token)
+    token=re.sub(r'_\d{3}$','',token)
+    if re.match(r'^(WHEEL|TYRE|TIRE|RIM)(?:_|[0-9]|$)',token):return 'Wheel'
+    if token in ('WINDSHIELD','WINDSCREEN','FRONT_GLASS','WINDOW_F','WIN_F'):return 'Windshield'
+    if token in ('HOOD','BONNET','CAR_HOOD'):return 'Hood'
+    if token.startswith('DOOR_TYPE') and token.endswith(('LEFT','RIGHT')):
+        return 'DoorFront'+token.split('_')[-1].title()
+    if token in ('DOOR_BACK','DOOR_B','WIN_B','TRUNK','HATCH','TAILGATE','BOOTLID','DOORTRUNK','TRUNK_DOOR'):return 'DoorTrunk'
+    if any(x in token for x in ('DOOR','WINDOW','WIN_')):
+        key=re.sub('WINDOW|DOOR|WIN|_','',token).replace('LEFT','L').replace('RIGHT','R')
+        key=key.replace('FRONT','F').replace('REAR','B').replace('BACK','B')
+        if key in ('L','LD','FL','LF','L1','1L'):return 'DoorFrontLeft'
+        if key in ('R','RD','FR','RF','R1','1R'):return 'DoorFrontRight'
+        if key in ('RL','BL','LB','L2','2L'):return 'DoorRearLeft'
+        if key in ('RR','BR','RB','R2','2R'):return 'DoorRearRight'
+    return group_part(name)
+
 def group_part(name):
     import re
     token=name.upper().split('.')[0]
@@ -27,7 +47,7 @@ def objread(path,named=False):
     for line in path.read_text(encoding='utf-8-sig',errors='replace').splitlines():
         w=line.split('#')[0].split()
         if not w:continue
-        if named and w[0] in ('o','g') and len(w)>1:group=group_part(w[1])
+        if named and w[0] in ('o','g') and len(w)>1:group=classify(' '.join(w[1:])) if named=='assembly' else group_part(w[1])
         if w[0]=='v':pts.append(tuple(map(float,w[1:4])))
         if w[0]=='vt':uv.append((float(w[1]),1-float(w[2])))
         if w[0]=='usemtl':mat=w[1].lower()
@@ -40,7 +60,7 @@ def objread(path,named=False):
             tex=[uv[idx(v[1])] for v in f] if all(len(v)>1 and v[1] for v in f) else None
             material='glass' if named and mat in ('window','windows') else mat
             yield from triangles(pts,tex,[idx(v[0]) for v in f],(group,material) if named else material)
-def glb(path):
+def glb(path,named=False):
     data=path.read_bytes()
     if struct.unpack_from('<4sII',data)!=(b'glTF',2,len(data)):raise ValueError('Use GLB 2.0')
     n=struct.unpack_from('<I',data,12)[0];g=json.loads(data[20:20+n]);binary=data[28+n:]
@@ -51,9 +71,12 @@ def glb(path):
         if a['count']>1000000:raise ValueError('Reduce mesh size')
         start=v.get('byteOffset',0)+a.get('byteOffset',0)
         return [fmt.unpack_from(binary,start+i*v.get('byteStride',fmt.size)) for i in range(a['count'])]
-    def node(i,parent,seen):
+    def node(i,parent,seen,inherited="Body"):
         if i in seen:raise ValueError('Cycle in GLB')
         o=g['nodes'][i];m=o.get('matrix')
+        part=classify(o.get('name','')) if named else 'Body'
+        if named and part=='Body' and 'mesh' in o:part=classify(g['meshes'][o['mesh']].get('name',''))
+        if part=='Body':part=inherited
         def tr(p):
             if m:return parent(tuple(m[j+12]+sum(m[4*k+j]*p[k] for k in range(3)) for j in range(3)))
             a,b,c=[u*v for u,v in zip(p,o.get('scale',[1]*3))]
@@ -66,16 +89,24 @@ def glb(path):
                 uv=acc(attr['TEXCOORD_0']) if 'TEXCOORD_0' in attr else None
                 ids=[j[0] for j in acc(q['indices'])] if 'indices' in q else list(range(len(pts)))
                 mat=g['materials'][q['material']].get('name','paint').lower() if 'material' in q else 'paint'
+                if named:mat=(part,'glass' if mat in ('window','windows') else mat)
                 for j in range(0,len(ids),3):
                     f=ids[j:j+3];yield mat,tuple(pts[k] for k in f),tuple(uv[k] for k in f) if uv else None
-        for child in o.get('children',[]):yield from node(child,tr,seen|{i})
+        for child in o.get('children',[]):yield from node(child,tr,seen|{i},part)
     for i in g['scenes'][g.get('scene',0)]['nodes']:yield from node(i,lambda p:p,set())
-def fbx(path):
+def fbx(path,named=False):
     s=io.BytesIO(path.read_bytes())
     if not s.read(23).startswith(b'Kaydara FBX Binary'):raise ValueError('Use binary FBX with baked transforms')
     def read(fmt):
         f=struct.Struct('<'+fmt);return f.unpack(s.read(f.size))
     wide=read('I')[0]>=7500
+    def prop():
+        kind=s.read(1).decode()
+        if kind in ('S','R'):
+            length=read('I')[0]
+            if length>1024*1024:raise ValueError('Oversized FBX property')
+            return s.read(length).split(bytes(1))[0].decode('utf8','replace')
+        return read({'L':'q','I':'i','D':'d','F':'f','C':'?','Y':'h'}[kind])[0]
     def nodes(end):
         while s.tell()<end:
             stop,n,size,l=read('QQQB' if wide else 'IIIB')
@@ -88,17 +119,43 @@ def fbx(path):
                 block=s.read(packed)
                 if enc:block=zlib.decompressobj().decompress(block,count*8+1)
                 value=struct.unpack('<'+str(count)+('q' if kind=='l' else kind),block)
+            elif named and name in ('Geometry','Model','C','P'):
+                if n>64 or limit>stop:raise ValueError('Unsupported FBX properties')
+                value=[prop() for _ in range(n)]
             else:value=None
             s.seek(limit)
-            if name in ('Objects','Geometry','LayerElementUV'):value=list(nodes(stop))
+            if named and name in ('Model','Geometry'):value=(value,list(nodes(stop)))
+            elif name in ('Objects','Geometry','LayerElementUV') or named and name in ('Connections','Properties70'):value=list(nodes(stop))
             s.seek(stop);yield name,value
-    for name,objects in nodes(path.stat().st_size):
+    tree=dict(nodes(path.stat().st_size))
+    parents={c[1]:c[2] for k,c in (tree.get('Connections') or []) if k=='C' and len(c)>=3 and c[0]=='OO'}
+    models={}
+    if named:
+        for typ,data in tree.get('Objects',[]):
+            if typ!='Model':continue
+            meta,entries=data
+            props={v[0]:v[4:] for k,v in dict(entries).get('Properties70',[]) if k=='P' and len(v)>4}
+            models[meta[0]]=meta[1],props
+    for name,objects in tree.items():
         if name!='Objects':continue
         for k,entries in objects:
             if k!='Geometry':continue
+            if named:meta,entries=entries
             g=dict(entries)
             if 'PolygonVertexIndex' not in g:continue
             v=g['Vertices'];pts=list(zip(v[::3],v[1::3],v[2::3]))
+            material='paint'
+            if named:
+                current=parents.get(meta[0]);seen=set()
+                part=classify(meta[1])
+                while current in models:
+                    if current in seen or len(seen)>64:raise ValueError('Bad FBX hierarchy')
+                    seen.add(current)
+                    label,props=models[current]
+                    if part=='Body':part=classify(label)
+                    pts=fbx_transform(pts,props)
+                    current=parents.get(current)
+                material=(part,'paint')
             t=dict(g.get('LayerElementUV',[]));u=t.get('UV',());ix=t.get('UVIndex')
             face=[];uv=[]
             for j,index in enumerate(g['PolygonVertexIndex']):
@@ -106,10 +163,27 @@ def fbx(path):
                 if u:
                     a=2*(ix[j] if ix else j);uv.append((u[a],1-u[a+1]))
                 if index<0:
-                    yield from triangles(pts,uv,face,'paint');face=[];uv=[]
-def model(path):
+                    yield from triangles(pts,uv,face,material);face=[];uv=[]
+def fbx_transform(points,props):
+    # Static meshes with ordinary local TRS, composed from child to parent.
+    if any(any(props.get(k,[])) for k in ('RotationPivot','ScalingPivot','PreRotation','PostRotation','GeometricRotation','GeometricTranslation')):
+        raise ValueError('Bake FBX pivots and rotations before assembly')
+    scale=props.get('Lcl Scaling',[1]*3)
+    shift=props.get('Lcl Translation',[0]*3)
+    angles=props.get('Lcl Rotation',[0]*3)
+    order=props.get('RotationOrder',[0])[0]
+    if order not in range(6):raise ValueError('Bake FBX rotation order first')
+    out=[[x*y for x,y in zip(p,scale)] for p in points]
+    for i in ((0,1,2),(0,2,1),(1,2,0),(1,0,2),(2,0,1),(2,1,0))[order]:
+        if not angles[i]:continue
+        a=math.radians(angles[i]);c,s=math.cos(a),math.sin(a)
+        j,k=(i+1)%3,(i+2)%3
+        for p in out:p[j],p[k]=p[j]*c-p[k]*s,p[j]*s+p[k]*c
+    return [tuple(x+y for x,y in zip(p,shift)) for p in out]
+
+def model(path,named=False):
     path=Path(path);rows=[]
-    for row in {'.fbx':fbx,'.glb':glb,'.obj':objread}[path.suffix.lower()](path):
+    for row in {'.fbx':fbx,'.glb':glb,'.obj':objread}[path.suffix.lower()](path,named):
         if len(rows)>=100000:raise ValueError('Maximum 100,000 triangles per part')
         if not all(math.isfinite(x) for p in row[1] for x in p):raise ValueError('Non-finite vertex')
         rows.append(row)

@@ -11,6 +11,9 @@ def suggest(name):
     key=re.sub('[^a-z0-9]','',stem)
     if name.lower().endswith(IMAGES):
         return 'skin' if any(t in key for t in ('albedo','basecolor','diffuse','paint','skin','color')) else ''
+    from formats import classify
+    part=classify(stem)
+    if part not in ('Body','Wheel'):return part
     if 'windshield' in key or 'windscreen' in key:return 'Windshield'
     if any(t in key for t in ('hatch','trunk','tailgate','bootlid')):return 'DoorTrunk'
     if 'hood' in key or 'bonnet' in key:return 'Hood'

@@ -1,6 +1,24 @@
 # UTS Vehicle Workshop
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.5.2. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.7.0. Experimental. Test on a backup save.
+
+## Version 0.7.0
+
+To separate a fused hood, side door or hatch, use Auto Assemble first, then open Fit, choose the missing panel and select Suggest cut. The editor samples the exterior in a typical panel region. These are estimates. Check the highlighted corners, drag them to match the seams and adjust inward reach before applying. Use Trace for a manual convex outline if the estimate misses. Already separate parts need no cut.
+
+Apply cut transfers the selected faces and interpolated UVs to a movable part. For a suggestion it places the hinge along the estimated edge. Reset panel removes that cut and restores its previous socket. Optional interior lining adds a reversed inner surface and edge strips. Turn it off for thick or double-sided meshes. Check the result in Full build and use Balanced or Detailed collision.
+
+Move → Check body clearance samples panel vertices and face centers at 16 steps against the stationary body. It ignores the first few centimeters near closed seams. Warnings show the first sampled crossing for each panel. This check can miss contacts or flag minor intersections. It does not simulate game physics or check panel-to-panel contact.
+
+## Version 0.6.0
+
+Auto Assemble is available in Parts and Frame on the web and in the desktop toolbar. Load the original game PAK, import the body and any separate panels, then choose Auto Assemble. In a ZIP, check assignments before importing.
+
+- Preserve positions uses one uniform scale and a shared origin. Use it when the files were exported together in the same units. It reads named groups in OBJ, GLB nodes and standard binary FBX model transforms.
+- Smart fit also estimates positions for loose panels from the matching body group or the stock opening and nearby surface. It fits the selected bay mounts to the body. Check clearances before export.
+- Both modes estimate hinges, use recognizable wheel groups to set wheelbase and track, and regenerate collision. Stock collision switches to Balanced. The game supplies the wheels. Check facing and wheel spacing on unusual vehicles, especially trailers or more than two axles.
+- Disable orientation detection to use the Body orientation. Check Full build for unchanged game parts and Move for hinge travel. Use Fit for manual corrections and to mirror side-door adjustments. Undo assembly restores the previous fit until a project or new part is loaded.
+- Intact panels baked into the shell stay there. Use Fit to trace those panels after assembly. Existing traces must be reset before reassembly. Bake nonstandard FBX pivots, rigs and transforms first.
 
 ## Version 0.5.2
 
@@ -54,7 +72,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.5.2.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.7.0.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

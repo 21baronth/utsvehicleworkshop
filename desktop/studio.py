@@ -2,6 +2,8 @@ from standalone import *
 from motion import DETAIL,SWING,angle
 from fitting import BAY,choices,fit_parts,chassis
 from formats import model,objread
+from assembly import assemble,panel_side
+from panels import suggest,estimate,clearance,clearance_note
 from itertools import product
 from copy import deepcopy
 PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield']
@@ -41,7 +43,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.2')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.7.0')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -61,7 +63,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.5.2')
+        label(left,'VEHICLE WORKSHOP     /     0.7.0')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -124,9 +126,9 @@ class Studio(App):
         self.bay=combo(rig,list(files.layouts),lambda:None)
         button(rig,'Load mounts into Sockets',self.apply_bay)
         self.named=tk.BooleanVar()
-        ttk.Checkbutton(rig,text='Split named OBJ doors / omit wheels',variable=self.named,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(rig,text='Split named parts / omit wheels',variable=self.named,command=self.refresh).pack(anchor='w')
         self.align=tk.BooleanVar()
-        ttk.Checkbutton(rig,text='Align to named OBJ wheel centers',variable=self.align,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(rig,text='Align to named wheel centers',variable=self.align,command=self.refresh).pack(anchor='w')
         label(rig,'Check fitted collision in Boxes.')
         panel=ttk.Frame(self.tabs,padding=7);self.tabs.add(panel,text='Fit')
         self.panel=combo(panel,PARTS[1:-1],self.read_panel)
@@ -135,13 +137,16 @@ class Studio(App):
         for t,v in [('Size XYZ (%)','100 100 100'),('Pitch / yaw / roll','0 0 0'),('Local offset XYZ','0 0 0')]:
             label(panel,t);self.fitfields.append(entry(panel,v))
         button(panel,'Apply panel',self.apply_panel)
+        button(panel,'Mirror adjustments to opposite door',self.mirror_door)
         button(panel,'Reset panel',self.reset_panel)
         label(panel,'Inward reach from hinge (cm)')
         self.depth=entry(panel,'25')
-        button(panel,'Trace on imported body',self.trace_start)
-        button(panel,'Finish outline',self.trace_done)
-        button(panel,'Cancel outline',self.cancel_trace)
-        label(panel,'Right-drag hinge. Left-click outline.')
+        row=ttk.Frame(panel);row.pack(fill='x')
+        for title,fn in [('Suggest cut',self.suggest_cut),('Trace',self.trace_start),('Apply cut',self.trace_done),('Cancel',self.cancel_trace)]:
+            ttk.Button(row,text=title,width=10,command=lambda f=fn:self.guard(f)).pack(side='left',expand=True)
+        self.lining=tk.BooleanVar()
+        ttk.Checkbutton(panel,text='Add 1.5 cm interior lining',variable=self.lining).pack(anchor='w')
+        label(panel,'Drag corners to adjust. Right-drag hinge.')
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
         self.opening={};self.readouts={};self.play_id=None
         self.overlay=tk.BooleanVar()
@@ -160,6 +165,8 @@ class Studio(App):
         self.play_button=ttk.Button(motion,text='Play cycle',command=self.play)
         self.play_button.pack(fill='x',pady=3)
         ttk.Checkbutton(motion,text='Show collision boxes',variable=self.overlay,command=self.draw).pack(anchor='w')
+        button(motion,'Check body clearance',self.check_clearance)
+        self.contact=ttk.Label(motion,wraplength=300);self.contact.pack(anchor='w')
         label(motion,'Preview only. Panels reload closed in game.')
         self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
         button(left,'Export standalone PAK',self.export,'Build.TButton')
@@ -167,11 +174,20 @@ class Studio(App):
         self.preview=combo(bar,['Auto','Chassis only','Custom only','Full build'],self.refresh)
         self.preview.pack_configure(side='left',padx=8)
         self.guide=ttk.Label(bar);self.guide.pack(side='left')
+        tools=ttk.Frame(r);tools.pack(fill='x',padx=8,pady=3)
+        self.assembly_mode=combo(tools,['Preserve positions','Smart fit'],lambda:None)
+        self.assembly_mode.configure(width=19);self.assembly_mode.pack_configure(side='left')
+        self.detect=tk.BooleanVar(value=True)
+        ttk.Checkbutton(tools,text='Detect orientation',variable=self.detect).pack(side='left',padx=8)
+        ttk.Button(tools,text='Auto Assemble',command=lambda:self.guard(self.assemble_parts),style='Build.TButton').pack(side='left')
+        self.undo_button=ttk.Button(tools,text='Undo assembly',command=lambda:self.guard(self.undo_assembly))
+        self.undo_button.pack(side='left',padx=6)
+        self.summary=ttk.Label(r,wraplength=730);self.summary.pack(anchor='w',padx=10)
         self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
         cv.bind('<Configure>',lambda ev:self.draw())
         cv.bind('<MouseWheel>',self.wheel)
         cv.bind('<Button-1>',self.trace_click)
-        cv.bind('<B1-Motion>',lambda ev: self.drag(ev) if self.trace is None else None)
+        cv.bind('<B1-Motion>',self.trace_move)
         cv.bind('<Button-3>',self.pick)
         cv.bind('<B3-Motion>',self.move_marker)
         cv.bind('<ButtonRelease-3>',lambda event:self.refresh())
@@ -272,9 +288,9 @@ class Studio(App):
             self.positions[n]=v[:];self.rotations[n]=r[:]
         self.socket.set('socEngine');self.socket_read();self.tabs.select(1);self.update()
     def read_panel(self):
-        self.trace=None
+        self.trace=None;self.draft=False;self.vertex=None
         part=self.panel.get();item=self.fit.get(part,{})
-        self.set(self.depth,item.get('depth',25))
+        self.set(self.depth,item.get('depth',25));self.lining.set(bool(item.get('thickness')))
         self.source.configure(values=['Current']+choices(part))
         self.source.set(item.get('source','Current'))
         for w,k in zip(self.fitfields,('size','angles','shift')):self.set(w,fmt(item.get(k,[100 if k=='size' else 0]*3)))
@@ -287,34 +303,97 @@ class Studio(App):
         else:item.pop('source',None)
         for w,k in zip(self.fitfields,('size','angles','shift')):item[k]=vec(w.get(),3)
         self.trace=None;self.update()
+    def mirror_door(self):
+        part=self.panel.get()
+        if not part.endswith(('Left','Right')):raise ValueError('Select a side door first')
+        self.apply_panel()
+        opposite=part.replace('Left','Right') if part.endswith('Left') else part.replace('Right','Left')
+        dest=self.fit.setdefault(opposite,{})
+        for k,signs in [('size',(1,1,1)),('angles',(1,-1,-1)),('shift',(1,-1,1))]:
+            dest[k]=[v*n for v,n in zip(self.fit[part][k],signs)]
+        self.update()
+    def clear_assembly(self):
+        self.previous=None;self.undo_button.configure(state='disabled')
+        self.summary.configure(text='Preserve uses shared coordinates. Smart fit estimates loose parts and engine mounts.')
+    def install_fit(self,parts,s):
+        self.parts=parts;self.positions=s['sockets'];self.rotations=s['rotations'];self.fit=s['fit']
+        self.named.set(s['named']);self.align.set(s['align']);self.detail.set(s['autoCollision'])
+        base=self.files.layouts['Hamster']
+        for k in ('Wheelbase','Track'):self.set(self.tune[k],s[k])
+        self.set(self.spacing,fmt([base['wheelbase']+s['Wheelbase'],base['track']+s['Track']]))
+        self.preview.current(0);self.isolate.set(False);self.trace=None
+        self.select();self.socket_read();self.read_panel()
+    def assemble_parts(self):
+        self.apply()
+        previous=deepcopy((self.parts,self.settings()))
+        parts,s=deepcopy(previous)
+        mode=('Preserve','Smart')[self.assembly_mode.current()]
+        note=assemble(parts,s,self.orig,self.files,ANCHOR,self.initial,mode,self.detect.get())
+        try:self.install_fit(parts,s)
+        except Exception:
+            self.install_fit(*previous);raise
+        self.previous=previous;self.undo_button.configure(state='normal')
+        self.summary.configure(text=note)
+    def undo_assembly(self):
+        if self.previous:
+            self.install_fit(*self.previous);self.clear_assembly()
     def reset_panel(self):
-        self.fit.pop(self.panel.get(),None);self.read_panel();self.update()
+        part=self.panel.get()
+        old=self.fit.pop(part,{})
+        if 'originalPivot' in old:self.positions[ANCHOR[part]]=old['originalPivot'];self.socket_read()
+        self.read_panel();self.update()
     def cancel_trace(self):
         self.read_panel();self.update()
-    def trace_start(self):
-        if 'Body' not in self.parts:raise ValueError('Import a body first')
-        self.trace=[];self.zoom=1
+    def suggest_cut(self):
         part=self.panel.get()
-        self.angle=-math.pi/2 if part=='DoorTrunk' else 0
+        if 'Body' not in self.parts:raise ValueError('Import a body first')
+        if part in self.parts or part in self.named_parts or self.fit.get(part):
+            raise ValueError('This panel is already separate or fitted. Use Move to inspect it.')
+        proposal=suggest(self.groups['Body'],part)
+        self.trace_start()
+        self.draft=True;self.trace=proposal['outline']
+        self.set(self.depth,proposal['depth']);self.lining.set(True);self.draw()
+    def trace_start(self):
+        if self.panel.get() in self.parts or self.panel.get() in self.named_parts:raise ValueError('This panel is already separate.')
+        if 'Body' not in self.parts:raise ValueError('Import a body first')
+        self.draft=False;self.trace=[];self.vertex=None;self.zoom=1
+        part=self.panel.get()
+        self.angle=math.pi/2 if part=='DoorTrunk' else math.pi if part.endswith('Right') else 0
         self.pitch=math.pi/2 if part=='Hood' else 0
         self.update()
     def trace_click(self,e):
         self.last=(e.x,e.y)
         if self.trace is None or self.tabs.index('current')!=6:return
+        point=self.trace_coords(e)
+        self.vertex=next((i for i,p in enumerate(self.trace) if math.dist(p,point)<12/self.zoom),None)
+        if self.vertex is None and not self.draft and len(self.trace)<32:
+            self.trace.append(point);self.vertex=len(self.trace)-1;self.draw()
+    def trace_move(self,e):
+        if self.trace is None:return self.drag(e)
+        if self.vertex is not None:
+            self.trace[self.vertex]=self.trace_coords(e);self.draw()
+    def trace_coords(self,e):
         x,y,_=self.project((0,0,0))
         scale=min(self.c.winfo_width()/770,self.c.winfo_height()/540)*self.zoom
-        self.trace.append([(e.x-x)/scale,(y-e.y)/scale]);self.draw()
+        direction=-1 if self.panel.get()=='DoorTrunk' or self.panel.get().endswith('Right') else 1
+        return [direction*(e.x-x)/scale,(y-e.y)/scale]
     def trace_done(self):
         part=self.panel.get()
         if not self.trace:raise ValueError('Start tracing first')
         item=dict(outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
-        old=deepcopy(self.fit)
+        old=deepcopy(self.fit);key=ANCHOR[part];previous=self.positions[key][:]
+        if self.draft:
+            item['pivot'],_=estimate(self.groups['Body'],part,self.trace)
+            item['originalPivot']=previous
+        item['thickness']=1.5 if self.lining.get() else 0
+        self.positions[key]=item['pivot'][:]
         self.fit[part]=item;self.trace=None
         try:self.update()
         except Exception:
-            self.fit=old;self.update();raise
-        self.read_panel()
+            self.positions[key]=previous;self.fit=old;self.trace=item['outline'];self.update();raise
+        self.socket_read();self.read_panel()
     def reset(self):
+        self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
         self.parts={};self.cache={};self.orig={};self.marker=None
         self.stop_play();self.detail.set('Balanced')
@@ -372,13 +451,13 @@ class Studio(App):
             except Exception:
                 self.parts,self.fit,self.skin,self.image,enabled=old
                 self.texture_on.set(enabled);self.select();self.read_panel();raise
-            window.destroy()
+            self.clear_assembly();window.destroy()
         ttk.Button(window,text='Import selected files',command=lambda:self.guard(accept)).pack(pady=12)
     def load(self):
         path=fd.askopenfilename(filetypes=[('Mesh or archive','*.obj *.glb *.fbx *.zip')])
         if path:
             if path.lower().endswith('.zip'):return self.load_zip(path)
-            self.cache[path]=model(path)
+            self.cache[path]=model(path);self.clear_assembly()
             if self.part.get()=='Body':self.mode.current(1);self.preview.current(0);self.isolate.set(False)
             self.fit.pop(self.part.get(),None);self.parts[self.part.get()]={'path':path};self.read_panel()
             if path.lower().endswith('.glb'):self.axis.current(4)
@@ -388,6 +467,7 @@ class Studio(App):
         if part in self.parts:self.parts[part].update(axis=self.axis.current(),mode=self.mode.current(),flip=self.flip.get(),scale=self.scale.get(),offset=self.offset.get())
         self.update()
     def restore(self):
+        self.clear_assembly()
         part=self.part.get()
         self.parts.pop(part,None);self.fit.pop(part,None)
         if part=='Body':self.fit={k:v for k,v in self.fit.items() if 'outline' not in v}
@@ -447,14 +527,19 @@ class Studio(App):
         rows=self.cache[path];orig=self.orig[part];mode=item['mode'];g=defaultdict(list)
         for k,tris in orig.items():
             if not clean and (mode==2 or (mode==0 and k!=0)):g[k].extend(tris)
-        auto=separated is not None and part=='Body' and str(path).lower().endswith('.obj')
-        if auto:
+        assembled=item.get('assembled')
+        auto=separated is not None and part=='Body' and (assembled or str(path).lower().endswith('.obj'))
+        if assembled:
+            if (path,'assembly') not in self.cache:self.cache[path,'assembly']=model(path,'assembly')
+            rows=self.cache[path,'assembly']
+            if not auto:rows=[(mat,face,uv) for (_,mat),face,uv in rows]
+        elif auto:
             if (path,'groups') not in self.cache:self.cache[path,'groups']=list(objread(Path(path),True))
             rows=self.cache[path,'groups']
         box=bounds(p for k,f in flatten(orig) if k==0 or mode!=0 or not orig.get(0) for p in f)
         seq=[(str(i),points) for i,(_,points,_) in enumerate(rows)]
         flip=bool(item['flip']) != (item['axis']==8)
-        geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),flip)
+        geo=fit(seq,box,item['axis'],vec(item['scale'],3)+vec(item['offset'],3),flip,flat=part!='Body')
         if part=='Windshield':
             # The stock crack mask uses height for U and reversed width for V.
             # Project after fitting so both faces agree, even on UV-less OBJs.
@@ -468,6 +553,7 @@ class Studio(App):
             dest=g
             if auto:
                 target,mat=mat
+                if assembled:target=panel_side(target,rows[int(i)][1],item['axis'],item.get('sideCenter',0))
                 if target=='Wheel':
                     separated.setdefault('Wheel',[]).extend(v[0] for v in face);continue
                 if target!='Body':dest=separated.setdefault(target,defaultdict(list))
@@ -478,13 +564,19 @@ class Studio(App):
             elif self.texture_on.get() and self.image and uv and mat not in ('glass','headlight','brake','indicator','reverse','chrome'):
                 slot=99;order=(0,1,2) if flip else (0,2,1)
                 face=tuple((v[0],v[1],tuple(uv[j])) for j,v in zip(order,face))
+            if auto and target=='Windshield':slot=0
             dest[slot].append(face)
         if not any(g.values()):raise ValueError('No body left after separating named groups')
         return g
+    def check_clearance(self):
+        self.stop_play()
+        self.contact.config(text=clearance_note(clearance(self.groups,self.orig,self.positions,ANCHOR,rotated)))
     def update(self):
+        self.contact.config(text='')
         separated={} if self.named.get() else None
         self.groups={part:self.geometry(part,item,separated) for part,item in self.parts.items()}
         fit_parts(self.files,self.orig,self.groups,self.settings(),ANCHOR,rotated,separated)
+        self.named_parts=set(separated or {})
         self.generated=generate(self.groups,self.detail.get(),self.positions)
         self.ranges={};self.scene=[];self.colors={}
         tab=self.tabs.index('current')
@@ -524,7 +616,7 @@ class Studio(App):
                 for u,v in self.trace:
                     x,y,_=proj((u,v,0) if self.panel.get()=='Hood' else (0,u,v) if self.panel.get()=='DoorTrunk' else (u,0,v))
                     pts.extend((x,y));c.create_oval(x-3,y-3,x+3,y+3,fill='gold')
-                if len(pts)>2:c.create_line(*pts,fill='gold',width=2)
+                if len(pts)>2:c.create_line(*(pts+pts[:2]),fill='gold',width=2)
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():

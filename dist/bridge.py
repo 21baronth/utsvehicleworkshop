@@ -31,7 +31,7 @@ def run(state,build=False):
    positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
    coll=boxes(p)
  s=state['settings']
- if not s.get('sockets'):s['sockets']=positions
+ if not s.get('sockets'):s['sockets']=deepcopy(positions)
  if s.get('collision') is None:s['collision']=coll
  obj=SimpleNamespace(cache={},orig=orig,image=state.get('skin', False),texture_on=SimpleNamespace(get=lambda:True))
  s['skin']='skin.png' if state.get('skin', False) else ''
@@ -39,12 +39,41 @@ def run(state,build=False):
  for part,item in state['parts'].items():
   if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
   item['path']=part+'.'+item['ext']
+ result=None
+ if state.get('assemble'):
+  note=assemble(state['parts'],s,orig,files,ANCHOR,positions,state['assemble'],state.get('detect',True))
+  result=dict(parts=state['parts'],settings=s,note=note)
+  separated={}
+ for part,item in state['parts'].items():
   groups[part]=Studio.geometry(obj,part,item,separated)
  fit_parts(files,orig,groups,s,ANCHOR,rotated,separated)
+ op=state.pop('panelAction',None)
+ proposal=None
+ note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated)) if state.get('checkClearance') else ''
+ if op:
+  part=op['part']
+  if part not in PARTS[1:-1] or 'Body' not in state['parts']:raise ValueError('Import a body first')
+  if part in state['parts'] or part in (separated or {}):raise ValueError('Panel already separate. Inspect it in Move.')
+  body=groups['Body']
+  if op['action']=='suggest':
+   if s.get('fit',{}).get(part):
+    raise ValueError('Panel already separate or fitted. Inspect it in Move.')
+   proposal=suggest(body,part)
+  else:
+   spec=op['spec']
+   if op.get('auto'):
+    spec['pivot'],_=estimate(body,part,spec['outline'])
+    spec['originalPivot']=s['sockets'][ANCHOR[part]][:]
+   s['sockets'][ANCHOR[part]]=spec['pivot'][:]
+   s.setdefault('fit',{})[part]=spec
+   state['tracing']=False
+   data=json.loads(run(state))
+   data['approved']=spec
+   return json.dumps(data)
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
- visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing'))
+ visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
  scene=[['#489e9c',face,'Chassis'] for face in frame]
  if obj.image:
   from PIL import Image
@@ -59,4 +88,4 @@ def run(state,build=False):
     else:col=palette[k]
     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'])
- return json.dumps(dict(scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

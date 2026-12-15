@@ -10,20 +10,21 @@ def mesh_label(car,part):
     return names[car].removesuffix('Body')+part
 slots={'paint':0,'glass':1,'headlight':3,'indicator':4,'reverse':5,'brake':6}
 def bounds(points):return [(min(a),max(a)) for a in zip(*points)]
-def fit(faces,box,axis,values,flip):
+def orient(p,axis):
+    x,y,z=p
+    if axis==8:return z,-x,y
+    if axis>=4:y,z=-z,y
+    for _ in range(axis%4):x,y=-y,x
+    return x,y,z
+
+def fit(faces,box,axis,values,flip,flat=False):
     sx,sy,sz,dx,dy,dz=values
     if not all(math.isfinite(v) for v in values) or min(values[:3])<=0:raise ValueError('Check scale and offset')
-    def orient(p):
-        x,y,z=p
-        if axis==8:return z,-x,y
-        if axis>=4:y,z=-z,y
-        for _ in range(axis%4):x,y=-y,x
-        return x,y,z
-    b=bounds(orient(p) for _,f in faces for p in f)
-    if any(h-l<1e-9 for l,h in b):raise ValueError('Expected a three-dimensional shell')
-    scale=[(h-l)/(d-c)*s/100 for (l,h),(c,d),s in zip(box,b,values[:3])]
+    b=bounds(orient(p,axis) for _,f in faces for p in f)
+    if not flat and any(h-l<1e-9 for l,h in b):raise ValueError('Expected a three-dimensional shell')
+    scale=[(h-l)/(d-c)*s/100 if d-c>=1e-9 else 1 for (l,h),(c,d),s in zip(box,b,values[:3])]
     shift=[(l+h-(c+d)*s)/2+t for (l,h),(c,d),s,t in zip(box,b,scale,values[3:])]
-    def point(p):return tuple(x*s+t for x,s,t in zip(orient(p),scale,shift))
+    def point(p):return tuple(x*s+t for x,s,t in zip(orient(p,axis),scale,shift))
     out=defaultdict(list)
     for mat,face in faces:
         a,b1,c=map(point,face)
