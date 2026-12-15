@@ -1,6 +1,6 @@
 from standalone import *
 from motion import DETAIL,SWING,angle
-from fitting import BAY,choices,fit_parts
+from fitting import BAY,choices,fit_parts,chassis
 from formats import model,objread
 from itertools import product
 from copy import deepcopy
@@ -19,12 +19,29 @@ def rotated(v,r):
         if i==1:x,y=x*c-y*s,x*s+y*c
         if i==2:y,z=y*c+z*s,-y*s+z*c
     return x,y,z
+def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
+    """Return visible meshes and a separate reference layer. Never edit export groups."""
+    if tracing:return {'Body':groups.get('Body',obj.orig['Body'])},[]
+    if view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab):
+        return {k:groups.get(k,v) for k,v in obj.orig.items()},[]
+    frame=[] if view=='Custom only' else chassis(files,s)
+    if view=='Chassis only':return {},frame
+    visible=set(parts)|set(s.get('fit',{}))|set(separated or {})
+    # Older paint-replacement and additive projects mix original and
+    # imported faces in one slot. Refit the import without the template.
+    if 'Body' in parts and parts['Body']['mode']!=1:
+        split={} if s.get('named') else None
+        clean={k:Studio.geometry(obj,k,item,split,clean=True) for k,item in parts.items()}
+        fit_parts(files,obj.orig,clean,s,ANCHOR,rotated,split)
+        groups=clean
+    return {k:g for k,g in groups.items() if k in visible},frame
+
 class Studio(App):
     def __init__(self,r,files,paks=PAKS):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.1')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.5.2')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -44,7 +61,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.5.1')
+        label(left,'VEHICLE WORKSHOP     /     0.5.2')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -146,6 +163,10 @@ class Studio(App):
         label(motion,'Preview only. Panels reload closed in game.')
         self.status=ttk.Label(left,wraplength=320);self.status.pack(anchor='w',pady=6)
         button(left,'Export standalone PAK',self.export,'Build.TButton')
+        bar=ttk.Frame(r);bar.pack(fill='x')
+        self.preview=combo(bar,['Auto','Chassis only','Custom only','Full build'],self.refresh)
+        self.preview.pack_configure(side='left',padx=8)
+        self.guide=ttk.Label(bar);self.guide.pack(side='left')
         self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
         cv.bind('<Configure>',lambda ev:self.draw())
         cv.bind('<MouseWheel>',self.wheel)
@@ -294,6 +315,7 @@ class Studio(App):
             self.fit=old;self.update();raise
         self.read_panel()
     def reset(self):
+        self.preview.current(0);self.isolate.set(False)
         self.parts={};self.cache={};self.orig={};self.marker=None
         self.stop_play();self.detail.set('Balanced')
         for v in self.opening.values():v.set(0)
@@ -312,7 +334,7 @@ class Studio(App):
         self.select();self.socket_read();self.box_list(0);self.read_panel()
     def select(self):
         item=self.parts.get(self.part.get(),{})
-        self.axis.current(item.get('axis',0));self.mode.current(item.get('mode',0 if self.orig[self.part.get()].get(0) else 1))
+        self.axis.current(item.get('axis',0));self.mode.current(item.get('mode',0 if self.part.get()!='Body' and self.orig[self.part.get()].get(0) else 1))
         self.flip.set(item.get('flip',False));self.set(self.scale,item.get('scale','100 100 100'));self.set(self.offset,item.get('offset','0 0 0'))
         self.update()
     def load_zip(self,path):
@@ -338,6 +360,7 @@ class Studio(App):
             parsed={path:model(path) for key,path in paths.items() if key!='skin'}
             old=deepcopy(self.parts),deepcopy(self.fit),self.skin,self.image,self.texture_on.get()
             try:
+                if 'Body' in paths:self.preview.current(0);self.isolate.set(False)
                 self.cache.update(parsed)
                 for key,name in paths.items():
                     if key=='skin':
@@ -356,6 +379,7 @@ class Studio(App):
         if path:
             if path.lower().endswith('.zip'):return self.load_zip(path)
             self.cache[path]=model(path)
+            if self.part.get()=='Body':self.mode.current(1);self.preview.current(0);self.isolate.set(False)
             self.fit.pop(self.part.get(),None);self.parts[self.part.get()]={'path':path};self.read_panel()
             if path.lower().endswith('.glb'):self.axis.current(4)
             self.apply()
@@ -417,12 +441,12 @@ class Studio(App):
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
         return dict(s,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
-    def geometry(self,part,item,separated=None):
+    def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
         rows=self.cache[path];orig=self.orig[part];mode=item['mode'];g=defaultdict(list)
         for k,tris in orig.items():
-            if mode==2 or (mode==0 and k!=0):g[k].extend(tris)
+            if not clean and (mode==2 or (mode==0 and k!=0)):g[k].extend(tris)
         auto=separated is not None and part=='Body' and str(path).lower().endswith('.obj')
         if auto:
             if (path,'groups') not in self.cache:self.cache[path,'groups']=list(objread(Path(path),True))
@@ -463,12 +487,19 @@ class Studio(App):
         fit_parts(self.files,self.orig,self.groups,self.settings(),ANCHOR,rotated,separated)
         self.generated=generate(self.groups,self.detail.get(),self.positions)
         self.ranges={};self.scene=[];self.colors={}
-        for part,orig in self.orig.items():
-            if self.trace is not None and part!='Body':continue
-            if self.isolate.get() and self.tabs.index('current')==0 and part!=self.part.get():continue
+        tab=self.tabs.index('current')
+        view=self.preview.get()
+        isolate=self.isolate.get() and tab==0 and view in ('Auto','Full build')
+        visible,frame=preview_parts(self,self.files,self.parts,self.groups,self.settings(),separated,
+                                    'Full build' if isolate else view,tab==5,self.trace is not None)
+        self.guide.config(text=self.frame+' chassis reference   /   Full build shows exported parts' if frame else 'Vehicle preview')
+        self.reference_count=len(frame)
+        self.scene.extend(('#489e9c',face) for face in frame)
+        for part,mesh in visible.items():
+            if isolate and part!=self.part.get():continue
             first=len(self.scene)
             offset=self.positions[ANCHOR[part]] if part!='Body' else [0]*3
-            for slot,tris in self.groups.get(part,orig).items():
+            for slot,tris in mesh.items():
                 for tri in tris:
                     color=slot
                     if slot==99:
@@ -480,7 +511,8 @@ class Studio(App):
         self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)+sum(map(len,self.generated.values()))))
         self.pose()
     def draw(self,fast=False):
-        if not self.scene:return
+        if not self.scene:
+            self.c.delete('all');return
         super().draw(fast)
         c=self.c;proj=self.project;tab=self.tabs.index('current')
         if tab==6:

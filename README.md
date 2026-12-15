@@ -1,6 +1,12 @@
 # UTS Vehicle Workshop
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.5.1. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.5.2. Experimental. Test on a backup save.
+
+## Version 0.5.2
+
+Auto displays the imported body and fitted parts with a teal chassis reference from the selected Frame layout. Chassis only isolates the underframe. Custom only hides the guide. Full build shows the actual meshes used for export, including any unchanged stock doors, hood, hatch or windshield. The guide never adds triangles or collision to the PAK. Each reference is extracted from the lower portion of a stock body and can include some attached underbody details.
+
+New body imports default to Replace whole part. Existing projects keep their original fit mode. If Full build still shows unwanted trim, change Body to Replace whole part and review the fit before exporting.
 
 ## Version 0.5.1
 
@@ -48,7 +54,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.5.1.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.5.2.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

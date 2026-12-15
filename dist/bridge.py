@@ -44,14 +44,14 @@ def run(state,build=False):
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
- scene=[]
+ visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing'))
+ scene=[['#489e9c',face,'Chassis'] for face in frame]
  if obj.image:
   from PIL import Image
   image=Image.open('skin.png').convert('RGB').resize((256,256))
- for part in PARTS:
-  if state.get("tracing") and part!="Body":continue
+ for part,mesh in visible.items():
   off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
-  for k,tris in groups.get(part,orig[part]).items():
+  for k,tris in mesh.items():
    for tri in tris:
     if k==99:
      u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
@@ -59,4 +59,4 @@ def run(state,build=False):
     else:col=palette[k]
     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'])
- return json.dumps(dict(scene=scene,fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

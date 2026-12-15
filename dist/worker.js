@@ -5,7 +5,7 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./UTS_Vehicle_Workshop_0.5.1.zip')
+ const zip=await fetch('./UTS_Vehicle_Workshop_0.5.2.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
  p.runPython(await (await fetch('./bridge.py')).text())

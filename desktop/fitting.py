@@ -43,6 +43,7 @@ class Assets(dict):
                 wheelbase=pos['WheelFL'][0]-pos['WheelRL'][0],track=pos['WheelFR'][1]-pos['WheelFL'][1],
                 bay={k:[pos[k],rot[k]] for k in BAY})
         self.donors={}
+        self.frames={}
     def panel(self,key,part):
         row=PANELS[key];label=row[panel_index(part)] or row[0]
         if label not in self.donors:
@@ -167,3 +168,46 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
             groups[part]=transform(groups.get(part,orig[part]),scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
     if factor!=[1,1,1]:
         groups['Windshield']=transform(groups.get('Windshield',orig['Windshield']),factor,[0]*3,[0]*3,rotate)
+
+# The cooked bodies share materials between the cabin and running gear.
+# Upper cut and half-width in donor-local cm, below the seats and inboard
+# of the painted rockers. Keep the original lower faces, including UV seams.
+FRAME_LIMITS={'Hamster':(72,82),'Bear':(125,106),'Cobra':(66,70),
+              'Farmer':(64,83),'Sparrow':(57,89),'Pickup':(74,91),'Wrangel':(62,83)}
+
+def chassis(files,s):
+    key=s.get('frame') or 'Hamster'
+    if key not in files.frames:
+        label=BASES[key]
+        pkg=package(files.library,label)[1]
+        materials=mesh_info(pkg,label)[4]
+        top,width=FRAME_LIMITS[key]
+        faces=[]
+        for slot,tris in body_triangles(pkg,label).items():
+            if 'Polygon' not in materials[slot]:continue
+            for tri in tris:
+                poly=list(tri)
+                for plane in (lambda p:top-p[2],lambda p:width-p[1],lambda p:width+p[1]):
+                    poly,_=split(poly,plane)
+                    if not poly:break
+                faces.extend(fan(poly))
+        files.frames[key]=faces
+    layout=files.layouts[key]
+    stock=files.layouts['Hamster']
+    cx,cy,cz=layout['center']
+    x0,y0,z0=stock['center']
+    z0+=s.get('Height',0)
+    half=layout['wheelbase']/2
+    target=(stock['wheelbase']+s.get('Wheelbase',0))/2
+    track=(stock['track']+s.get('Track',0))/layout['track']
+    length,width=s.get('shell',[100,100])
+    overhang=stock['length']*length/100/layout['length']
+    outer=stock['width']*width/100/layout['width']
+    def stretch(v,limit,inner,outer):
+        core=max(-limit,min(limit,v))
+        return core*inner+(v-core)*outer
+    def point(v):
+        x,y,z=v[0]
+        return (x0+stretch(x-cx,half,target/half,overhang),
+                y0+stretch(y-cy,layout['track']/2,track,outer),z0+z-cz)
+    return [tuple(map(point,t)) for t in files.frames[key]]

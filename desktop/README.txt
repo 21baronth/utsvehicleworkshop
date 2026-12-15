@@ -1,4 +1,4 @@
-UTS VEHICLE WORKSHOP 0.5.1   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.5.2   |   Windows   |   Experimental
 
 START
 Extract the ZIP and run Launch.cmd. Tested with Python 3.14 and Tk. PNG/JPG texture support uses Pillow (python -m pip install -U Pillow). Select UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak at startup. Only the original Steam game archive is required. No game assets are included.
@@ -11,6 +11,10 @@ Only fitted meshes get replacement boxes. Untouched stock parts and the windshie
 Move lets you drag six individual sliders or play and pause a four-second cycle. Open all and Close all set the endpoints. Show collision boxes overlays fitted and manual boxes. The sliders preview the stock hinge travel in degrees, using the current socket positions. This is a visual clearance check, with no physical contact response or clipping detection. Export and project save always use the closed geometry.
 
 FRAME AND FIT
+Auto displays the imported body and fitted parts with a teal chassis reference from the selected Frame layout. Chassis only isolates the underframe. Custom only hides the guide. Full build shows the actual meshes used for export, including any unchanged stock doors, hood, hatch or windshield. The guide never adds triangles or collision to the PAK. Each reference is extracted from the lower portion of a stock body and can include some attached underbody details.
+
+New body imports default to Replace whole part. Existing projects keep their original fit mode. If Full build still shows unwanted trim, change Body to Replace whole part and review the fit before exporting.
+
 Frame selects one of seven stock layouts. The Hamster base class and four suspension points remain. The layout sets reference shell length and width before model scaling, wheelbase and track. Set dimensions before cutting. Select the engine bay separately to copy the engine, battery (socAccum) and radiator positions and rotations. Use Sockets to fine-tune them. The mounts do not move the body panels. Check hood clearance in game.
 
 Fit selects a stock panel for a door, hood or hatch. Adjust XYZ size, local shift and pitch, yaw and roll around the hinge. Move the gold hinge with a drag on the web or a right-drag on desktop. Some stock meshes reuse paint for unsupported trim materials. Imported panels remain available under Current. Check both open and closed positions. Check the collision preset after changing a part.

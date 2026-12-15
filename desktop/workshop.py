@@ -60,10 +60,12 @@ class App:
         for i in range(-400,401,50):
             for p,q in [((i,-400,0),(i,400,0)),((-400,i,0),(400,i,0))]:c.create_line(*project(p)[:2],*project(q)[:2],fill='#233641')
         polys=[]
-        for k,f in self.scene[::max(1,len(self.scene)//1800) if fast else 1]:
+        step=max(1,len(self.scene)//1800) if fast else 1
+        for i in range(0,len(self.scene),step):
+            k,f=self.scene[i]
             pts=list(map(project,f));color=k if isinstance(k,str) else ['#da9852','#7bd4e0','#556875','#fffad0','#ff802d','#eeeeee','#dc4840','#455565','#aabbcc'][k]
-            polys.append((sum(p[2] for p in pts),[x for p in pts for x in p[:2]],color))
-        for _,pts,color in sorted(polys,reverse=True):c.create_polygon(pts,fill=color,outline='#293945')
+            polys.append((i<getattr(self,'reference_count',0),sum(p[2] for p in pts),[x for p in pts for x in p[:2]],color))
+        for _,_,pts,color in sorted(polys,reverse=True):c.create_polygon(pts,fill=color,outline='#293945')
         if self.ghost.get() and self.faces:
             for k,f in self.ref:
                 if k==0:c.create_polygon([x for p in f for x in project(p)[:2]],outline='#78dbc9',fill='')

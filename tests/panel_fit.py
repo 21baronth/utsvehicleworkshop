@@ -73,6 +73,6 @@ def run(stock, folder):
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.5.1.zip') as z:z.extractall(tmp)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.5.2.zip') as z:z.extractall(tmp)
         sys.path.insert(0,tmp)
         run(Path(sys.argv[1]).resolve(),Path(tmp))

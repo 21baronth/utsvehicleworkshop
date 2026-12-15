@@ -3,6 +3,7 @@ const hinges=['','socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_R
 const bayKeys=['socEngine','socAccum','socRadiator']
 function frameUI(s){
  const stock=layouts.Hamster, keys=Object.keys(layouts)
+ label('Teal chassis is a fitting guide. Full build shows exported parts.')
  const shell=s.shell||[100,100]
  let dims=[stock.length*shell[0]/100,stock.width*shell[1]/100,stock.wheelbase+(s.Wheelbase||0),stock.track+(s.Track||0)]
  function change(d,key){
