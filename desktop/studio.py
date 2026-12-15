@@ -34,7 +34,15 @@ def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False,surface=No
                 scene.append((color,[tuple(a+b for a,b in zip(p,offset)) for p,n,uv in tri]))
     return scene
 
+import interior,engine_bay
 def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
+    visible,frame=raw_parts(obj,files,parts,groups,s,separated,view,frame_tab,tracing)
+    if not tracing and view!='Chassis only' and ('Body' in visible or 'Body' not in parts and view=='Auto'):
+        visible=interior.decorate(visible,obj.orig['Body'],s)
+        visible=engine_bay.decorate(files,visible,obj.orig['Body'],s)
+    return visible,frame
+
+def raw_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
     """Return visible meshes and a separate reference layer. Never edit export groups."""
     if tracing:return {'Body':groups.get('Body',obj.orig['Body'])},[]
     if view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab):
@@ -55,8 +63,8 @@ class Studio(App):
     def __init__(self,r,files,paks=PAKS):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
-        self.skin='';self.image=None;self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.16.0")
+        self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.18.0")
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(5,8),background='#253b47')
@@ -73,6 +81,11 @@ class Studio(App):
         ttk.Label(self.banner,text='UNDER THE SAND EDITION',foreground='#ffbd73',font=('Segoe UI',9)).pack(side='left',padx=14)
         self.collision_launch=ttk.Button(self.banner,text='Collision Workshop',style='Build.TButton',command=lambda:self.guard(self.launch_collision))
         self.collision_launch.pack(side='right')
+        self.cabin_actions=ttk.Frame(self.banner)
+        self.cabin_actions.pack(side='right')
+        ttk.Button(self.cabin_actions,text='Edit engine bay',command=lambda:self.guard(self.edit_engine_bay)).pack(side='right',padx=4)
+        for title,mode in [('Edit interior','cabin'),('Add trunk lining','trunk')]:
+            ttk.Button(self.cabin_actions,text=title,command=lambda m=mode:self.guard(lambda:self.edit_interior(m))).pack(side='right',padx=4)
         self.workspace=r=ttk.Frame(r)
         r.pack(fill='both',expand=True)
         left=ttk.Frame(r,padding=10);left.pack(side='left',fill='y')
@@ -831,7 +844,7 @@ class Studio(App):
         self.project_past.clear();self.project_future.clear();self.current_edit=None
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
-        self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
+        self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
         self.doors.current(4);self.cabin.current(1)
         self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
@@ -988,11 +1001,13 @@ class Studio(App):
             if event.widget is not panel:return
             self.workspace.pack(fill='both',expand=True)
             self.collision_launch.pack(side='right')
+            self.cabin_actions.pack(side='right')
             self.c.focus_set()
             self.refresh()
         panel.bind('<Destroy>',restore)
         self.workspace.pack_forget()
         self.collision_launch.pack_forget()
+        self.cabin_actions.pack_forget()
         panel.pack(fill='both',expand=True)
         try:return VehicleEditor(panel,doc,part,self.collisionParts.get(part),commit)
         except Exception:
@@ -1003,7 +1018,7 @@ class Studio(App):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
-        return dict(s,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1202,6 +1217,17 @@ class Studio(App):
             for k,v in self.wheels.items():
                 x,y,_=proj(wheel(v,k,s));c.create_oval(x-12,y-12,x+12,y+12,outline='#ffd272',width=2);c.create_text(x,y,text=k,fill='white')
         self.draw_axes(tab)
+    def edit_engine_bay(self):
+        if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
+        self.apply()
+        from bay_ui import BayEditor
+        self.bay_editor=BayEditor(self)
+
+    def edit_interior(self,mode):
+        if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
+        self.apply()
+        from cabin_ui import CabinEditor
+        self.cabin_editor=CabinEditor(self,mode)
     def save_project(self):
         self.apply();path=fd.asksaveasfilename(defaultextension='.utsvehicle')
         if path:Path(path).write_text(json.dumps(dict(car=self.car.get(),uid=self.uid.get(),parts=self.parts,settings=self.settings()),indent=2))
@@ -1223,6 +1249,8 @@ class Studio(App):
     def load_state(self,obj):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.engine_bay=deepcopy(s.get('engineBay',{}))
+        self.interior=deepcopy(s.get('interior',{}))
         self.collisionParts=deepcopy(s.get('collisionParts',{}))
         self.doors.current(s.get('doorCount',4))
         self.cabin.current(CABIN_MODES.index(s.get('cabin','stock')))

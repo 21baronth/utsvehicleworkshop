@@ -1,4 +1,36 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.16.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.18.0   |   Windows   |   Experimental
+
+## Version 0.18.0 — Edit engine bay
+
+Load the original game PAK and fit the body. Cut or fit a separate hood first for a more reliable clearance check. Open **Edit engine bay** from the web sidebar or the Windows toolbar.
+
+- **Generated** builds a compartment with a floor, firewall, side walls, raised wheel housings and radiator ledge.
+- **Stock donor** crops the compartment from a game body independently of the chassis. Try Hamster, Bear, Cobra, Farmer, Sparrow, Pickup or Wrangel. Trim donor around mounts cuts clearance around the engine families, battery and radiator. It affects only the donor insert and can leave gaps.
+- **Custom OBJ** fits a separate OBJ to the bay dimensions. Check orientation and reverse faces if needed. The project embeds the geometry source. The insert uses neutral game trim, with a limit of 8 MB and 20,000 triangles.
+
+Adjust floor center, length, width and height in cm. X points forward, Y right and Z up. Refit bay estimates the dimensions again. Optional lining adds a floor and walls to a donor or imported compartment. The tool adds geometry to the fixed body. It leaves existing geometry in place. Use Collision Workshop separately for collision.
+
+**Fit all mounts** replaces the three socket positions and rotations in the draft. The tool uses the selected template and checks the unscaled component dimensions. Drag an item from the list or select it and click. The gold ring shows the suggested mount. Overhead placement can snap to the compartment surface. Side view adjusts X and Z. Fine-tune XYZ and pitch, yaw and roll, then Preview. Apply updates the project, including Sockets. Remove shell keeps the current socket edits. Use Undo to revert a whole edit.
+
+Show or hide the engine, battery and radiator separately. VRUM and SATAMA switch the preview engine only. These meshes come from the local game archive and are never baked into the body. The editor shows the main meshes without accessories. Negative numbers indicate potential hood clipping. A dash means hidden or no matching samples. Red marks show possible surface crossings. Clearance samples the closed hood underside, or estimates the body surface when the hood is fused. It checks the insert and visible components, excluding other body details and gameplay motion. Inspect the result in Move and test in game.
+
+## Version 0.17.0 — Trunk lining and interior editor
+
+Load the original game PAK, then fit your body and panels first. On the web, look below Import model or ZIP. On Windows, use the top toolbar. Both tools save their changes in your project when you choose Apply.
+
+### Add trunk lining
+
+Start with the estimated rear compartment. Teal shows the floor and four walls in an overhead cutaway with the front facing up. Adjust the floor center, length, width and height in cm. X points forward, Y right and Z up. Use Floor only to close just the bottom. Preview, then Apply. Open the hatch in Move to check for gaps and wheel arch intersections. Refit after scaling a body.
+
+The open tub stays on the body when the hatch moves. It adds visual geometry. Inspect cargo collision separately in Collision Workshop.
+
+### Edit interior
+
+The fixed camera looks forward from between the seats. Adjust Editor camera to see around obstructions without changing the driving camera. Drag an item from the list or select it and click. The markers show pivots for the stock controls. Each item moves one existing component or assembly. Placing a shifter or handbrake restores it in Fit and hide trim mode. The radio moves the cassette socket as well.
+
+The gold ring indicates the original fitted mount. Drop near it to snap there. Elsewhere, the tool uses the nearest body surface in range. Use the factory depth plane when a mesh is missing or an obstruction gets in the way. Fine-tune XYZ in cm and choose Preview. Reset part restores automatic placement. Imported props baked into an OBJ remain in the mesh.
+
+Enter up to 24 letters, digits, dots, spaces or hyphens. Drag Dash name onto the passenger side. The backing strip aligns to the slope where possible. Adjust the letter height, relief depth and tilt, then Preview. Raised letters use body paint. The editor highlights the letters in gold for placement. Check the fit from outside as well.
 
 ## Version 0.16.0 — Smart Surface Cut
 

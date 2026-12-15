@@ -18,6 +18,7 @@ function frameUI(s){
  }
  select('Chassis layout / two axles',keys,keys.indexOf(s.frame||'Hamster'),(_,k)=>{let a=layouts[k];change([a.length,a.width,a.wheelbase,a.track],k)})
  ;['Shell length','Shell width','Wheelbase','Track width'].forEach((t,i)=>numbers(t+' (cm)',[dims[i]],([x])=>{dims[i]=x;change(dims,s.frame)}))
+ button(controls,'Edit engine bay',()=>openBay())
  select('Engine bay mounts',keys,keys.indexOf(s.bay||'Hamster'),(_,k)=>{
   s.bay=k;s.rotations||={}
   for(let [n,[v,r]] of Object.entries(layouts[k].bay)){s.sockets[n]=v.slice();s.rotations[n]=r.slice()}

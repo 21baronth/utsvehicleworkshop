@@ -1,0 +1,162 @@
+"""Desktop controls for the shared cabin and cargo editor."""
+import tkinter as tk
+from tkinter import ttk
+from copy import deepcopy
+from interior import editor,BADGE
+from fitting import cabin_layout
+
+class CabinEditor:
+    def __init__(self,app,mode):
+        self.app=app
+        self.mode=mode
+        self.draft=deepcopy(app.interior)
+        self.body=app.groups.get('Body',app.orig['Body'])
+        self.layout=cabin_layout(app.groups,app.settings())
+        self.selected='Radio'
+        self.trunk=mode=='trunk'
+        self.win=w=tk.Toplevel(app.root)
+        w.title('Trunk lining · front ↑' if self.trunk else 'Edit interior · fixed view between seats')
+        w.transient(app.root)
+        w.geometry('%dx%d'%(min(1260,w.winfo_screenwidth()-45),min(730,w.winfo_screenheight()-75)))
+        side=ttk.Frame(w,padding=10);side.pack(side='right',fill='y')
+        self.cv=tk.Canvas(w,bg='#10171c',highlightthickness=0)
+        self.cv.pack(fill='both',expand=True)
+        self.cv.bind('<Configure>',lambda e:self.draw())
+        self.fields={}
+        self.snap=tk.BooleanVar(value=True)
+        self.guide=tk.BooleanVar()
+        self.floor=tk.BooleanVar()
+        self.name=tk.StringVar(value=self.draft.get('name',''))
+        self.title=tk.StringVar()
+        self.note=tk.StringVar()
+        self.data=None
+        self.refresh()
+        def triple(key,caption):
+            opts={'textvariable':caption} if isinstance(caption,tk.StringVar) else {'text':caption}
+            ttk.Label(side,**opts).pack(anchor='w',pady=(6,1))
+            var=self.fields[key]=tk.StringVar()
+            ttk.Entry(side,textvariable=var,width=39).pack(fill='x')
+        def button(parent,title,fn):
+            return ttk.Button(parent,text=title,command=lambda:app.guard(fn))
+        if self.trunk:
+            ttk.Label(side,text='Overhead cutaway · front ↑',foreground='#ffbd73').pack()
+            triple('center','Floor center · X Y Z (cm)')
+            triple('size','Length / width / height (cm)')
+            ttk.Checkbutton(side,text='Floor only',variable=self.floor).pack(anchor='w')
+            button(side,'Refit to rear body',self.refit).pack(fill='x')
+        else:
+            grid=ttk.Frame(side);grid.pack(fill='x')
+            self.parts={}
+            for i,key in enumerate(self.data['parts']):
+                b=ttk.Label(grid,padding=6,width=18,cursor='hand2')
+                b.grid(row=i//2,column=i%2,padx=2,pady=2,sticky='ew')
+                b.bind('<ButtonRelease-1>',lambda e,k=key:app.guard(lambda:self.drop(e,k)))
+                self.parts[key]=b
+            self.cv.bind('<Button-1>',lambda e:app.guard(lambda:self.drop(e,self.selected)))
+            triple('pos',self.title)
+            ttk.Checkbutton(side,text='Snap near factory mount',variable=self.snap).pack(anchor='w')
+            ttk.Checkbutton(side,text='Use factory depth plane',variable=self.guide).pack(anchor='w')
+            ttk.Label(side,text='Raised dash name · A–Z, 0–9, hyphen, dot').pack(anchor='w')
+            ttk.Entry(side,textvariable=self.name).pack(fill='x')
+            triple('letter','Height / relief (cm) / tilt (°)')
+            triple('eye','Editor camera · X Y Z (cm)')
+        self.populate()
+        ttk.Label(side,textvariable=self.note,wraplength=290,foreground='#8bdaca').pack(anchor='w',pady=8)
+        actions=ttk.Frame(side);actions.pack(fill='x')
+        for i,(title,fn) in enumerate([('Remove lining' if self.trunk else 'Reset part',self.remove),
+                                      ('Preview',self.preview),('Cancel',w.destroy),('Apply',self.apply)]):
+            actions.columnconfigure(i%2,weight=1)
+            button(actions,title,fn).grid(row=i//2,column=i%2,padx=2,pady=3,sticky='ew')
+        w.grab_set()
+
+    def refit(self):
+        self.draft.pop('trunk',None)
+        self.refresh()
+
+    def remove(self):
+        if self.trunk:
+            self.draft.pop('trunk',None)
+            self.commit()
+        else:
+            self.read()
+            self.draft['mounts'].pop(self.selected,None)
+            if self.selected==BADGE:self.draft.pop('name',None);self.name.set('')
+            self.refresh()
+
+    def read(self):
+        from studio import vec
+        if self.trunk:self.draft['trunk']['floorOnly']=self.floor.get()
+        else:self.draft['name']=self.name.get().strip().upper()
+        for key,var in self.fields.items():
+            value=vec(var.get(),3)
+            if key=='pos':
+                if value!=self.data['pos']:self.draft['mounts'][self.selected]=value
+            elif self.trunk:self.draft['trunk'][key]=value
+            else:self.draft[key]=value
+
+    def populate(self):
+        from studio import fmt
+        r=self.data
+        if self.trunk:
+            self.floor.set(self.draft['trunk'].get('floorOnly',False))
+            for key,var in self.fields.items():var.set(fmt(self.draft['trunk'][key]))
+        else:
+            self.title.set(self.selected+' · X Y Z (cm)')
+            self.fields['pos'].set(fmt(r['pos']))
+            self.fields['eye'].set(fmt(self.draft.get('eye',r['camera'])))
+            self.fields['letter'].set(fmt(self.draft.get('letter',[4,.5,0])))
+            for key,b in self.parts.items():
+                b.configure(text=('● ' if key in self.draft['mounts'] else '')+key,
+                            background='#86582d' if key==self.selected else '#304753')
+
+    def drop(self,event,key):
+        self.read()
+        x=event.x_root-self.cv.winfo_rootx()
+        y=event.y_root-self.cv.winfo_rooty()
+        point=None
+        if 0<=x<self.cv.winfo_width() and 0<=y<self.cv.winfo_height():
+            point=[(x-self.left)/self.scale,(y-self.top)/self.scale]
+        self.refresh(point,key)
+
+    def refresh(self,click=None,key=None):
+        key=key or self.selected
+        self.data=editor(self.body,self.app.files,self.layout,self.draft,self.mode,key,click,self.snap.get(),self.guide.get())
+        self.selected=key
+        self.note.set(self.data['note'] or ('Teal shows the fixed lining. Geometry above the rim is hidden. Check in Move. Collision is separate.' if self.trunk else
+            'Drag a part or select and click. Markers show pivots. Gold ring = factory mount. Teal = placed.'))
+        if self.fields:self.populate()
+        self.draw()
+
+    def draw(self):
+        if not self.data:return
+        c=self.cv;c.delete('all')
+        w,h=c.winfo_width(),c.winfo_height()
+        if w<5:return
+        self.scale=k=min(w/920,h/560)
+        self.left=a=(w-920*k)/2;self.top=b=(h-560*k)/2
+        for _,col,pts in self.data['rows']:
+            c.create_polygon(*[v*k+(b if i%2 else a) for i,v in enumerate(pts)],fill=col,
+                             outline='#74dfca' if self.trunk and col=='#41928b' else '')
+        if self.trunk:return
+        x,y=self.data['origin'];x=a+x*k;y=b+y*k
+        if self.selected!=BADGE or not self.draft.get('name'):c.create_oval(x-13*k,y-13*k,x+13*k,y+13*k,outline='#ffbe75',width=2)
+        for key,x,y,placed in self.data['pins']:
+            if key==BADGE and self.draft.get('name'):continue
+            x=a+x*k;y=b+y*k
+            focus=key==self.selected
+            r=(7 if focus else 5)*k
+            c.create_oval(x-r,y-r,x+r,y+r,fill='#ffb452' if focus else '#47edc4' if placed else '#c2d2db')
+            if focus:c.create_text(x+12,y-15,text=key,anchor='w',fill='#ffbf75',font=('Segoe UI',11,'bold'))
+
+    def preview(self):
+        self.read()
+        self.refresh()
+
+    def apply(self):
+        self.preview()
+        self.commit()
+
+    def commit(self):
+        self.app.interior=self.draft
+        self.app.update()
+        self.win.destroy()

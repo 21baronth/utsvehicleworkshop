@@ -19,3 +19,32 @@ body.editing{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 body.editing>header{flex:none}
 body.editing .actions,body.editing>main{display:none}
 #collisionSpace{flex:1;min-height:0;overflow:auto}
+
+#editCabin,#addTrunk{margin:6px 0 0;text-align:left;color:#ffbf78}
+dialog.cabDialog{width:min(1320px,96vw);padding:20px}
+.cabTitle{font-size:17px;margin-bottom:15px;color:#97aeb8}
+.cabTitle b{color:#ffb766}
+#cabGrid{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:20px}
+#cabGrid canvas{display:block;width:100%;height:auto;cursor:crosshair;border-radius:8px}
+#cabForm{overflow:auto;max-height:70vh;padding-right:8px}
+#cabForm label{display:block;margin:8px 0;color:#c6d5de;font-size:13px}
+#cabForm input:not([type=checkbox]){width:100%;margin:4px 0 0;padding:7px}
+#cabForm .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#cabList{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#cabList button:not(.close){cursor:grab;font-size:13px;margin:0;padding:7px;text-align:left}
+#cabActions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+#cabActions button:not(.close){width:auto;margin:0}
+#cabNote{color:#acd4ce}
+@media(max-width:800px){#cabGrid{grid-template-columns:1fr}#cabForm{max-height:none}}
+
+#editBay{margin:6px 0 0;text-align:left;color:#ffbf78}
+#bayShow,.bayRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+#bayShow label{display:inline-flex;align-items:center;gap:4px}
+#bayShow select{width:auto;padding:5px}
+#bayReport{white-space:pre-line;color:#ffbe73}
+#bayNote{color:#a2d7ca}
+#cabForm .bayRow button:not(.close){width:auto;flex:1;padding:7px 3px;margin:0;font-size:13px}
+#cabForm select{width:100%;display:block;padding:7px;margin-top:4px}
+#bayParts button{cursor:grab}
+
+#cabForm [hidden]{display:none}

@@ -20,7 +20,15 @@ Path.open=patched
 palette=['#dc8844','#547984','#78878a','#ffefce','#e9913a','#e7ddd4','#d64e32','#495960','#afbabf']
 files=None
 cut_body=None
+cabin_source=None
+bay_source=None
 def preview_json(args):
+ if 'engineBay' in args:
+  if bay_source is None:raise ValueError('Load the body first.')
+  return json.dumps(engine_bay.editor(files,*bay_source,**args['engineBay']))
+ if 'interior' in args:
+  if cabin_source is None:raise ValueError('Load the body first.')
+  return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],**args['interior']))
  if cut_body is None:raise ValueError('Wait for the body to load.')
  if 'route' in args:
   from smart_cut import build
@@ -31,7 +39,7 @@ def preview_json(args):
  path=[]
  return json.dumps(dict(scene=preview_cut(cut_body,path=path,**args),path=path))
 def run(state,build=False):
- global files,cut_body
+ global files,cut_body,cabin_source,bay_source
  car=state['car']
  if files is None:files=stock_assets(Path('paks')/STOCK)
  orig={};positions={};coll=[]
@@ -94,6 +102,8 @@ def run(state,build=False):
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
+ bay_source=engine_bay.source(groups,orig,s)
+ cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s))
  cut_body=groups.get('Body') if editing or proposal else None
  visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
  scene=[['#489e9c',face,'Chassis'] for face in frame]

@@ -39,7 +39,7 @@ def sweep(veh,report,surface=False):
     print(len(results),'models passed,',sum(r[2] for r in results),'named panels')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.16.0.zip') as z:z.extractall(folder)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.18.0.zip') as z:z.extractall(folder)
         sys.path.insert(0,folder)
         args=[a for a in sys.argv[1:] if a!='--surface']
         sweep(Path(args[0]).resolve(),args[1] if len(args)>1 else None,'--surface' in sys.argv)

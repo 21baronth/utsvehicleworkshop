@@ -28,7 +28,12 @@ def stock_assets(path):
     required={ROOT+x+ext:None for x in stems for ext in ('.uasset','.uexp')}
     required[ROOT+SKIN['T_']+'.ubulk']=None
     from fitting import Assets,DONORS
-    return Assets(read_base_assets(path,required,select=lambda k: k.endswith(('.uasset','.uexp')) and Path(k).stem in DONORS))
+    from engine_bay import POWER
+    extras=DONORS|set(POWER.values())
+    data=read_base_assets(path,required,select=lambda k:k.endswith(('.uasset','.uexp')) and Path(k).stem in extras)
+    result=Assets({k:v for k,v in data.items() if Path(k).stem not in POWER.values()})
+    result.power={k:v for k,v in data.items() if Path(k).stem in POWER.values()}
+    return result
 
 def remap(p,paths):
     # Rename only cloned packages. The suspension and gas tank still use stock assets.
@@ -170,24 +175,37 @@ def door_sequence(p,disabled):
     replace_export(p,name,data)
 
 
-def fit_cabin(p,layout,mode):
+def fit_cabin(p,layout,mode,edit=None):
+    from interior import CONTROLS,BASE,TRIM,xyz
     from Build_SIERRA import property_tag
     drop=layout['drop']
-    if not drop and not layout['trim']:return
-    controls=('childMagnitola','childIgnition','childDashboardLamps','actorScaleSpeedometer',
-              'actorScaleFuel','meshBlinkButton','meshHeadlightButton','meshAdditionaLlightButton')
-    trim=('meshGearStick','meshHandbrake','SM_Veh_Attach_Handbrake_03')
-    for component in ('armInside','childSunVisorLeft','childSunVisorRight',*controls,*trim):
+    mounts=(edit or {}).get('mounts',{})
+    targets={v:xyz(mounts[k]) for k,v in CONTROLS.items() if k in mounts}
+    def stock(component):
+        return read_vector(p,export_bytes(p,component+'_GEN_VARIABLE'),'RelativeLocation')
+    if 'meshHandbrake' in targets:
+        targets[BASE]=[a+b-c for a,b,c in zip(targets['meshHandbrake'],stock(BASE),stock('meshHandbrake'))]
+    radio=targets.get('childMagnitola')
+    shift=[a-b for a,b in zip(radio,stock('childMagnitola'))] if radio else [0,0,-drop*.7]
+    if not targets and not drop and not layout['trim']:return shift
+    for component in ('armInside','childSunVisorLeft','childSunVisorRight',*CONTROLS.values(),BASE):
+        if component not in targets:
+            if not layout['trim'] and not drop:continue
+            if component=='childPedalModule':continue
         label=component+'_GEN_VARIABLE'
         data=export_bytes(p,label)
         tags=property_list(p,data)[0]
-        if component.startswith('childSunVisor'):
+        if component in targets:
+            if 'RelativeLocation' not in tags:raise ValueError('Missing mount '+component)
+            struct.pack_into('<fff',data,tags['RelativeLocation'].value,*targets[component])
+            if component in TRIM and 'bVisible' in tags:data[tags['bVisible'].start+24]=1
+        elif component.startswith('childSunVisor'):
             # Clear both references so a child actor cannot recreate the visor.
             for field in ('ChildActorClass','ChildActorTemplate'):
                 tag=tags[field]
                 if tag.end-tag.value!=4:raise ValueError('Unsupported visor component')
                 struct.pack_into('<i',data,tag.value,0)
-        elif component in trim:
+        elif component in TRIM:
             if mode!='minimal':continue
             if 'bVisible' in tags:data[tags['bVisible'].start+24]=0
             else:data=property_tag(p,'bVisible','BoolProperty',b'',bytes([0]))+data
@@ -197,6 +215,7 @@ def fit_cabin(p,layout,mode):
             delta=drop if component=='armInside' else drop*.7
             struct.pack_into('<f',data,tags['RelativeLocation'].value+8,pos[2]-delta)
         replace_export(p,label,data)
+    return shift
 
 
 def compile_car(files,car,uid,groups,settings):
@@ -207,6 +226,13 @@ def compile_car(files,car,uid,groups,settings):
     groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
     generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'))
+    from interior import decorate
+    edit=settings.get('interior',{})
+    if edit.get('name') or edit.get('trunk') or settings.get('engineBay'):
+        name=mesh_label(car,'Body')
+        import engine_bay
+        stock=groups.get('Body') or body_triangles(package(files,name)[1],name)
+        groups=engine_bay.decorate(files,decorate(groups,stock,settings),stock,settings)
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
     paths={}
     for k in files:
@@ -216,12 +242,13 @@ def compile_car(files,car,uid,groups,settings):
         if 'Hamster' not in source:raise ValueError('Unexpected vehicle asset: '+source)
         paths[source]=source.replace('Hamster',uid)
         if leaf(source)==GLASS:paths[source]=f'_CARS/{uid}/Meshes/SM_Car_{uid}_Windshield'
-    for source,target in paths.items():
+    # Resolve the radio displacement before editing its cassette socket.
+    for source,target in sorted(paths.items(),key=lambda item:leaf(item[0])!='CAR_Hamster'):
         label=leaf(source)
         _,p=package(files,label)
         if label=='CAR_Hamster':
             door_sequence(p,disabled)
-            fit_cabin(p,layout,settings.get('cabin','stock'))
+            cassette=fit_cabin(p,layout,settings.get('cabin','stock'),edit)
             tune(p,settings)
             identify(p,uid)
         if label.startswith('SM_'):
@@ -236,7 +263,8 @@ def compile_car(files,car,uid,groups,settings):
                     if not v:continue
                     if n.startswith('Wheel'):v=wheel(v,n[-2:],settings)
                     v=settings.get('sockets',{}).get(n,v)
-                    if n in ('socSteeringWheel','socCassette'):
+                    if n=='socCassette':v=[a+b for a,b in zip(v,cassette)]
+                    if n=='socSteeringWheel':
                         v=[v[0],v[1],v[2]-layout['drop']*.7]
                     struct.pack_into('<fff',p.exports,start+property_list(p,d)[0]['RelativeLocation'].value,*v)
                     if n in ('socEngine','socAccum','socRadiator') and n in settings.get('rotations',{}):
@@ -266,7 +294,10 @@ def export(files,car,uid,groups,settings,dest,paks=PAKS):
     out=compile_car(files,car,uid,groups,settings)
     key=settings.get('key','F7')
     used=merge(paks,uid,key,out,settings.get('active',False))
-    out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings={k:v for k,v in settings.items() if k!='skin'},mods=used)).encode()
+    manifest={k:v for k,v in settings.items() if k!='skin'}
+    if manifest.get('engineBay'):
+        manifest['engineBay']={k:v for k,v in manifest['engineBay'].items() if k!='source'}
+    out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings=manifest,mods=used)).encode()
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         path=Path(tmp)/'check.pak';path.write_bytes(make_patch_pak(out))
         f=read_pak(path);assert f==out
