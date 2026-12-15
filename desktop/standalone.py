@@ -189,6 +189,9 @@ def compile_car(files,car,uid,groups,settings):
         remap(p,paths)
         if label.startswith('SM_') and 'BodySetup' in p.names:fix_physics_bulk_offset(p)
         put(out,ROOT+target,p)
+    if settings.get('collisionParts'):
+        from vehicle_collision import apply_overrides
+        apply_overrides(out,uid,settings)
     return out
 def export(files,car,uid,groups,settings,dest,paks=PAKS):
     out=compile_car(files,car,uid,groups,settings)

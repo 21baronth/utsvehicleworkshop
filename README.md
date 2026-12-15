@@ -1,6 +1,16 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.9.2. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.10.0. Experimental. Test on a backup save.
+
+## Version 0.10.0 — Collision Workshop
+
+Open Boxes, select the body, a door, hood, hatch (DoorTrunk) or windshield, then choose Open Collision Workshop. The editor works on the fitted component in local coordinates. Add boxes, spheres or capsules, edit hull transforms, move and resize shapes, set interaction and mass flags, or generate boxes from the mesh. Lock protects a shape from bulk edits and hides it in the shape editor. It still exports. Use NoCollision to disable it.
+
+Apply to vehicle replaces that component's entire collision layout, including generated and manual boxes. Cancel discards the pending edit. Use Move with the collision overlay to inspect articulation. The outlines show enabled shapes, including locked ones. Shape colors indicate combined (teal), query (blue) or physics (gold) modes. The preview is geometric and does not simulate game physics.
+
+Save the vehicle project after applying. Each component can be reset independently to the current generation settings. If geometry changes, export stops until you review and reapply or reset the affected component. Shape projects require the same compiled asset and fingerprint. Vehicle export writes a single PAK and checks the edited shapes against the rebuilt meshes.
+
+On Windows install the collision tools with python -m pip install Pillow numpy scipy. Native convex cooking also needs the game's PhysX DLLs. Select the game installation under Source if necessary. Browser generation uses the local mesh and a downloaded Python runtime. It supports existing hull transforms, box merging and simplification. Creating new convex hulls requires Windows.
 
 ## Version 0.9.2
 
@@ -108,7 +118,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.9.2.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.0.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

@@ -1,3 +1,4 @@
+import vehicle_collision as vc
 from standalone import *
 from motion import DETAIL,SWING,angle
 from fitting import BAY,choices,fit_parts,chassis
@@ -54,8 +55,8 @@ class Studio(App):
     def __init__(self,r,files,paks=PAKS):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
-        self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.9.2")
+        self.skin='';self.image=None;self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.10.0")
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -75,7 +76,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,"Baron's Vehicle Workshop - Under the Sand Edition   /   0.9.2")
+        label(left,"Baron's Vehicle Workshop - Under the Sand Edition   /   0.10.0")
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -103,6 +104,12 @@ class Studio(App):
         label(b,'The gold marker shows the active socket.\nWheel positions follow Tune settings.')
         label(c,'Automatic collision / fitted parts')
         self.detail=combo(c,list(DETAIL),self.refresh)
+        self.cpart=combo(c,PARTS,self.collision_status)
+        button(c,'Open Collision Workshop',self.edit_collision,'Build.TButton')
+        self.cstatus=ttk.Button(c,command=self.reset_collision)
+        self.cstatus.pack(fill='x')
+        self.manual=c=ttk.Frame(c)
+        c.pack(fill='x')
         label(c,'Manual body boxes')
         self.box=combo(c,[],self.box_read)
         self.bfields=[]
@@ -176,7 +183,7 @@ class Studio(App):
         button(motion,'Close all',lambda:self.all_pose(0))
         self.play_button=ttk.Button(motion,text='Play cycle',command=self.play)
         self.play_button.pack(fill='x',pady=3)
-        ttk.Checkbutton(motion,text='Show collision boxes',variable=self.overlay,command=self.draw).pack(anchor='w')
+        ttk.Checkbutton(motion,text='Show collision shapes',variable=self.overlay,command=self.draw).pack(anchor='w')
         button(motion,'Check body clearance',self.check_clearance)
         self.contact=ttk.Label(motion,wraplength=300);self.contact.pack(anchor='w')
         label(motion,'Preview only. Panels reload closed in game.')
@@ -294,7 +301,7 @@ class Studio(App):
             self.marker=(event.x,event.y,key,self.positions[key][:])
             return
         if tab not in (1,2):return
-        points=self.positions if tab==1 else {i:b[0] for i,b in enumerate(self.collision)}
+        points=self.positions if tab==1 else {} if 'Body' in self.collisionParts else {i:b[0] for i,b in enumerate(self.collision)}
         def dist(k):
             x,y,_=self.project(points[k])
             return math.hypot(event.x-x,event.y-y)
@@ -540,7 +547,7 @@ class Studio(App):
         if self.trace is not None:return
         if tab==6:anchor=self.positions[ANCHOR[self.panel.get()]]
         elif tab==1:anchor=self.positions.get(self.socket.get())
-        elif tab==2 and 0<=self.box.current()<len(self.collision):anchor=self.collision[self.box.current()][0]
+        elif tab==2 and "Body" not in self.collisionParts and 0<=self.box.current()<len(self.collision):anchor=self.collision[self.box.current()][0]
         else:return
         if anchor is None:return
         x,y,_=self.project(anchor)
@@ -680,7 +687,7 @@ class Studio(App):
         self.project_past.clear();self.project_future.clear();self.current_edit=None
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
-        self.parts={};self.cache={};self.orig={};self.marker=None
+        self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
         self.stop_play();self.detail.set('Balanced')
         for v in self.opening.values():v.set(0)
         self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
@@ -801,11 +808,40 @@ class Studio(App):
     def box_new(self):self.collision.append([[0,0,90],[50,50,30],[0,0,0]]);self.box_list(len(self.collision)-1);self.checkpoint()
     def box_delete(self):
         if self.collision:self.collision.pop(self.box.current());self.box_list(0);self.checkpoint()
+    def collision_status(self):
+        saved=self.collisionParts.get(self.cpart.get())
+        self.cstatus.config(text=('Reset '+str(len(saved['shapes']))+' custom shapes') if saved else 'Using base collision',state='normal' if saved else 'disabled')
+        if 'Body' in self.collisionParts:self.manual.pack_forget()
+        else:self.manual.pack(fill='x')
+
+    def reset_collision(self):
+        self.collisionParts.pop(self.cpart.get(),None)
+        self.update()
+
+    def edit_collision(self):
+        try:
+            from cw.integrated import VehicleEditor
+            import numpy
+        except ImportError as err:
+            raise ValueError('Install Collision Workshop dependencies with python -m pip install Pillow numpy scipy') from err
+        if self.trace is not None:raise ValueError('Finish the cut first.')
+        self.update()
+        part=self.cpart.get()
+        doc=vc.open_document(self.files,self.car.get(),self.uid.get(),self.groups,self.settings(),part)
+        def commit(data):
+            self.collisionParts[part]=data
+            self.update()
+        window=tk.Toplevel(self.root)
+        try:return VehicleEditor(window,doc,part,self.collisionParts.get(part),commit)
+        except Exception:
+            window.destroy()
+            raise
+
     def settings(self):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
-        return dict(s,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -866,6 +902,9 @@ class Studio(App):
         fit_parts(self.files,self.orig,self.groups,settings,ANCHOR,rotated,separated)
         self.named_parts=set(separated or {})
         self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit)
+        self.custom_preview=vc.overlay(self.collisionParts)
+        for key in self.collisionParts:self.generated.pop(key,None)
+        self.collision_status()
         self.ranges={};self.scene=[];self.colors={}
         tab=self.tabs.index('current')
         view=self.preview.get()
@@ -888,7 +927,9 @@ class Studio(App):
                     self.scene.append((color,tuple(tuple(x+y for x,y in zip(t[0],offset)) for t in tri)))
             self.ranges[part]=range(first,len(self.scene))
         self.closed=self.scene
-        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)+sum(map(len,self.generated.values()))))
+        count=sum(map(len,self.generated.values()))+sum(map(len,self.custom_preview.values()))
+        if 'Body' not in self.collisionParts:count+=len(self.collision)
+        self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.scene),len(self.parts),count))
         self.pose();self.checkpoint()
     def draw(self,fast=False):
         if self.trace is None:self.cutbar.pack_forget()
@@ -945,7 +986,13 @@ class Studio(App):
                     for i in range(8):
                         for bit in (1,2,4):
                             if not i&bit:c.create_line(*points[i],*points[i+bit],fill='#50d8cd')
-            for j,(v,dim,r) in enumerate(self.collision):
+            for name,items in self.custom_preview.items():
+                pivot=self.positions[ANCHOR[name]] if name!='Body' else (0,0,0)
+                r=self.transforms.get(name)
+                for color,pts in items:
+                    poly=vc.outline([tuple(proj(tuple(x+y for x,y in zip(rotated(q,r) if r else q,pivot)))[:2]) for q in pts])
+                    if len(poly)>=3:c.create_polygon(poly,fill='',outline=color,width=2)
+            for j,(v,dim,r) in enumerate([] if 'Body' in self.collisionParts else self.collision):
                 active=j==self.box.current()
                 x,y,_=proj(v)
                 c.create_oval(x-4,y-4,x+4,y+4,fill='#ffbe51' if active else '#6cacaf')
@@ -981,6 +1028,7 @@ class Studio(App):
     def load_state(self,obj):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.collisionParts=deepcopy(s.get('collisionParts',{}))
         self.detail.set(s.get('autoCollision','Stock'))
         self.align.set(s.get('align',False));self.named.set(s.get('named',False));self.fit=s.get('fit',{});self.shell=s.get('shell',[100,100]);self.rotations.update(s.get('rotations',{}))
         self.frame=s.get('frame','Hamster');self.bay_name=s.get('bay','Hamster')

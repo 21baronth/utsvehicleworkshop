@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./web/icon.svg">
+<title>Collision Workshop · UNDER the SAND</title>
+<link rel="stylesheet" href="./web/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#70e1c2" stroke-width="2.2" stroke-linejoin="round"><path d="M18 2 33 10.5V26L18 34 3 26V10.5Z M3 10.5 18 19 33 10.5 M18 19V34"/><path d="m11 15 14-9 M11 15v7l7 4" /></svg><div>Collision Workshop<small>UNDER THE SAND</small></div></div>
+  <div class="history"><button data-i="undo" id="undo" title="Undo (Ctrl+Z)"></button><button data-i="redo" id="redo" title="Redo (Ctrl+Y)"></button></div>
+  <div class="files"><button id="import" data-i="folder">Open PAK</button><button id="project" data-i="file">Open project</button><button id="save" data-i="save">Save project</button><button class="primary" id="export" data-i="download">Export PAK</button><button id="help" data-i="help" title="Help and shortcuts"></button></div>
+</header>
+<main>
+  <aside id="left">
+    <div class="vehicle"><div class="caption">Vehicle</div>
+      <button id="vehicle" data-i="truck"><span id="vehicleName">Dune pickup</span><i data-i="chevron"></i></button>
+      <div id="source">Sample vehicle</div>
+    </div>
+    <div class="partsHead"><h2>Collision parts <span id="count"></span></h2><button id="add" data-i="plus" title="Add collision part"></button></div>
+    <div class="search"><i data-i="search"></i><input id="filter" placeholder="Find a part" aria-label="Find a part" type="search"></div>
+    <div id="parts"></div>
+    <div class="toolrow"><button id="tools" data-i="tools">Collision tools <i data-i="chevron"></i></button></div>
+  </aside>
+  <section id="stage">
+    <div id="viewport" tabindex="0" aria-label="3D vehicle editor"></div>
+    <div class="views"><div class="segment" id="views"><button class="on" data-view="orbit" data-i="cube">Orbit</button><button data-view="top">Top</button><button data-view="side">Side</button><button data-view="front">Front</button></div>
+    <div class="segment"><button data-i="fit" id="fit" title="Fit vehicle (F)"></button><button data-i="focus" id="focus" title="Focus selected part"></button><button data-i="layers" id="display" title="Display settings"></button></div></div>
+    <div id="axis"></div>
+    <div id="guide">Drag a part to move <b>·</b> Shift to lock axis <b>·</b> Scroll to zoom</div>
+    <div id="notice" role="status"></div>
+  </section>
+  <aside id="right">
+    <div class="insHead"><h2>Inspector</h2><div class="row"><button id="duplicate" data-i="copy" title="Duplicate (Ctrl+D)"></button><button id="remove" data-i="trash" title="Remove (Delete)"></button></div></div>
+    <div id="inspector"></div>
+  </aside>
+</main>
+<footer><span class="dot"></span><span id="status">Ready</span><span id="stats"></span><span id="privacy" data-i="shield">Local file processing</span></footer>
+<div id="menu" hidden></div>
+<dialog id="dialog"><div class="row heading"><h2 id="title"></h2><button data-i="close" id="close" title="Close"></button></div><div id="content"></div></dialog>
+<div id="busy" hidden><div class="loading"><div class="spinner"></div><span id="activity"></span></div></div>
+<input id="paks" type="file" accept=".pak" multiple hidden><input id="folder" type="file" webkitdirectory multiple hidden><input id="json" type="file" accept=".json" hidden>
+<script type="module" src="./web/app.js"></script>
+</body></html>

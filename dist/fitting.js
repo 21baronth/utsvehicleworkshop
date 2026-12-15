@@ -1,5 +1,5 @@
 let layouts,donors,trace=null,placement=null
-const hinges=['','socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor']
+const hinges=['','socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor','socWindshield']
 const bayKeys=['socEngine','socAccum','socRadiator']
 function frameUI(s){
  assemblyUI()

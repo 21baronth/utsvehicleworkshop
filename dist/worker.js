@@ -5,10 +5,10 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.9.2.zip')
+ const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.0.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
- p.runPython(await (await fetch('./bridge.py?v=0.9.2')).text())
+ p.runPython(await (await fetch('./bridge.py?v=0.10.0')).text())
  return p
 }
 onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{

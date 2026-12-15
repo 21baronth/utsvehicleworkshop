@@ -59,6 +59,10 @@ def run(state,build=False):
  if editing:
   preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
  fit_parts(files,orig,groups,preview_settings,ANCHOR,rotated,separated)
+ if state.get('collisionEdit'):
+  part=state['collisionEdit']
+  doc=vc.open_document(files,car,state['uid'],groups,s,part)
+  return json.dumps(dict(cw=vc.edit_data(doc,s.get('collisionParts',{}).get(part))))
  op=state.pop('panelAction',None)
  proposal=None
  note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated)) if state.get('checkClearance') else ''
@@ -101,4 +105,6 @@ def run(state,build=False):
     else:col=palette[k]
     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'))
- return json.dumps(dict(contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ custom=vc.overlay(s.get('collisionParts',{}))
+ for key in custom:auto.pop(key,None)
+ return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

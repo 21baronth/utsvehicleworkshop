@@ -1,5 +1,5 @@
 // Preview pose is intentionally separate from the saved project and worker state.
-let contactNote='',travel={},automatic={},motionSpec={},animation=null
+let contactNote='',travel={},customCollision={},automatic={},motionSpec={},animation=null
 function pauseMotion(){
  if(animation!==null)cancelAnimationFrame(animation)
  animation=null
@@ -50,6 +50,28 @@ function hingeTransform(key){
 }
 function drawCollision(proj,path,poses){
  if(tab!==2&&!(tab===6&&overlay))return
+ for(const [key,items] of Object.entries(customCollision)){
+  const pivot=key==='Body'?[0,0,0]:state.settings.sockets[hinges[parts.indexOf(key)]]
+  for(const [color,vertices] of items){
+   const pts=vertices.map(v=>{
+    const p=v.map((x,i)=>x+pivot[i])
+    return proj(poses[key]?poses[key](p):p)
+   }).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+   function side(points){
+    const h=[]
+    for(const p of points){
+     while(h.length>1){
+      const a=h.at(-2),b=h.at(-1)
+      if((b[0]-a[0])*(p[1]-a[1])>(b[1]-a[1])*(p[0]-a[0]))break
+      h.pop()
+     }
+     h.push(p)
+    }
+    return h.slice(0,-1)
+   }
+   if(pts.length>2)path([...side(pts),...side(pts.reverse())],null,color)
+  }
+ }
  for(let [key,items] of Object.entries(automatic)){
   let pivot=key==='Body'?[0,0,0]:state.settings.sockets[hinges[parts.indexOf(key)]]
   for(let [v,d] of items){
