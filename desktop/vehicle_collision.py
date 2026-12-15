@@ -1,6 +1,7 @@
 """Bind Collision Workshop documents to the final, component-local cooked meshes."""
 import hashlib, json, math
 from copy import deepcopy
+from fitting import inactive_doors
 from pathlib import Path
 from cw.collision_core import Document, shape_points, quaternion, rotate
 
@@ -58,6 +59,7 @@ def edit_data(doc,saved):
 
 def apply_overrides(out,uid,settings):
     for part,saved in settings.get('collisionParts',{}).items():
+        if part in inactive_doors(settings):continue
         doc=document(out,uid,part)
         if saved['geometry']!=doc.geometry:
             raise ValueError(part+' geometry changed. Review and apply its Collision Workshop edits or reset that component.')
@@ -110,6 +112,7 @@ def outline(points):
 
 def open_document(files,car,uid,groups,settings,part):
     from standalone import compile_car
+    if part in inactive_doors(settings):raise ValueError("Enable this door in Frame first.")
     out=compile_car(files,car,uid,groups,dict(settings,collisionParts={}))
     doc=document(out,uid,part)
     # fit_collision writes generated boxes first, followed by manual additions.
@@ -122,6 +125,7 @@ def open_document(files,car,uid,groups,settings,part):
         # Reference outlines are deliberately separate from editable/exported body shapes.
         from studio import ANCHOR
         for name in PARTS[1:]:
+            if name in inactive_doors(settings):continue
             override=settings.get('collisionParts',{}).get(name)
             if not override and name not in groups:continue
             pivot=settings.get('sockets',{}).get(ANCHOR[name])

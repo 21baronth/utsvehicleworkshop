@@ -36,7 +36,7 @@ def check(path):
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        archive=Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.14.0.zip'
+        archive=Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.16.0.zip'
         with zipfile.ZipFile(archive) as zipped:zipped.extractall(folder)
         sys.path.insert(0,folder)
         check(Path(sys.argv[1]))

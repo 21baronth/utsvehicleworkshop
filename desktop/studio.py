@@ -38,7 +38,7 @@ def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracin
     """Return visible meshes and a separate reference layer. Never edit export groups."""
     if tracing:return {'Body':groups.get('Body',obj.orig['Body'])},[]
     if view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab):
-        return {k:groups.get(k,v) for k,v in obj.orig.items()},[]
+        return {k:groups.get(k,v) for k,v in obj.orig.items() if k not in inactive_doors(s)},[]
     frame=[] if view=='Custom only' else chassis(files,s)
     if view=='Chassis only':return {},frame
     visible=set(parts)|set(s.get('fit',{}))|set(separated or {})
@@ -56,7 +56,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.14.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.16.0")
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(5,8),background='#253b47')
@@ -103,6 +103,7 @@ class Studio(App):
         self.texture_on=tk.BooleanVar(value=True)
         ttk.Checkbutton(a,text='Apply loaded texture to UVs',variable=self.texture_on,command=self.refresh).pack(anchor='w')
         ttk.Checkbutton(a,text='Show selected part only',variable=self.isolate,command=self.refresh).pack(anchor='w')
+        button(a,'Side doors and cabin → Frame',lambda:self.tabs.select(5))
         self.socket=combo(b,[],self.socket_read)
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
         label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
@@ -141,6 +142,11 @@ class Studio(App):
         label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
         button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
         rig=ttk.Frame(self.tabs,padding=7);self.tabs.add(rig,text='Frame')
+        label(rig,'Side doors / cabin')
+        self.doors=combo(rig,DOOR_LABELS,self.update)
+        self.cabin=combo(rig,CABIN_LABELS,self.update)
+        self.cabin_note=ttk.Label(rig,wraplength=285)
+        self.cabin_note.pack(anchor='w')
         label(rig,'Chassis layout / two axles')
         self.base=combo(rig,list(files.layouts),self.base_read)
         label(rig,'Shell length / width (cm)')
@@ -155,7 +161,7 @@ class Studio(App):
         ttk.Checkbutton(rig,text='Split named parts / omit wheels',variable=self.named,command=self.refresh).pack(anchor='w')
         self.align=tk.BooleanVar()
         ttk.Checkbutton(rig,text='Align to named wheel centers',variable=self.align,command=self.refresh).pack(anchor='w')
-        label(rig,'Check fitted collision in Collision.')
+
         panel=ttk.Frame(self.tabs,padding=7);self.tabs.add(panel,text='Fit')
         self.panel=combo(panel,PARTS[1:-1],self.read_panel)
         self.source=combo(panel,[],lambda:None)
@@ -174,7 +180,7 @@ class Studio(App):
         ttk.Checkbutton(panel,text='Add 1.5 cm interior lining',variable=self.lining).pack(anchor='w')
         label(panel,'Click edges to insert. Right-drag to orbit during cuts.')
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
-        self.opening={};self.readouts={};self.play_id=None
+        self.sliders={};self.opening={};self.readouts={};self.play_id=None
         self.overlay=tk.BooleanVar()
         label(motion,'Preview opening / closed meshes export')
         for part,title in zip(SWING,['Front left','Front right','Rear left','Rear right','Hood','Hatch']):
@@ -184,6 +190,7 @@ class Studio(App):
             self.readouts[part]=ttk.Label(line,width=6)
             self.readouts[part].pack(side='right')
             slider=ttk.Scale(line,from_=0,to=100,variable=self.opening[part],command=lambda v:self.pose(True))
+            self.sliders[part]=slider
             slider.pack(fill='x',expand=True);slider.bind('<ButtonRelease-1>',lambda e:self.pose())
             slider.bind('<ButtonPress-1>',lambda e:self.stop_play())
         button(motion,'Open all',lambda:self.all_pose(100))
@@ -287,7 +294,7 @@ class Studio(App):
         moving=self.tabs.index('current')==7
         self.transforms={}
         for part,value in self.opening.items():
-            amount=value.get() if moving else 0
+            amount=value.get() if moving and self.sliders[part].instate(['!disabled']) else 0
             self.readouts[part].configure(text='%d°'%round(abs(SWING[part][1])*amount/100))
             if amount:self.transforms[part]=angle(part,amount)
         if not self.transforms:self.scene=self.closed
@@ -311,7 +318,7 @@ class Studio(App):
             self.marker=(event.x,event.y,key,self.positions[key][:])
             return
         if tab not in (1,2):return
-        points=self.positions if tab==1 else {} if 'Body' in self.collisionParts else {i:b[0] for i,b in enumerate(self.collision)}
+        points={k:v for k,v in self.positions.items() if k not in self.off_mounts} if tab==1 else {} if 'Body' in self.collisionParts else {i:b[0] for i,b in enumerate(self.collision)}
         def dist(k):
             x,y,_=self.project(points[k])
             return math.hypot(event.x-x,event.y-y)
@@ -431,7 +438,8 @@ class Studio(App):
         item=self.fit.get(self.panel.get(),{})
         self.set(self.gap,item.get('gap',0));self.follow.set(item.get('follow',False))
         self.surface=deepcopy(item.get('surface',dict(loop=[],include=[],exclude=[])))
-        self.cut_tool.current(0)
+        self.cut_tool.current(5 if self.surface.get('smart') else 0)
+        self.smart_controls()
         self.trace=deepcopy(item.get('outline',[]));self.draft='originalPivot' in item
         self.skin_points={};self.past=[];self.future=[]
         self.cut_view();self.update();self.c.focus_set()
@@ -455,10 +463,19 @@ class Studio(App):
         advanced=ttk.Frame(self.cutbar);advanced.pack(fill='x')
         surface=ttk.Frame(self.cutbar);surface.pack(fill='x')
         tools=ttk.Frame(self.cutbar);tools.pack(fill='x')
-        self.cut_tool=ttk.Combobox(tools,state='readonly',width=17,values=['Outline','3D surface trace','Include face','Exclude face','Restore face'])
+        self.cut_tool=ttk.Combobox(tools,state='readonly',width=17,values=['Outline','3D surface trace','Include face','Exclude face','Restore face','Smart Surface Cut','Select interior'])
         self.cut_tool.current(0);self.cut_tool.pack(side='left')
         self.cut_tool.bind('<<ComboboxSelected>>',lambda e:self.tool_changed())
-        for label,fields in [('Clear 3D',('loop',)),('Clear faces',('include','exclude'))]:
+        self.smart_bar=ttk.Frame(self.cutbar)
+        ttk.Label(self.smart_bar,text='Edge snap').pack(side='left')
+        self.smart_snap=ttk.Combobox(self.smart_bar,state='readonly',width=7,values=['Off','4 px','8 px','16 px'])
+        self.smart_snap.current(2);self.smart_snap.pack(side='left',padx=5)
+        ttk.Label(self.smart_bar,text='Seams and creases').pack(side='left')
+        self.preference=ttk.Combobox(self.smart_bar,state='readonly',width=10,values=['Off','Balanced','Strong'])
+        self.preference.current(1);self.preference.pack(side='left',padx=5)
+        self.preference.bind('<<ComboboxSelected>>',self.smart_preference)
+        ttk.Button(self.smart_bar,text='Use smaller side',command=lambda:self.clear_surface(('inside',))).pack(side='left')
+        for label,fields in [('Clear 3D',('loop','sources')),('Clear faces',('include','exclude'))]:
             ttk.Button(tools,text=label,command=lambda keys=fields:self.clear_surface(keys)).pack(side='left')
         self.face_count=ttk.Label(tools);self.face_count.pack(side='left',padx=4)
         ttk.Button(surface,text='Find seams',command=self.find_seams).pack(side='left')
@@ -482,18 +499,47 @@ class Studio(App):
         self.c.bind('<Button-2>',self.pan_start)
         self.c.bind('<B2-Motion>',self.pan_move)
         self.c.bind('<ButtonRelease-2>',lambda e:self.draw())
+    def smart_controls(self):
+        self.preference.current((0,.65,1).index(self.surface.get('strength',.65)))
+        if self.cut_tool.current() in (5,6):self.smart_bar.pack(fill='x')
+        else:self.smart_bar.pack_forget()
+    def smart_preference(self,e):
+        self.remember()
+        self.surface['strength']=(0,.65,1)[self.preference.current()]
+        self.draw()
     def tool_changed(self):
+        self.smart_controls()
         self.vertex=None
         self.draw()
-        self.guide.configure(text=('Drag outline corners','Click vertices around the bend. The loop closes automatically.','Click a face to move it with the panel','Click a face to leave it on the body','Click to remove a face override')[self.cut_tool.current()]+' · Right-drag to orbit')
+        self.guide.configure(text=('Drag outline corners','Click vertices around the bend. The loop closes automatically.','Click a face to move it with the panel','Click a face to leave it on the body','Click to remove a face override','Click around the panel. Gold previews the path. The loop closes automatically.','Click inside the area to move, away from the border.')[self.cut_tool.current()]+' · Right-drag to orbit')
     def clear_surface(self,keys):
         self.remember()
-        for key in keys:self.surface[key]=[]
+        for key in keys:
+            if key!='inside':self.surface[key]=[]
+        if 'loop' in keys or 'inside' in keys:self.surface.pop('inside',None)
+        if 'loop' in keys:self.surface.pop('smart',None)
         self.draw()
     def clear_hover(self,e=None):
         if self.hover_job is not None:self.root.after_cancel(self.hover_job)
         self.hover_job=None
         self.c.delete('face-hover')
+    def smart_point(self,e,face):
+        point=self.hit_point
+        snap=(0,4,8,16)[self.smart_snap.current()]
+        if self.cut_tool.current()==6 or not snap:return point
+        projected=[self.project(v)[:2] for v in face]
+        cursor=(e.x,e.y)
+        n=min(range(3),key=lambda k:math.dist(projected[k],cursor))
+        if math.dist(projected[n],cursor)<=snap:return face[n]
+        for i,(x,y) in enumerate(projected):
+            u,v=projected[i-1]
+            dx,dy=u-x,v-y
+            t=max(0,min(1,((e.x-x)*dx+(e.y-y)*dy)/max(1e-10,dx*dx+dy*dy)))
+            d=math.dist((x+t*dx,y+t*dy),cursor)
+            if d<snap:
+                snap=d
+                point=[a+t*(b-a) for a,b in zip(face[i],face[i-1])]
+        return point
     def hover_surface(self,e):
         self.clear_hover()
         if self.trace is None or not self.cut_tool.current() or e.state&0x700:return
@@ -505,7 +551,19 @@ class Studio(App):
             points=[self.project(p)[:2] for p in face]
             color={2:'#26ffb0',3:'#ff796a'}.get(self.cut_tool.current(),'#90dfff')
             self.c.create_polygon(points,outline=color,fill='',width=2,tags='face-hover')
-            if self.cut_tool.current()==1:
+            if self.cut_tool.current() in (5,6):
+                point=self.smart_point(e,face)
+                x,y=self.project(point)[:2]
+                s=self.surface
+                if self.cut_tool.current()==5 and s.get('smart') and s['loop']:
+                    from smart_cut import build
+                    try:
+                        route=build(self.groups['Body'],dict(loop=[s['loop'][-1],point],
+                            sources=[s['sources'][-1],face],strength=s.get('strength',.65)),preview=True)
+                        self.c.create_line([self.project(v)[:2] for v in route],fill='#ffcf64',width=3,tags='face-hover')
+                    except ValueError:color='#ff796a'
+                self.c.create_oval(x-6,y-6,x+6,y+6,outline='white',fill=color,tags='face-hover')
+            elif self.cut_tool.current()==1:
                 x,y=min(points,key=lambda p:math.dist(p,(e.x,e.y)))
                 self.c.create_oval(x-6,y-6,x+6,y+6,outline='white',fill='#2798e3',tags='face-hover')
         self.hover_job=self.root.after(55,show)
@@ -516,12 +574,21 @@ class Studio(App):
             self.guide.configure(text='Click a visible body triangle');return
         self.vertex=None
         tool=self.cut_tool.current()
-        if tool==1:
-            point=vertex_key(min(face,key=lambda p:math.dist(self.project(p)[:2],(e.x,e.y))))
+        if tool==6:
+            if len(self.surface['loop'])<3:
+                self.guide.configure(text='Trace a 3D loop first');return
+            self.remember();self.surface['inside']=self.hit_point
+        elif tool in (1,5):
+            if self.surface['loop'] and bool(self.surface.get('smart'))!=(tool==5):
+                self.guide.configure(text='Clear 3D before switching trace types');return
+            point=self.smart_point(e,face) if tool==5 else vertex_key(min(face,key=lambda p:math.dist(self.project(p)[:2],(e.x,e.y))))
             loop=self.surface['loop']
             if len(loop)>=128 or point in map(tuple,loop):
                 self.guide.configure(text='Pick up to 128 distinct vertices. The loop closes automatically.');return
             self.remember();loop.append(point)
+            self.surface.pop('inside',None)
+            self.surface['smart']=tool==5
+            if tool==5:self.surface.setdefault('sources',[]).append(face)
         else:
             self.remember()
             key=face_key(face)
@@ -561,7 +628,7 @@ class Studio(App):
             src,dest=(self.past,self.future) if cmd=='Undo' else (self.future,self.past)
             if not src:return
             dest.append((self.trace,self.vertex,self.draft,self.surface))
-            self.trace,self.vertex,self.draft,self.surface=src.pop()
+            self.trace,self.vertex,self.draft,self.surface=src.pop();self.smart_controls()
         elif cmd=='Copy':
             if self.trace:self.clip_outline=deepcopy(self.trace)
             self.count_label.configure(text='Copied' if self.trace else 'No points')
@@ -584,8 +651,10 @@ class Studio(App):
             if not outline or opposite==name:
                 self.count_label.configure(text='Cut the opposite door first');return
             self.remember();self.trace=deepcopy(outline);self.vertex=None;self.draft=True
-        elif cmd=='Delete' and self.cut_tool.current()==1 and self.surface['loop']:
+        elif cmd=='Delete' and self.cut_tool.current() in (1,5) and self.surface['loop']:
             self.remember();self.surface['loop'].pop()
+            if self.surface.get('sources'):self.surface['sources'].pop()
+            self.surface.pop('inside',None)
         elif cmd=='Delete' and self.vertex is not None:
             self.remember();self.trace.pop(self.vertex)
             self.vertex=min(self.vertex,len(self.trace)-1) if self.trace else None
@@ -714,6 +783,7 @@ class Studio(App):
                 best=z
                 point=[sum(t[m]*weight for t,weight in zip(face,(1-p-q,p,q))) for m in range(3)]
                 nearest=face
+        self.hit_point=point
         if face_only:return nearest if point is not None else None
         mode=self.snap_mode.get()
         if point is not None:
@@ -762,6 +832,7 @@ class Studio(App):
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
         self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
+        self.doors.current(4);self.cabin.current(1)
         self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
         self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
@@ -932,7 +1003,7 @@ class Studio(App):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
-        return dict(s,collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -982,7 +1053,7 @@ class Studio(App):
         return g
     def check_clearance(self):
         self.stop_play()
-        self.contact.config(text=clearance_note(clearance(self.groups,self.orig,self.positions,ANCHOR,rotated)))
+        self.contact.config(text=clearance_note(clearance(self.groups,self.orig,self.positions,ANCHOR,rotated,inactive_doors(self.settings()))))
     def update(self):
         self.contact.config(text='')
         separated={} if self.named.get() else None
@@ -991,9 +1062,27 @@ class Studio(App):
         if self.trace is not None:
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         fit_parts(self.files,self.orig,self.groups,settings,ANCHOR,rotated,separated)
-        self.named_parts=set(separated or {})
+        disabled=inactive_doors(settings)
+        self.off_mounts={ANCHOR[k] for k in disabled}
+        for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1]),(self.socket,self.positions)):
+            values=[k for k in options if k not in disabled and k not in self.off_mounts]
+            widget.configure(values=values)
+            if widget.get() not in values:
+                widget.current(0)
+                if widget is self.part:
+                    self.select();return
+                if widget is self.panel:self.read_panel()
+                if widget is self.socket:self.socket_read()
+        for name,slider in self.sliders.items():
+            slider.state(['disabled' if name in disabled else '!disabled'])
+        info=cabin_layout(self.groups,settings)
+        text='Stock cabin' if settings['cabin']=='stock' or 'Body' not in self.parts else (
+            f"Camera lowered by {info['drop']:g} cm" if info['roof'] else 'Roof unclear · original camera')
+        if info['trim']:text+=' · visors off'
+        self.cabin_note.configure(text=text)
+        self.named_parts=set(separated or {})-set(disabled)
         self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit)
-        self.custom_preview=vc.overlay(self.collisionParts)
+        self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
         for key in self.collisionParts:self.generated.pop(key,None)
         self.collision_status()
         self.ranges={};self.scene=[];self.colors={}
@@ -1056,6 +1145,9 @@ class Studio(App):
                 for field,color in [('include','#26ffb0'),('exclude','#ff796a')]:
                     for f in self.surface[field]:
                         c.create_polygon([proj(p)[:2] for p in f],outline=color,fill='',width=2)
+                if self.surface.get('inside') is not None:
+                    x,y=proj(self.surface['inside'])[:2]
+                    c.create_oval(x-6,y-6,x+6,y+6,fill='#ffcf64')
                 route=self.edge_path or loop
                 if len(route)>1:c.create_line([proj(p)[:2] for p in route+route[:1]],fill='#66ccff',width=2)
                 for point in loop:
@@ -1071,6 +1163,7 @@ class Studio(App):
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():
+                if name in self.off_mounts:continue
                 x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'
                 c.create_oval(x-4,y-4,x+4,y+4,fill=t)
                 if chosen:c.create_text(x,y-16,text=name,fill=t)
@@ -1131,6 +1224,8 @@ class Studio(App):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.collisionParts=deepcopy(s.get('collisionParts',{}))
+        self.doors.current(s.get('doorCount',4))
+        self.cabin.current(CABIN_MODES.index(s.get('cabin','stock')))
         self.detail.set(s.get('autoCollision','Stock'))
         self.align.set(s.get('align',False));self.named.set(s.get('named',False));self.fit=s.get('fit',{});self.shell=s.get('shell',[100,100]);self.rotations.update(s.get('rotations',{}))
         self.frame=s.get('frame','Hamster');self.bay_name=s.get('bay','Hamster')

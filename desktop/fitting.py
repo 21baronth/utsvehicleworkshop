@@ -239,12 +239,12 @@ def face_key(points):
     return tuple(sorted(vertex_key(p) for p in points))
 
 
-def surface_loop(faces,points):
+def surface_loop(faces,points,seed=None,exact=False):
     """Walk mesh edges between picks, then isolate the smaller bounded sheet."""
     from heapq import heappush,heappop
     from math import dist,hypot
     picks=list(map(vertex_key,points))
-    if not 3<=len(picks)<=128 or len(set(picks))!=len(picks):
+    if len(picks)<3 or (not exact and len(picks)>128) or len(set(picks))!=len(picks):
         raise ValueError('Pick 3–128 distinct surface vertices. The loop closes automatically.')
     def edge(a,b):return (a,b) if a<b else (b,a)
     graph=defaultdict(set)
@@ -279,17 +279,19 @@ def surface_loop(faces,points):
                     heappush(queue,(step+dist(q,end),step,q))
         raise ValueError('Disconnected surface. Use Include face for separate pieces.')
     stops=set(picks)
-    path=[]
-    for a,b in zip(picks,picks[1:]+picks[:1]):
-        path.extend(route(a,b)[:-1])
+    path=picks if exact else []
+    if not exact:
+        for a,b in zip(picks,picks[1:]+picks[:1]):
+            path.extend(route(a,b)[:-1])
     if len(set(path))!=len(path):
         raise ValueError('3D trace overlaps itself. Add a point along the bend or undo.')
     border={edge(a,b) for a,b in zip(path,path[1:]+path[:1])}
     seen=set()
     regions=[]
+    patches=[]
     for start in sorted(set().union(*(owners[e] for e in border))):
         if start in seen:continue
-        stack=[start];region=set();touch=set();area=0.
+        stack=[start];region=set();touch=set();joins=set();area=0.
         while stack:
             f=stack.pop()
             if f in seen:continue
@@ -299,10 +301,32 @@ def surface_loop(faces,points):
             for e in sides[f]:
                 if e in border:touch.add(e)
                 elif len(owners[e])==2:stack.extend(owners[e]-seen)
+                elif len(owners[e])>2:joins.add(e)
         if touch==border and all(len(owners[e]&region)==1 for e in border):
             regions.append((area,region))
+        elif exact and joins and all(len(owners[e]&region)==1 for e in touch):
+            patches.append((touch,joins,area,region))
+    # A glass edge can be shared with both the deck and the interior shelf.
+    # Join only sheets contributing different portions of the drawn perimeter.
+    if patches:
+        pending=[(frozenset([i]),*patch) for i,patch in enumerate(patches)]
+        visited=set()
+        while pending and len(visited)<2048:
+            ids,touch,joins,area,region=pending.pop()
+            if ids in visited:continue
+            visited.add(ids)
+            if touch==border:
+                regions.append((area,region))
+                continue
+            for i,(more,seams,size,piece) in enumerate(patches):
+                if i not in ids and not touch&more and joins&seams:
+                    pending.append((ids|{i},touch|more,joins^seams,area+size,region|piece))
     if not regions:
         raise ValueError('No closed patch on this surface. Trace a smaller loop or include faces.')
+    if seed is not None:
+        from smart_cut import weights
+        regions=[item for item in regions if any(weights(seed,f) for f in item[1])]
+        if len(regions)!=1:raise ValueError('Pick inside the panel and away from its border.')
     return min(regions,key=lambda item:item[0])[1],path
 
 
@@ -314,7 +338,12 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
     if (include|exclude)-available:
         raise ValueError('A selected face changed. Clear face edits and select again.')
     if surface.get('loop'):
-        region,route=surface_loop(available,surface['loop'])
+        if surface.get('smart'):
+            from smart_cut import build
+            body,region,route,parents=build(body,surface)
+            include={child for key in include for child in parents[key]}
+            exclude={child for key in exclude for child in parents[key]}
+        else:region,route=surface_loop(available,surface['loop'],surface.get('inside'))
         include.update(region)
         if path is not None:path.extend(route)
     include-=exclude
@@ -336,7 +365,7 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
 
 
 def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=None,path=None,_partial=False,_skin_body=None):
-    if surface and any(surface.values()):
+    if surface and any(surface.get(k) for k in ('loop','include','exclude')):
         return surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path)
     top=part=='Hood';rear=part=='DoorTrunk'
     i,j=(0,1) if top else (1,2) if rear else (0,2)
@@ -379,6 +408,33 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
         _,panel=cut(panel,part,inset,[0,0,0],_trim=True)
     return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
 
+SIDE_DOORS=('DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight')
+DOOR_LABELS=('0 · No side doors','1 · Front left','2 · Front pair','3 · Front pair + rear left','4 · Both pairs')
+CABIN_MODES=('fit','minimal','stock')
+CABIN_LABELS=('Fit controls to roof','Fit and hide trim','Original game placement')
+
+
+def inactive_doors(settings):
+    count=settings.get('doorCount',4)
+    if type(count)!=int or not 0<=count<=4:raise ValueError('Choose 0 to 4 side doors.')
+    return SIDE_DOORS[count:]
+
+
+def cabin_layout(groups,settings):
+    """Offsets are applied once, at export. Keep saved socket coordinates editable."""
+    from panels import sample
+    from statistics import median
+    mode=settings.get('cabin','stock')
+    if mode not in CABIN_MODES:raise ValueError('Unknown cabin mode')
+    if mode=='stock' or 'Body' not in groups:return dict(drop=0,trim=False,roof=None)
+    # Sample above the driver and passenger. Ignore the floor and isolated roof racks.
+    heights=sample(groups['Body'],'Hood',[-65,-50,-35,-20,-5,10],[-55,-40,-25,25,40,55])
+    tops=[h for h in heights.values() if h>=115]
+    roof=round(median(tops),1) if len(tops)>=6 else None
+    drop=round(min(60,max(0,201-roof)),1) if roof else 0
+    return dict(drop=drop,trim=mode=='minimal' or drop>0,roof=roof)
+
+
 def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
     imported='Body' in groups
     spec=s.get('fit',{})
@@ -406,7 +462,16 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
             if key!='Wheel':separated[key]=transform(separated[key],scale,[0]*3,shift,rotate)
     elif factor!=[1,1,1]:
         groups['Body']=transform(groups.get('Body',orig['Body']),factor,[0]*3,[0]*3,rotate)
+    disabled=inactive_doors(s)
     for part in anchors:
+        if part in disabled:
+            # A named panel split from this body stays welded in its original
+            # coordinates. Loose and traced door edits remain in project data.
+            groups.pop(part,None)
+            if separated and part in separated:
+                fixed=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[0]*3,rotate)
+                for slot,tris in fixed.items():groups['Body'].setdefault(slot,[]).extend(tris)
+            continue
         if part=='Windshield':continue
         item=spec.get(part,{})
         auto=separated and part in separated and part not in groups and not item.get('source')

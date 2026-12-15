@@ -22,6 +22,9 @@ files=None
 cut_body=None
 def preview_json(args):
  if cut_body is None:raise ValueError('Wait for the body to load.')
+ if 'route' in args:
+  from smart_cut import build
+  return json.dumps(build(cut_body,args['route'],preview=True))
  if args.pop('seams',False):
   from fitting import detect_seams
   return json.dumps(detect_seams(cut_body,args['part'],args['outline']))
@@ -39,6 +42,7 @@ def run(state,build=False):
    positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
    coll=boxes(p)
  s=state['settings']
+ disabled=inactive_doors(s)
  if not s.get('sockets'):s['sockets']=deepcopy(positions)
  if s.get('collision') is None:s['collision']=coll
  obj=SimpleNamespace(cache={},orig=orig,image=state.get('skin', False),texture_on=SimpleNamespace(get=lambda:True))
@@ -66,7 +70,7 @@ def run(state,build=False):
   return json.dumps(dict(cw=vc.edit_data(doc,s.get('collisionParts',{}).get(part))))
  op=state.pop('panelAction',None)
  proposal=None
- note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated)) if state.get('checkClearance') else ''
+ note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled)) if state.get('checkClearance') else ''
  if op:
   part=op['part']
   if part not in PARTS[1:-1] or 'Body' not in state['parts']:raise ValueError('Import a body first')
@@ -106,6 +110,6 @@ def run(state,build=False):
     else:col=palette[k]
     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'))
- custom=vc.overlay(s.get('collisionParts',{}))
+ custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
  for key in custom:auto.pop(key,None)
- return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(custom=custom,contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

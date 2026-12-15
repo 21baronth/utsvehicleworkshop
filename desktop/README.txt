@@ -1,4 +1,23 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.14.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.16.0   |   Windows   |   Experimental
+
+## Version 0.16.0 — Smart Surface Cut
+
+1. Import a body and open Fit. For a hatch, choose Hatch and place the hinge along the roof edge. Choose Trace on imported body (Trace on Windows), then Smart Surface Cut.
+2. Click around the perimeter in order. Hover to preview the gold route. Add a point at each sharp bend, especially where glass meets the deck or the deck turns down at the rear. Right-drag to orbit and Shift-drag to pan.
+3. Check the teal faces. The smaller side is selected first. To choose the other side, use Select interior and click inside the desired panel, away from the boundary. Use smaller side resets this choice.
+4. Use Include face or Exclude face for individual original triangles, including disconnected trim. Restore face clears that override. Apply cut and open Move to check the hinge and panel travel.
+
+Edge snap defaults to 8 pixels. Choose 4 or 16 pixels to adjust it, or Off to place points inside triangles. New vertices preserve interpolated texture coordinates. Set the preference for seams and creases to Strong for distinct panel lines or Off if the path keeps following an unwanted seam.
+
+Use up to 128 points. If the route crosses itself or takes a shortcut, undo and add an intermediate point. A continuous route requires connected geometry. Clear 3D starts over. The original outline and edge-only 3D trace remain available.
+
+## Version 0.15.0 — Side doors and cabin fit
+
+In Frame, choose the side door count. The web editor also shows these controls under Parts → Body. For a coupe, choose 2 after Auto Assemble. The hood and hatch are independent. One door uses front left. Three doors add rear left to the front pair.
+
+Unused doors are skipped at factory spawn and their mounts are removed. Named panels from the imported body stay fixed when their door is off. Separate door files, panel settings and collision edits are retained in the project for later use. Check Full build before export. A door opening must already be filled in the source mesh if you want a solid side. Use a fresh vehicle ID to test a new layout. Existing vehicles in a save may still carry previously attached parts.
+
+New projects use Fit and hide trim for custom bodies. The editor samples the roof above the front seats and lowers the inside camera and dashboard controls on low cars. It removes the stock sun visors and hides the gear stick and handbrake meshes while retaining their gameplay logic. Fit controls to roof keeps those meshes and removes the visors only on low roofs. Original game placement preserves the previous behavior and is the default for older projects. Steering and cassette sockets receive the control offset at export. Check the driving view in game, particularly on open vehicles or models with roof accessories.
 
 ## Version 0.14.0 — 3D panel cuts
 

@@ -1,5 +1,6 @@
 from workshop import *
 from motion import generate
+from fitting import inactive_doors,cabin_layout,DOOR_LABELS,CABIN_MODES,CABIN_LABELS
 from PakKit import read_base_assets
 from VehicleEdits import rename_asset,patch_windshield_item,attach_factory_wheels
 from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry,graph_script
@@ -141,9 +142,69 @@ def tune(p,settings):
 def wheel(v,c,s):
     x,y,z=v
     return x+s.get('Wheelbase',0)*(.5 if c[0]=='F' else -.5),y+s.get('Track',0)*(.5 if y>0 else -.5),z+s.get('Height',0)
+DOOR_SOCKETS=dict(DoorFrontLeft='socDoorLeft',DoorFrontRight='socDoorRight',
+                  DoorRearLeft='socDoorLeft_Rear',DoorRearRight='socDoorRight_Rear')
+
+
+def door_sequence(p,disabled):
+    """Keep graph size and all VM addresses fixed. Change only the factory sequence."""
+    if not disabled:return
+    name='ExecuteUbergraph_CAR_Hamster'
+    data=export_bytes(p,name)
+    # The six stock blocks end with PopExecutionFlow. Five addresses are
+    # stacked in reverse order, followed by fallthrough to the driver's door.
+    targets=[40,454,868,1282,1696,2110]
+    labels=['Door_Hamster'+side for side in ('FrontLeft','FrontRight','RearLeft','RearRight')]
+    labels+=['Hood_Hamster','TrunkDoor_Hamster']
+    start=3103
+    pushes=b''.join(pack('BI',0x4c,t) for t in targets[:0:-1])
+    if unpack('ii',data,start-8)!=(4190,5670) or data[start+23:start+48]!=pushes:
+        raise ValueError('Unrecognized Hamster door sequence')
+    for i,label in enumerate(labels):
+        base=start+48+i*522
+        if data[base+521]!=0x4d or data[base+103:base+108]!=pack('Bi',0x20,p.ref('ITEM_Car'+label+'_C')):
+            raise ValueError('Unexpected factory panel block '+label)
+    active=targets[:4-len(disabled)]+targets[4:]
+    code=b''.join(pack('BI',0x4c,t) for t in active[:0:-1])+pack('BI',0x06,active[0])
+    data[start+23:start+48]=code.ljust(25,bytes([0x0b]))
+    replace_export(p,name,data)
+
+
+def fit_cabin(p,layout,mode):
+    from Build_SIERRA import property_tag
+    drop=layout['drop']
+    if not drop and not layout['trim']:return
+    controls=('childMagnitola','childIgnition','childDashboardLamps','actorScaleSpeedometer',
+              'actorScaleFuel','meshBlinkButton','meshHeadlightButton','meshAdditionaLlightButton')
+    trim=('meshGearStick','meshHandbrake','SM_Veh_Attach_Handbrake_03')
+    for component in ('armInside','childSunVisorLeft','childSunVisorRight',*controls,*trim):
+        label=component+'_GEN_VARIABLE'
+        data=export_bytes(p,label)
+        tags=property_list(p,data)[0]
+        if component.startswith('childSunVisor'):
+            # Clear both references so a child actor cannot recreate the visor.
+            for field in ('ChildActorClass','ChildActorTemplate'):
+                tag=tags[field]
+                if tag.end-tag.value!=4:raise ValueError('Unsupported visor component')
+                struct.pack_into('<i',data,tag.value,0)
+        elif component in trim:
+            if mode!='minimal':continue
+            if 'bVisible' in tags:data[tags['bVisible'].start+24]=0
+            else:data=property_tag(p,'bVisible','BoolProperty',b'',bytes([0]))+data
+        else:
+            pos=read_vector(p,data,'RelativeLocation')
+            if not pos:raise ValueError('Missing cabin location for '+component)
+            delta=drop if component=='armInside' else drop*.7
+            struct.pack_into('<f',data,tags['RelativeLocation'].value+8,pos[2]-delta)
+        replace_export(p,label,data)
+
+
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
+    disabled=inactive_doors(settings)
+    layout=cabin_layout(groups,settings)
+    groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
     generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'))
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
@@ -159,16 +220,24 @@ def compile_car(files,car,uid,groups,settings):
         label=leaf(source)
         _,p=package(files,label)
         if label=='CAR_Hamster':
+            door_sequence(p,disabled)
+            fit_cabin(p,layout,settings.get('cabin','stock'))
             tune(p,settings)
             identify(p,uid)
         if label.startswith('SM_'):
             part='Windshield' if label==GLASS else label.split('_',3)[-1]
             if part=='Body':
+                if disabled:
+                    from Build_SIERRA import remove_mesh_sockets
+                    mounts={DOOR_SOCKETS[k] for k in disabled}
+                    if remove_mesh_sockets(p,label,mounts)!=mounts:raise ValueError('Missing stock door mounts')
                 for n,start,d in sockets(p):
                     v=read_vector(p,d,'RelativeLocation')
                     if not v:continue
                     if n.startswith('Wheel'):v=wheel(v,n[-2:],settings)
                     v=settings.get('sockets',{}).get(n,v)
+                    if n in ('socSteeringWheel','socCassette'):
+                        v=[v[0],v[1],v[2]-layout['drop']*.7]
                     struct.pack_into('<fff',p.exports,start+property_list(p,d)[0]['RelativeLocation'].value,*v)
                     if n in ('socEngine','socAccum','socRadiator') and n in settings.get('rotations',{}):
                         tag=property_list(p,d)[0]['RelativeRotation']

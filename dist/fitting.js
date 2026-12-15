@@ -2,6 +2,7 @@ let layouts,donors,trace=null,placement=null
 const hinges=['','socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor','socWindshield']
 const bayKeys=['socEngine','socAccum','socRadiator']
 function frameUI(s){
+ layoutUI(s)
  assemblyUI()
  const stock=layouts.Hamster, keys=Object.keys(layouts)
  label('Teal chassis is a fitting guide. Full build shows exported parts.')
@@ -22,7 +23,7 @@ function frameUI(s){
   for(let [n,[v,r]] of Object.entries(layouts[k].bay)){s.sockets[n]=v.slice();s.rotations[n]=r.slice()}
   render();run()
  })
- for(let [j,n] of bayKeys.entries())button(controls,['Engine','Battery','Radiator'][j]+' / move and rotate',()=>{tab=1;pick(Object.keys(s.sockets).indexOf(n))})
+ for(let [j,n] of bayKeys.entries())button(controls,['Engine','Battery','Radiator'][j]+' / move and rotate',()=>{tab=1;pick(socketKeys(s).indexOf(n))})
  markers=bayKeys.map(n=>[s.sockets[n],null,true])
  for(let sign of [-1,1])for(let side of [-1,1])markers.push([[-29.315+sign*dims[2]/2,side*dims[3]/2,45.18+(s.Height||0)],null,false])
  button(controls,s.named?'Named mesh split on / wheels omitted':'Split named parts / omit wheels',()=>{s.named=!s.named;render();run()})
@@ -30,7 +31,7 @@ function frameUI(s){
  label(s.align&&s.named?'Wheel alignment overrides shell size on the imported body. Check collision and hinge clearance.':'Stock body dimensions before import scaling. Check fitted collision in Boxes. Check wheel and panel clearance.')
 }
 let seamRequest=null,edgePath=[],cutTool=0
-const cutTools=['Outline','3D surface trace','Include face','Exclude face','Restore face']
+const cutTools=['Outline','3D surface trace','Include face','Exclude face','Restore face','Smart Surface Cut','Select interior']
 function surfaceReady(){
  return trace&&(trace.length===0||trace.length>=3)&&(!trace.surface.loop.length||trace.surface.loop.length>=3)&&
    (trace.length||trace.surface.loop.length||trace.surface.include.length)
@@ -38,16 +39,40 @@ function surfaceReady(){
 const pickGuide=document.createElementNS('http://www.w3.org/2000/svg','svg')
 pickGuide.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
 canvas.after(pickGuide)
-let hoverTimer
+let hoverTimer,hoverId=0,smartSnap=8
 function clearPick(){
- clearTimeout(hoverTimer);pickGuide.replaceChildren()
+ hoverId++;clearTimeout(hoverTimer);pickGuide.replaceChildren()
 }
 function surfaceHit(x,y){
  let face
  hit(cutFaces.map(f=>f.map(projectCut)),x,y,0,1,2,-1,n=>face=cutFaces[n])
  if(!face)return {}
- const distance=v=>{const [a,b]=projectCut(v);return Math.hypot(x-a,y-b)}
- return {face,point:face.reduce((a,b)=>distance(a)<distance(b)?a:b)}
+ const screen=face.map(projectCut),[a,b,c]=screen
+ const distance=([u,v])=>Math.hypot(x-u,y-v)
+ const nearest=screen.reduce((k,v,i)=>distance(v)<distance(screen[k])?i:k,0)
+ if(cutTool!==5&&cutTool!==6)return {face,point:face[nearest]}
+ const u=b[0]-a[0],v=b[1]-a[1],r=c[0]-a[0],s=c[1]-a[1],det=u*s-v*r
+ const p=((x-a[0])*s-(y-a[1])*r)/det,q=((y-a[1])*u-(x-a[0])*v)/det
+ let point=face[0].map((w,i)=>w*(1-p-q)+p*face[1][i]+q*face[2][i])
+ if(cutTool===5&&smartSnap){
+  if(distance(screen[nearest])<=smartSnap)return {face,point:face[nearest]}
+  let best=smartSnap
+  screen.forEach(([a,b],i)=>{
+   const j=(i+1)%3,dx=screen[j][0]-a,dy=screen[j][1]-b
+   const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+   const d=distance([a+t*dx,b+t*dy])
+   if(d<best){best=d;point=face[i].map((w,k)=>w+t*(face[j][k]-w))}
+  })
+ }
+ return {face,point}
+}
+function hoverRoute(data){
+ if(-data.cutId!==hoverId||!trace||cutTool!==5||!pickGuide.childElementCount)return
+ if(data.error){pickGuide.querySelector('circle')?.setAttribute('fill','#ff796a');return}
+ const line=document.createElementNS(pickGuide.namespaceURI,'polyline')
+ line.setAttribute('points',data.highlight.map(p=>projectCut(p).slice(0,2).join(',')).join(' '))
+ line.setAttribute('fill','none');line.setAttribute('stroke','#ffcf64');line.setAttribute('stroke-width',3)
+ pickGuide.prepend(line)
 }
 canvas.addEventListener('pointerleave',clearPick)
 canvas.addEventListener('pointermove',e=>{
@@ -62,7 +87,12 @@ canvas.addEventListener('pointermove',e=>{
   const color=cutTool===3?'#ff796a':cutTool===2?'#26ffb0':'#90dfff'
   const points=face.map(p=>projectCut(p).slice(0,2).join(',')).join(' ')
   pickGuide.innerHTML='<polygon points="'+points+'" stroke="'+color+'" stroke-width="2" fill="'+color+'" fill-opacity=".2"/>'+
-   (cutTool===1?'<circle cx="'+u+'" cy="'+v+'" r="6" stroke="white" fill="#2798e3"/>':'')
+   ([1,5,6].includes(cutTool)?'<circle cx="'+u+'" cy="'+v+'" r="6" stroke="white" fill="#2798e3"/>':'')
+  const s=trace.surface
+  if(cutTool===5&&s.smart&&s.loop.length&&worker){
+   const route={loop:[s.loop.at(-1),point],sources:[s.sources.at(-1),face],strength:s.strength}
+   worker.postMessage({cutId:-hoverId,previewCut:{route}})
+  }
  },55)
 })
 function pickSurface(e){
@@ -70,10 +100,16 @@ function pickSurface(e){
  const {face,point}=surfaceHit(e.offsetX,e.offsetY)
  if(!face)return status('Click a visible body triangle.')
  const s=trace.surface
- if(cutTool===1){
+ if(cutTool===6){
+  if(s.loop.length<3)return status('Trace a 3D loop first.')
+  remember();s.inside=point
+ }else if(cutTool===1||cutTool===5){
+  if(s.loop.length&&!!s.smart!==(cutTool===5))return status('Clear 3D before switching trace types.')
   if(s.loop.length>=128)return status('Maximum 128 surface vertices.')
   if(s.loop.some(p=>p.every((v,k)=>v===point[k])))return status('Loop closes automatically. Use Undo to remove the last point.')
-  remember();s.loop.push(point.slice())
+  remember();s.loop.push(point.slice());delete s.inside
+  s.smart=cutTool===5
+  if(s.smart)(s.sources??=[]).push(face)
  }else{
   const key=JSON.stringify(face.slice().sort())
   remember()
@@ -100,6 +136,7 @@ function scheduleHighlight(){
  },180)
 }
 function receiveHighlight(data){
+ if(data.cutId<0)return hoverRoute(data)
  if(data.cutId!==highlightId||busy||!trace)return
  if(data.error)return status(data.error)
  if(data.seams){
@@ -128,7 +165,7 @@ function snapCut(point,face,i,j){
 function startOutline(draft){
  trace=draft?.outline?.map(p=>p.slice())||[]
  trace.surface=structuredClone(draft?.surface||{loop:[],include:[],exclude:[]})
- cutTool=0;edgePath=[]
+ cutTool=trace.surface.smart?5:0;edgePath=[]
  trace.auto=!!draft
  trace.depth=draft?.depth??25;trace.gap=draft?.gap??0;trace.follow=draft?.follow??false
  trace.thickness=draft?.thickness??0
@@ -138,7 +175,8 @@ function fitUI(s){
  const name=parts[part],pivot=hinges[part],choices=['Current',...donors[name]]
  s.fit||={}
  let spec=s.fit[name]||{}
- select('Panel',labels.slice(1,7),part-1,i=>{part=i+1;trace=null;render();run()})
+ const available=[1,2,3,4,5,6].filter(enabledPart)
+ select('Panel',available.map(i=>labels[i]),available.indexOf(part),i=>{part=available[i];trace=null;render();run()})
  if(!trace){
  if(state.parts.Body&&!state.parts[name])button(controls,'Suggest cut',()=>{
   if(!busy)run(false,null,{action:'suggest',part:name})
@@ -163,12 +201,18 @@ function fitUI(s){
   })
  }else{
   select('Cut tool',cutTools,cutTool,n=>{cutTool=n;chosen=-1;render()})
-  label(['Click to add points. Drag a corner to adjust.','Click vertices in order around the bend. The loop closes along mesh edges and selects the smaller patch.','Click a triangle to move it with the panel.','Click a triangle to keep it on the body.','Click a triangle to remove its override.'][cutTool]+' Right-drag to orbit. Shift-drag to pan.')
+  label(['Click to add points. Drag a corner to adjust.','Click vertices in order around the bend. The loop closes along mesh edges and selects the smaller patch.','Click a triangle to move it with the panel.','Click a triangle to keep it on the body.','Click a triangle to remove its override.','Click around the panel in order. Gold previews the next path. The loop closes automatically. Use Select interior to choose a side.','Click inside the area that should move. Click away from the border.'][cutTool]+' Right-drag to orbit. Shift-drag to pan.')
+  if(cutTool===5){
+   select('Edge snap',['Off','4 px','8 px','16 px'],[0,4,8,16].indexOf(smartSnap),i=>smartSnap=[0,4,8,16][i])
+   const weights=[0,.65,1]
+   select('Prefer seams and creases',['Off','Balanced','Strong'],weights.indexOf(trace.surface.strength??.65),i=>{remember();trace.surface.strength=weights[i];draw()})
+  }
+  if(cutTool===6)button(controls,'Use smaller side',()=>{remember();delete trace.surface.inside;draw()})
   const reset=document.createElement('div');reset.className='row';controls.append(reset)
-  for(const [label,fields] of [['Clear 3D',['loop']],['Clear faces',['include','exclude']]])
-   button(reset,label,()=>{remember();for(const f of fields)trace.surface[f]=[];draw()})
+  for(const [label,fields] of [['Clear 3D',['loop','sources']],['Clear faces',['include','exclude']]])
+   button(reset,label,()=>{remember();for(const f of fields)trace.surface[f]=[];if(fields.includes('loop')){delete trace.surface.inside;delete trace.surface.smart}draw()})
   const snapChoices=['Free','Vertex','Edge','Grid 1 cm']
-  select('Snap to',snapChoices,snapChoices.indexOf(snapMode),(_,v)=>snapMode=v)
+  if(!cutTool)select('Snap to',snapChoices,snapChoices.indexOf(snapMode),(_,v)=>snapMode=v)
   label('').id='pointCount'
   for(const group of [['Undo','Redo','Delete'],['Copy','Paste','Clear'],['Flip U','Flip V','Panel view']]){
    const row=document.createElement('div');row.className='row';controls.append(row)
@@ -238,8 +282,8 @@ function cutCommand(cmd){
   const p=trace[chosen],a=trace[(chosen+trace.length-1)%trace.length],b=trace[(chosen+1)%trace.length]
   const curve=[0,.25,.5,.75,1].map(t=>p.map((x,k)=>x+.25*((1-t)**2*(a[k]-x)+t*t*(b[k]-x))))
   remember();trace.splice(chosen,1,...curve);chosen+=2
- }else if(cmd==='Delete'&&cutTool===1&&trace.surface.loop.length){
-  remember();trace.surface.loop.pop()
+ }else if(cmd==='Delete'&&[1,5].includes(cutTool)&&trace.surface.loop.length){
+  remember();trace.surface.loop.pop();trace.surface.sources?.pop();delete trace.surface.inside
  }else if(cmd==='Delete'){
   if(chosen<0)return status('Click a point to select it.')
   remember();trace.splice(chosen,1);chosen=Math.min(chosen,trace.length-1)
@@ -304,8 +348,11 @@ function drawOutline(proj,path){
  for(const [faces,color] of [[s.include,'#26ffb0'],[s.exclude,'#ff796a']]){
   for(const f of faces)path(f.map(proj),color+'28',color)
  }
+ if(s.inside){
+  const [x,y]=proj(s.inside);ctx.beginPath();ctx.arc(x,y,6,0,7);ctx.fillStyle='#ffcf64';ctx.fill();ctx.stroke()
+ }
  const route=edgePath.length?edgePath:s.loop
- if(route.length>1)path(route.map(proj),null,'#66ccff')
+ if(route.length>1){ctx.save();ctx.lineWidth=2;path(route.map(proj),null,'#66ccff');ctx.restore()}
  for(const p of s.loop){
   const [x,y]=proj(p);ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle='#66ccff';ctx.fill()
  }
@@ -403,7 +450,7 @@ canvas.onpointerdown=e=>{
  let i=projected.findIndex(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<11)
  if(i>=0&&(tab===5||tab===1)){
   if(tab===1)pick(i)
-  placement=tab===5?hinges[part]:Object.keys(state.settings.sockets)[i]
+  placement=tab===5?hinges[part]:socketKeys(state.settings)[i]
  }else if(i>=0&&tab===2)pick(i)
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{
