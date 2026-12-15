@@ -19,6 +19,11 @@ function openBay(){
  <label><input id="bayFlip" type="checkbox">Reverse faces</label></div>
  <label id="bayFill"><input id="bayLining" type="checkbox">Fill gaps with generated lining</label>
  <label id="bayCut"><input id="bayTrim" type="checkbox">Trim donor around mounts</label>
+ <label><input id="adaptive" type="checkbox">Adaptive bay</label>
+ <label><input id="fenders" type="checkbox">Fit inner fenders to body</label>
+ <label><input id="wells" type="checkbox">Steering and suspension housings</label>
+ <label><input id="supports" type="checkbox">Firewall and radiator support</label>
+ <label><input id="hoodSeal" type="checkbox">Seal hood perimeter</label>
  <div id="bayDims"></div>
  <div class="bayRow"><button id="bayRefit">Refit bay</button><button id="bayLoad">Fit all mounts</button></div>
  <div class="bayRow" id="bayParts"></div><div id="bayPose"></div>
@@ -71,6 +76,11 @@ function openBay(){
   for(const [id,k] of [['bayLining','lining'],['bayFlip','flip'],['bayTrim','trim']]){
    const el=$('#'+id);el.checked=!!edit[k];el.onchange=()=>{edit[k]=el.checked;request()}
   }
+  for(const key of ['adaptive','fenders','wells','supports','hoodSeal']){
+   const input=$('#'+key)
+   input.checked=edit[key]!==false
+   input.onchange=()=>{edit[key]=input.checked;request()}
+  }
   $('#bayFile').onchange=async e=>{
    const f=e.target.files[0];if(!f)return
    if(f.size>8000000||!f.name.toLowerCase().endsWith('.obj')){note.textContent='Use an OBJ under 8 MB.';return}
@@ -107,7 +117,7 @@ function openBay(){
   if(!result)init(r)
   result=r
   const dims=$('#bayDims');dims.replaceChildren()
-  triple(dims,'Floor center · X / Y / Z',edit.center);triple(dims,'Length / width / height',edit.size);pose()
+  triple(dims,'Floor center · X / Y / Z',edit.center);triple(dims,'Length / width / height',edit.size);triple(dims,'Tire radius / width / clearance (cm)',edit.tire);pose()
   $('#bayView').textContent=(draft.side?'Side · front →':'Overhead · front ↑')+' · '+r.count+' bay triangles'
   note.textContent=r.note
   $('#bayReport').textContent=r.report

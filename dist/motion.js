@@ -46,6 +46,12 @@ function motionUI(){
  toggle.type='checkbox';toggle.checked=state.settings.autoBacking!==false
  toggle.onchange=()=>{pauseMotion();state.settings.autoBacking=toggle.checked;run()}
  label(' Auto-back single-sided panels').prepend(toggle)
+ for(const [key,title] of [['sealCuts','Seal cut edges'],['innerFaces','Back exposed cut faces']]){
+  const box=document.createElement('input')
+  box.type='checkbox';box.checked=state.settings[key]!==false
+  box.onchange=()=>{pauseMotion();state.settings[key]=box.checked;run()}
+  label(' '+title).prepend(box)
+ }
  for(const note of fitNotes)label(note)
  if(cargoAlert)button(controls,'Review trunk lining',()=>{pauseMotion();openInterior('trunk')},'gold')
  label('Preview opening · closed meshes export')

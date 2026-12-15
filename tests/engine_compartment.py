@@ -32,7 +32,28 @@ def verify(files,path):
         assert math.dist(rot,s['rotations'][key])<.001
         found[key]=[s['sockets'][key],s['rotations'][key]]
     assert len(found)==3
-    faces=eb.mesh(files,edit,found)
+    if edit.get('adaptive'):
+        # Rebuild the unlined car so the projected seal sees exactly the
+        # same cut boundaries as it did at export time.
+        import tempfile,base64
+        from types import SimpleNamespace
+        from studio import PARTS,mesh_label,prepare_geometry
+        car=data.get('state',data)
+        orig={key:body_triangles(package(files,mesh_label('Hamster',key))[1],mesh_label('Hamster',key)) for key in PARTS}
+        obj=SimpleNamespace(cache={},image=bool(s.get('skin') or car.get('skin')),orig=orig,
+                            texture_on=SimpleNamespace(get=lambda:True))
+        with tempfile.TemporaryDirectory() as folder:
+            parts=deepcopy(car['parts'])
+            for k,item in parts.items():
+                if k in data.get('media',{}):
+                    _,url=data['media'][k]
+                    src=Path(folder)/(k+'.'+item['ext'])
+                    src.write_bytes(base64.b64decode(url.split(',')[-1]))
+                    item['path']=str(src)
+            groups,_=prepare_geometry(obj,files,parts,s)
+            body,hood=eb.source(groups,orig,s)
+            faces=eb.mesh(files,edit,found,body,hood,s)
+    else:faces=eb.mesh(files,edit,found)
     inserted=Counter(map(mesh_key,faces))
     actual=Counter(map(mesh_key,body_triangles(p,label)[2]))
     assert not inserted-actual

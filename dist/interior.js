@@ -60,7 +60,7 @@ function openInterior(mode){
     else if(trunk)edit.trunk[key]=v
     else edit[key]=v
    }
-   if(trunk)edit.trunk.floorOnly=$('#cabFloor').checked
+   if(trunk)Object.assign(edit.trunk,{floorOnly:$('#cabFloor').checked,adaptive:$('#cabAdaptive').checked,wells:$('#cabWells').checked})
    else edit.name=$('#cabName').value.trim().toUpperCase()
    return true
   }catch(e){note.textContent=e.message;return false}
@@ -77,6 +77,8 @@ function openInterior(mode){
    triple('center','Floor center · X / Y / Z (cm)',edit.trunk.center)
    triple('size','Length / width / height (cm)',edit.trunk.size)
    check('cabFloor','Floor only',edit.trunk.floorOnly)
+   check('cabAdaptive','Fit rim to body',edit.trunk.adaptive!==false)
+   check('cabWells','Enclose rear wheel wells',edit.trunk.wells!==false)
    button(form,'Refit to rear body',()=>{delete edit.trunk;request()})
    return
   }

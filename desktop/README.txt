@@ -1,4 +1,26 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.21.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.23.0   |   Windows   |   Experimental
+
+## Version 0.23.0 — Engine bay
+
+In Edit engine bay, Adaptive bay adds inner fenders, wheel housings,
+a firewall, a radiator frame and a hood seal in all three modes. Use
+the tire radius, width and safety margin in cm to match the tires.
+The steering and travel estimate uses the Hamster base and Tune settings.
+The clearance report covers visible preview components. Red points flag
+possible intersections with the body, hood, compartment and tire sweep.
+Review both views before applying. These are visual meshes, so check
+collision separately. Existing bays keep their geometry until edited.
+
+## Version 0.22.0 — Cargo trim
+
+Add trunk lining uses the fixed body to fit the rim and the rear axle
+position to build wheel covers. Floor only skips both. Review the result
+with the hatch raised in Move. Seal cut edges extends the lower jamb
+toward the rim. Back exposed cut faces adds inside surfaces along cuts
+without duplicating the entire body or glass. These visual options default
+to on, including on existing projects. Turn them off to keep older geometry.
+For a model with separate objects, only traced cuts receive jambs. Verify
+clearance and edit collision separately in Collision Workshop.
 
 ## Version 0.21.0 — Panel checks
 

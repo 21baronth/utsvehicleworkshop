@@ -60,14 +60,15 @@ def prepare_geometry(obj,files,parts,s):
 
 
 def scene_inputs(s):
-    return {k:s.get(k) for k in ('frame','shell','Wheelbase','Track','Height','sockets','rotations','interior','engineBay')}
+    return {k:s.get(k) for k in ('frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','sockets','rotations','interior','engineBay')}
 
 
 def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
     visible,frame=raw_parts(obj,files,parts,groups,s,separated,view,frame_tab,tracing)
     if not tracing and view!='Chassis only' and ('Body' in visible or 'Body' not in parts and view=='Auto'):
-        visible=interior.decorate(visible,obj.orig['Body'],s)
-        visible=engine_bay.decorate(files,visible,obj.orig['Body'],s)
+        plain=visible
+        visible=interior.decorate(visible,obj.orig['Body'],s,files)
+        visible=engine_bay.decorate(files,visible,obj.orig['Body'],s,plain)
     return visible,frame
 
 def raw_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
@@ -129,7 +130,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.21.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.23.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -244,8 +245,12 @@ class Studio(App):
         self.sliders={};self.opening={};self.readouts={};self.play_id=None
         self.contacts={}
         self.auto_back=tk.BooleanVar(value=True)
+        self.seal_cuts=tk.BooleanVar(value=True)
+        self.inner_faces=tk.BooleanVar(value=True)
         self.overlay=tk.BooleanVar()
         ttk.Checkbutton(motion,text='Auto-back single-sided panels',variable=self.auto_back,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(motion,text='Seal cut edges',variable=self.seal_cuts,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(motion,text='Back exposed cut faces',variable=self.inner_faces,command=self.refresh).pack(anchor='w')
         self.fit_notes=ttk.Label(motion,wraplength=275,foreground='#efb36a')
         self.fit_notes.pack(anchor='w')
         self.trunk_fix=ttk.Button(motion,text='Review trunk lining',command=lambda:self.edit_interior('trunk'))
@@ -917,7 +922,7 @@ class Studio(App):
         self.doors.current(4);self.cabin.current(1)
         self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
-        self.auto_back.set(True);self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
+        self.seal_cuts.set(True);self.inner_faces.set(True);self.auto_back.set(True);self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
         self.rotations={n:r[:] for n,(_,r) in self.files.layouts['Hamster']['bay'].items()}
         self.base.current(0);self.bay.current(0);self.base_read()
         for part in PARTS:
@@ -1090,7 +1095,7 @@ class Studio(App):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
-        return dict(s,autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1372,6 +1377,8 @@ class Studio(App):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.auto_back.set(s.get('autoBacking',True))
+        self.seal_cuts.set(s.get('sealCuts',True))
+        self.inner_faces.set(s.get('innerFaces',True))
         self.engine_bay=deepcopy(s.get('engineBay',{}))
         self.interior=deepcopy(s.get('interior',{}))
         self.collisionParts=deepcopy(s.get('collisionParts',{}))

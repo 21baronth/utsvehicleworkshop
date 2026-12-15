@@ -29,10 +29,10 @@ route_cache={}
 def preview_json(args):
  if 'engineBay' in args:
   if bay_source is None:raise ValueError('Load the body first.')
-  return json.dumps(engine_bay.editor(files,*bay_source,cache=bay_cache,**args['engineBay']))
+  return json.dumps(engine_bay.editor(files,*bay_source[:2],vehicle=bay_source[2],cache=bay_cache,**args['engineBay']))
  if 'interior' in args:
   if cabin_source is None:raise ValueError('Load the body first.')
-  return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],**args['interior']))
+  return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],vehicle=cabin_source[2],**args['interior']))
  if cut_body is None:raise ValueError('Wait for the body to load.')
  if 'route' in args:
   from smart_cut import build
@@ -126,8 +126,8 @@ def run(state,build=False):
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
  bay_cache.clear()
- bay_source=engine_bay.source(groups,orig,s)
- cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s))
+ bay_source=(*engine_bay.source(groups,orig,s),s)
+ cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s),s)
  cut_body=groups.get('Body') if editing or proposal else None
  if cut_body is None:route_cache.clear()
  view_key=(state.get('preview'),state.get('frameTab'),bool(editing or proposal),scene_inputs(s))

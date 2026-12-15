@@ -26,6 +26,8 @@ class CabinEditor:
         self.snap=tk.BooleanVar(value=True)
         self.guide=tk.BooleanVar()
         self.floor=tk.BooleanVar()
+        self.adaptive=tk.BooleanVar()
+        self.wells=tk.BooleanVar()
         self.name=tk.StringVar(value=self.draft.get('name',''))
         self.title=tk.StringVar()
         self.note=tk.StringVar()
@@ -43,6 +45,8 @@ class CabinEditor:
             triple('center','Floor center · X Y Z (cm)')
             triple('size','Length / width / height (cm)')
             ttk.Checkbutton(side,text='Floor only',variable=self.floor).pack(anchor='w')
+            ttk.Checkbutton(side,text='Fit rim to body',variable=self.adaptive).pack(anchor='w')
+            ttk.Checkbutton(side,text='Enclose rear wheel wells',variable=self.wells).pack(anchor='w')
             button(side,'Refit to rear body',self.refit).pack(fill='x')
         else:
             grid=ttk.Frame(side);grid.pack(fill='x')
@@ -85,7 +89,7 @@ class CabinEditor:
 
     def read(self):
         from studio import vec
-        if self.trunk:self.draft['trunk']['floorOnly']=self.floor.get()
+        if self.trunk:self.draft['trunk'].update(floorOnly=self.floor.get(),adaptive=self.adaptive.get(),wells=self.wells.get())
         else:self.draft['name']=self.name.get().strip().upper()
         for key,var in self.fields.items():
             value=vec(var.get(),3)
@@ -98,6 +102,8 @@ class CabinEditor:
         from studio import fmt
         r=self.data
         if self.trunk:
+            self.adaptive.set(self.draft['trunk'].get('adaptive',True))
+            self.wells.set(self.draft['trunk'].get('wells',True))
             self.floor.set(self.draft['trunk'].get('floorOnly',False))
             for key,var in self.fields.items():var.set(fmt(self.draft['trunk'][key]))
         else:
@@ -120,7 +126,7 @@ class CabinEditor:
 
     def refresh(self,click=None,key=None):
         key=key or self.selected
-        self.data=editor(self.body,self.app.files,self.layout,self.draft,self.mode,key,click,self.snap.get(),self.guide.get())
+        self.data=editor(self.body,self.app.files,self.layout,self.draft,self.mode,key,click,self.snap.get(),self.guide.get(),self.app.settings())
         self.selected=key
         self.note.set(self.data['note'] or ('Teal shows the fixed lining. Geometry above the rim is hidden. Check in Move. Collision is separate.' if self.trunk else
             'Drag a part or select and click. Markers show pivots. Gold ring = factory mount. Teal = placed.'))

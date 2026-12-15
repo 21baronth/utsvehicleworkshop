@@ -2,6 +2,7 @@
 from math import atan,degrees,cos,sin,radians,isfinite,dist
 from workshop import bounds,cross,sub,unit,package,export_bytes
 from Build_SIERRA import read_vector
+import cargo_trim
 
 CONTROLS={
  'Speedometer':'actorScaleSpeedometer','Fuel gauge':'actorScaleFuel',
@@ -107,15 +108,19 @@ def solid(center,size,a=0):
         for ids in ((i,k,j),(i,l,k)):
             yield tuple((pts[m],normal,(.0806,.769)) for m in ids)
 
-def decorate(groups,stock,settings):
+def decorate(groups,stock,settings,files=None):
     edit=settings.get('interior',{})
-    if not (edit.get('trunk') or edit.get('name')):return groups
+    if not (edit.get('trunk') or edit.get('name') or settings.get('fit')):return groups
     body=dict(groups.get('Body',stock))
     for slot in (0,2):body[slot]=list(body.get(slot,[]))
+    source=groups.get('Body',stock)
     for k,f in geometry(edit):body[k].append(f)
+    wheel=cargo_trim.axle(files,settings) if files and edit.get('trunk') else None
+    body[2].extend(cargo_trim.extensions(source,edit.get('trunk'),wheel))
+    body[2].extend(cargo_trim.returns(source,groups,settings))
     return dict(groups,Body=body)
 
-def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=True,guide=False):
+def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=True,guide=False,vehicle=None):
     """Shared fixed-seat perspective and overhead trunk cutaway, in 920 × 560 units."""
     defaults=anchors(files,layout)
     mounts=edit.setdefault('mounts',{})
@@ -142,6 +147,8 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
         for slot,fs in body.items():
             if slot==1:continue
             for f in fs:yield f,'body'
+        for f in cargo_trim.extensions(body,edit.get('trunk'),cargo_trim.axle(files,vehicle or {}) if edit.get('trunk') else None):
+            yield f,'trim'
         for slot,f in geometry(edit):
             yield f,'letter' if slot==0 else 'trim'
     rows=[]

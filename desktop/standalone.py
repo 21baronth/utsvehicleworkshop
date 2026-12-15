@@ -228,11 +228,11 @@ def compile_car(files,car,uid,groups,settings):
     generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
     from interior import decorate
     edit=settings.get('interior',{})
-    if edit.get('name') or edit.get('trunk') or settings.get('engineBay'):
+    if edit.get('name') or edit.get('trunk') or settings.get('engineBay') or any('outline' in v for v in settings.get('fit',{}).values()):
         name=mesh_label(car,'Body')
         import engine_bay
         stock=groups.get('Body') or body_triangles(package(files,name)[1],name)
-        groups=engine_bay.decorate(files,decorate(groups,stock,settings),stock,settings)
+        groups=engine_bay.decorate(files,decorate(groups,stock,settings,files),stock,settings,groups)
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
     paths={}
     for k in files:

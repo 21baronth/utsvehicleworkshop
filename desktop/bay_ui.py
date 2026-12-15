@@ -76,6 +76,14 @@ class BayEditor:
         self.side=check(tools,'Side view')
         self.engine=combo(tools,['VRUM','SATAMA'],'VRUM')
         self.show=[check(tools,n,True) for n in bay.NAMES]
+        switches=row(left)
+        self.features={k:check(switches,title,self.edit.get(k,True)) for k,title in (
+            ('adaptive','Adaptive bay'),('fenders','Inner fenders'),('wells','Wheel housings'),
+            ('supports','Firewall + support'),('hoodSeal','Hood seal'))}
+        dims=row(left)
+        ttk.Label(dims,text='Tire radius / width / clearance (cm)').pack(side='left')
+        self.tire=tk.StringVar(value='  '.join(map(str,self.edit.get('tire',[39,24,2]))))
+        ttk.Entry(dims,textvariable=self.tire,width=22).pack(side='left',padx=6)
         self.report=tk.StringVar()
         ttk.Label(left,textvariable=self.report,foreground='#ffbc73',wraplength=770).pack(side='bottom',anchor='w')
         self.cv=tk.Canvas(left,bg='#10171c',highlightthickness=0,cursor='crosshair')
@@ -117,11 +125,12 @@ class BayEditor:
         if self.data:
             for k in ('center','size'):self.edit[k]=vec(self.fields[k].get(),3)
             self.mounts[bay.BAY[self.selected]]=[vec(self.fields[k].get(),3) for k in ('pos','rot')]
+        self.edit.update({k:v.get() for k,v in self.features.items()},tire=vec(self.tire.get(),3))
         self.edit.update(mode=self.mode.get(),donor=self.donor.get(),axis=self.axis.current(),
                          flip=self.flip.get(),lining=self.lining.get(),trim=self.trim.get())
         if index is None:index=self.selected
         r=bay.editor(self.app.files,*self.source,self.edit,self.mounts,index,self.side.get(),
-                     cache=self.cache,snap=self.snap.get(),engine=self.engine.get(),show=[v.get() for v in self.show],**kw)
+                     cache=self.cache,vehicle=self.app.settings(),snap=self.snap.get(),engine=self.engine.get(),show=[v.get() for v in self.show],**kw)
         self.selected=index
         self.data=r;self.mounts=r['mounts']
         for k in ('center','size'):self.fields[k].set(fmt(self.edit[k]))

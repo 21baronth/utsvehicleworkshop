@@ -36,10 +36,10 @@ Expand an object or enable **Pick connected piece** to select a disconnected sec
 
 | Tool | What you can change |
 | --- | --- |
-| **Edit engine bay** | Generate a compartment, extract one from seven stock donors or import a separate OBJ. Fit the engine, battery and radiator, then inspect clearance from above and the side. |
+| **Edit engine bay** | Generate a compartment, extract one from seven stock donors or import a separate OBJ. Enable **Adaptive bay** to fit the inner fenders, wheel housings, firewall, radiator support and hood seal. Enter the tire radius, width and clearance in cm. Check the visible engine, battery and radiator for interference from above and from the side. |
 | **Edit interior** | Place gauges, radio, ignition, switches, pedals, shifter and handbrake from a fixed seat view. Add raised lettering to the dashboard. |
-| **Move** | Review stock panel fit warnings and the suggested trunk lining. Auto-back adds 1.5 cm to detected single-sided panels, including older zero-thickness cuts. Turn it off to retain bare skins. Positive manual thicknesses take priority. |
-| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Check the side gaps near the wheel wells and review cargo collision separately. |
+| **Move** | Review stock panel fit warnings and the suggested trunk lining. Auto-back adds 1.5 cm to detected single-sided panels, including older zero-thickness cuts. Turn it off to retain bare skins. Positive manual thicknesses take priority. **Seal cut edges** and **Back exposed cut faces** cover exposed surfaces along traced cuts. |
+| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Use **Fit rim to body** and **Enclose rear wheel wells** to cover the sides. **Floor only** skips both. Review cargo collision separately. |
 | **Collision Workshop** | Generate shapes from the mesh, angle boxes along slopes, draw triangular prisms and lock shapes you want to keep. |
 | **Tune** | Adjust drivetrain, suspension, steering, torque, braking and mass. Save a baseline before changing handling. |
 

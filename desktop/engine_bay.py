@@ -7,6 +7,7 @@ from workshop import bounds,fit,package,mesh_info,body_triangles,unit
 from formats import objread
 from interior import xyz,geometry,solid
 from panels import sample
+import front_trim
 
 MODES=['Generated','Stock donor','Custom OBJ']
 AXES=['Z up / +X','Z up / -Y','Z up / -X','Z up / +Y','Y up / +X','Y up / +Z','Y up / -X','Y up / -Z','Y up / +Z mirrored']
@@ -103,7 +104,7 @@ def trim_donor(files,faces,mounts):
     if not faces:raise ValueError('Trimming removed the entire donor. Move the mounts or disable trim.')
     return [tuple((p,unit(n),uv) for p,n,uv in f) for f in faces]
 
-def mesh(files,edit,mounts=None):
+def mesh(files,edit,mounts=None,body=None,hood=None,vehicle=None):
     mode=edit['mode']
     box(edit)
     if mode not in MODES or edit['donor'] not in BASES:raise ValueError('Unknown engine bay type or donor.')
@@ -114,6 +115,12 @@ def mesh(files,edit,mounts=None):
     if mode=='Stock donor' and edit.get('trim'):
         faces=trim_donor(files,faces,mounts)
     if mode=='Custom OBJ':faces=custom(edit)
+    if body and edit.get('adaptive'):
+        if mode=='Generated' or edit.get('lining'):
+            x,y,z=edit['center'];a,b,h=edit['size']
+            faces.extend(solid((x,y,z-.75),(a,b,1.5)))
+        faces.extend(front_trim.trim(files,edit,body,hood,vehicle or {}))
+        return faces
     if mode=='Generated' or edit.get('lining'):
         tub=dict(center=edit['center'],size=edit['size'])
         faces.extend(f for _,f in geometry(dict(trunk=tub)))
@@ -125,12 +132,13 @@ def mesh(files,edit,mounts=None):
         faces.extend(solid((x+.45*a,y,z+.09*h),(.08*a,b-3,.18*h)))
     return faces
 
-def decorate(files,groups,stock,settings):
+def decorate(files,groups,stock,settings,plain=None):
     edit=settings.get('engineBay')
     if not edit:return groups
     body=dict(groups.get('Body',stock))
     mounts={n:[settings['sockets'][n],settings.get('rotations',{}).get(n,files.layouts['Hamster']['bay'][n][1])] for n in BAY}
-    body[2]=list(body.get(2,[]))+mesh(files,edit,mounts)
+    shell,hood=source(plain if plain is not None else groups,{'Body':stock},settings)
+    body[2]=list(body.get(2,[]))+mesh(files,edit,mounts,shell,hood,settings)
     return dict(groups,Body=body)
 
 def extent(body):
@@ -139,7 +147,7 @@ def extent(body):
 def source(groups,orig,s):
     body=groups.get('Body',orig['Body'])
     hood=groups.get('Hood')
-    if hood is None and 'Body' not in groups:hood=orig['Hood']
+    if hood is None and 'Body' not in groups:hood=orig.get('Hood')
     if hood:
         hood=transform(hood,[1]*3,[0]*3,s['sockets']['socHood'],lambda v,r:tuple(v))
     return body,hood
@@ -320,6 +328,8 @@ def check(body,hood,edit,mounts,faces,items):
     xs=sorted(set(xs));ys=sorted(set(ys))
     limits=lower(hood,xs,ys) if hood else sample(body,'Hood',xs,ys)
     gaps=[];overlap=[];spans=[];hits=[]
+    fixed=triangles([face for group in body.values() for face in group]) if edit.get('adaptive') else []
+    lid=triangles([face for group in hood.values() for face in group]) if hood and fixed else []
     for name,fs in zip(['Bay',*NAMES],[faces,*items]):
         if not fs:
             gaps.append(None)
@@ -331,6 +341,13 @@ def check(body,hood,edit,mounts,faces,items):
             for (i,j),v in roof.items():
                 if (i,j) in limits and v>limits[i,j]:hits.append((xs[i],ys[j],v))
         tris=triangles(fs)
+        if name!='Bay':
+            for surface,target in [('Body',fixed),('Hood',lid)]:
+                if not target:continue
+                points=crossings(target,tris)
+                if points:
+                    overlap.append(surface+' / '+name)
+                    hits.extend(points)
         for other,parts in spans:
             points=crossings(parts,tris)
             if points:
@@ -339,7 +356,7 @@ def check(body,hood,edit,mounts,faces,items):
         spans.append((name,tris))
     return ('Hood underside' if hood else 'Body surface estimate'),gaps,overlap,hits
 
-def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=True,refit=False,load=False,show=(True,True,True),engine='VRUM',cache=None):
+def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=True,refit=False,load=False,show=(True,True,True),engine='VRUM',cache=None,vehicle=None):
     # A cache belongs to one editor session with a fixed body and hood.
     if cache is None:cache={}
     if 'target' not in cache:cache['target']=suggest(body,hood)
@@ -347,7 +364,10 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     if not edit.get('center') or refit:edit.update(deepcopy(target))
     edit.setdefault('mode',MODES[0])
     edit.setdefault('donor','Hamster')
+    edit.setdefault('adaptive',True)
+    edit.setdefault('tire',[39,24,2])
     actual=box(edit)
+    tune=tuple((vehicle or {}).get(k,0) for k in ('Wheelbase','Track','Height','MaxSteeringAngle','WheelTravel'))
     if cache.get('template')!=(edit,engine):
         cache['factory']=fit_clearance(files,edit,hood,body,engine)
         cache['template']=(deepcopy(edit),engine)
@@ -356,9 +376,9 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     for n in BAY:
         xyz(mounts[n][0]);xyz(mounts[n][1])
     def shell():
-        inputs=(edit,mounts if edit.get('trim') and edit['mode']=='Stock donor' else None)
+        inputs=(edit,tune,mounts if edit.get('trim') and edit['mode']=='Stock donor' else None)
         if cache.get('shell_key')!=inputs:
-            cache['shell']=mesh(files,edit,mounts)
+            cache['shell']=mesh(files,edit,mounts,body,hood,vehicle)
             cache['shell_key']=deepcopy(inputs)
         return cache['shell']
     x,y,z=target['center'];a,b,h=target['size']
@@ -388,7 +408,7 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
             mounts[key][0]=xyz([round(q,2) for q in p])
             if not note:note='Moved in view plane'
     faces=shell()
-    analysis=(edit,mounts,show,engine)
+    analysis=(edit,tune,mounts,show,engine)
     if cache.get('analysis')!=analysis:
         items=[component(files,label,mounts[n]) if flag else [] for label,n,flag in zip([engine,'Battery','Radiator'],BAY,show)]
         cache['check']=check(body,hood,edit,mounts,faces,items)
@@ -429,6 +449,23 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     report=limits+' · cm\n'+'   '.join(k+' '+fmt(v) for k,v in zip(['Bay',*NAMES],gaps))
     if any(g is not None and g<0 for g in gaps):report+='\nCheck negative gaps before export.'
     if overlap:report+='\nPossible overlap · '+', '.join(overlap)
+    if edit['adaptive'] and edit.get('wells',True):
+        wheel=front_trim.sweep(files,vehicle or {},edit)
+        report+='\nSteering ±%g° · travel ±%g cm'%wheel[-2:]
+        peak=wheel[2]+wheel[4]+wheel[7]
+        fender=sample(body,'Hood',[wheel[0]],[wheel[1]-wheel[3],wheel[1]+wheel[3]])
+        if peak>min(fender.values(),default=actual[2][1]):
+            report+=' · check tire height at full compression'
+        for name,fs in zip(NAMES,cache['items']):
+            clash=[]
+            for f in fs:
+                for (u,v,w),_,_ in f:
+                    reach=front_trim.reach(wheel,u,w)
+                    if reach and abs(abs(v-wheel[1])-wheel[3])<reach:clash.append((u,v,w))
+                if len(clash)>12:break
+            if clash:
+                report+=' · tire / '+name
+                hits=hits+clash
     if not note:note='Gold ring = fitted mount. Drag or click to move.'
     if hits:note+=' Red = possible clipping.'
     pins=[[name,*screen(mounts[n][0])] for name,n in zip(NAMES,BAY)]
