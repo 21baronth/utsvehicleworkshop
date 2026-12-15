@@ -1,4 +1,4 @@
-UTS VEHICLE WORKSHOP 0.9.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.9.2   |   Windows   |   Experimental
 
 In Fit, start with Suggest cut or trace an outline, then choose Find seams. It checks for nearby mesh boundaries, changes of material and sharp creases within 8 cm. Inspect the result in the teal preview. Undo restores your previous points.
 

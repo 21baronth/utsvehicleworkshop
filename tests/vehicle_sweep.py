@@ -35,6 +35,6 @@ def sweep(veh,report):
     print(len(results),'models passed,',sum(r[2] for r in results),'named panels')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.9.1.zip') as z:z.extractall(folder)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.9.2.zip') as z:z.extractall(folder)
         sys.path.insert(0,folder)
         sweep(Path(sys.argv[1]).resolve(),sys.argv[2] if len(sys.argv)>2 else None)

@@ -46,7 +46,7 @@ class App:
     def refresh(self):self.guard(self.update)
     def guard(self,fn):
         try:fn()
-        except Exception as e:messagebox.showerror('Vehicle Workshop',str(e) or type(e).__name__)
+        except Exception as e:messagebox.showerror("Baron's Vehicle Workshop - Under the Sand Edition",str(e) or type(e).__name__)
     def drag(self,e):
         x,y=self.last;self.last=e.x,e.y;self.angle+=(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012));self.draw(True)
     def wheel(self,e):self.zoom=max(.2,min(6,self.zoom*(1.15 if e.delta>0 else 1/1.15)));self.draw()

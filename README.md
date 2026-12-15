@@ -1,6 +1,10 @@
-# UTS Vehicle Workshop
+# Baron's Vehicle Workshop - Under the Sand Edition
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.9.1. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.9.2. Experimental. Test on a backup save.
+
+## Version 0.9.2
+
+The web and Windows editors now share the name Baron's Vehicle Workshop - Under the Sand Edition. Existing projects, vehicle IDs, spawn shortcuts and generated PAK names stay compatible.
 
 ## Version 0.9.1
 
@@ -98,13 +102,13 @@ New exports attach all four tires to their rims and the rims to the vehicle so t
 
 ## Browser
 
-[Open Vehicle Workshop](https://21baronth.github.io/utsvehicleworkshop/)
+[Open Baron's Vehicle Workshop - Under the Sand Edition](https://21baronth.github.io/utsvehicleworkshop/)
 
 Serve the dist directory over HTTPS or run `python -m http.server 8080 --directory dist` and open http://localhost:8080. The first preview loads Pyodide 0.29.4 from jsDelivr. Game archives are processed in the browser. The web project format embeds your custom meshes and texture but excludes game PAKs.
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.9.1.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.9.2.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 
