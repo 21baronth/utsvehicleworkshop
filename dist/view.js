@@ -1,3 +1,4 @@
+let panX=0,panY=0
 const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
 let yaw=-.62,pitch=.33,zoom=1,wire=false,scene=[],markers=[],projected=[]
 function reference(){
@@ -11,7 +12,7 @@ function reference(){
  for(let s of [-1,1]){
  let y=94*s,Y=78*s
  put(glass,[-257,y,126],[-235,Y,177],[50,Y,177],[110,y,126])
- for(let [x,t] of [[-258,-235],[-156,-156],[-47,-47],[111,50]])put(body,[x-4,y,126],[t-4,Y,178],[t+4,Y,178],[x+4,y,126])
+ for(let [x,t] of [[-258,-235],[-156,-156],[-47,-47],[111,50]])put(body,[x-4,y+s*.5,126],[t-4,Y+s*.5,178],[t+4,Y+s*.5,178],[x+4,y+s*.5,126])
  for(let x of [-153,-42,90]){
  box(trim,x,y*1.03,88,1,2,62);box(trim,x+19,y*1.04,108,21,3,5)}
  box(trim,-16,y*1.04,67,479,3,6);box(body,79,y*1.18,128,21,26,12)
@@ -30,27 +31,82 @@ function reference(){
  box(trim,-273,0,58,20,198,15);box('#e5d5ae',247,0,58,3,39,13)
  return out
 }
+// The 2D canvas still owns the grid, hit targets and overlays. Resolve opaque
+// surfaces in a separate orthographic depth buffer, including the convex
+// starter polygons and double-sided imported faces.
+const surface=document.createElement('canvas'),surfaceCtx=surface.getContext('2d')
+let depth,frame
+function triangle(a,b,c,color,scale){
+ const width=surface.width,height=surface.height
+ const x=a[0]*scale,y=a[1]*scale
+ const bx=b[0]*scale-x,by=b[1]*scale-y,cx=c[0]*scale-x,cy=c[1]*scale-y
+ const det=bx*cy-by*cx
+ if(Math.abs(det)<1e-10)return
+ const left=Math.max(0,Math.ceil(x+Math.min(0,bx,cx)-.500001))
+ const right=Math.min(width-1,Math.floor(x+Math.max(0,bx,cx)-.499999))
+ const top=Math.max(0,Math.ceil(y+Math.min(0,by,cy)-.500001))
+ const bottom=Math.min(height-1,Math.floor(y+Math.max(0,by,cy)-.499999))
+ if(left>right||top>bottom)return
+ const du=cy/det,dv=-by/det,dz=b[2]-a[2],ez=c[2]-a[2]
+ const red=color>>16,green=color>>8&255,blue=color&255,pixels=frame.data
+ for(let row=top;row<=bottom;row++){
+  const dy=row+.5-y,dx=left+.5-x
+  let u=dx*du-dy*cx/det,v=dx*dv+dy*bx/det,index=row*width+left
+  for(let col=left;col<=right;col++,index++,u+=du,v+=dv){
+   if(u< -1e-8||v< -1e-8||u+v>1.00000001)continue
+   const z=a[2]+u*dz+v*ez
+   if(z>depth[index])continue
+   depth[index]=z
+   const i=index*4
+   pixels[i]=red;pixels[i+1]=green;pixels[i+2]=blue;pixels[i+3]=255
+  }
+ }
+}
+function solid(W,H,s,proj,poses){
+ const scale=Math.min(2,Math.sqrt(4500000/(W*H)))
+ const w=Math.ceil(W*scale),h=Math.ceil(H*scale)
+ if(!frame||surface.width!==w||surface.height!==h){
+  surface.width=w;surface.height=h
+  frame=surfaceCtx.createImageData(w,h);depth=new Float64Array(w*h)
+ }
+ frame.data.fill(0);depth.fill(Infinity)
+ // The chassis guide belongs behind the model regardless of camera angle.
+ for(const guide of [true,false]){
+  let drawn=false
+  for(const [color,face,key] of scene){
+   if((key==='Chassis')!==guide)continue
+   drawn=true
+   const p=face.map(v=>proj(poses[key]?poses[key](v):v))
+   const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
+   const nx=(dy*ez-dz*ey)*s,ny=(dz*ex-dx*ez)*s,nz=dx*ey-dy*ex
+   const light=.68+.29*Math.abs((.25*nx+.91*ny+.3*nz)/(Math.hypot(nx,ny,nz)||1))
+   const rgb=parseInt(color.slice(1),16)
+   const shaded=((rgb>>16)*light<<16)|(((rgb>>8)&255)*light<<8)|((rgb&255)*light|0)
+   for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale)
+  }
+  if(guide&&drawn)depth.fill(Infinity)
+ }
+ surfaceCtx.putImageData(frame,0,0)
+ ctx.drawImage(surface,0,0,w/scale,h/scale)
+}
 function draw(){
-let W=canvas.clientWidth,H=canvas.clientHeight,D=Math.min(2,devicePixelRatio),s=Math.min(W/730,H/520)*zoom
+let W=canvas.clientWidth,H=canvas.clientHeight
+if(!W||!H)return
+let D=Math.min(2,devicePixelRatio),s=Math.min(W/730,H/520)*zoom
 canvas.width=W*D;canvas.height=H*D;ctx.scale(D,D)
 let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
-function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+s*(x*a-y*b),H*.52-s*(z*d+t*e),t*d-z*e]}
+function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
 function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
 ctx.lineWidth=.65
 for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
 let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
 const poses=Object.fromEntries(Object.keys(motionSpec).map(k=>[k,hingeTransform(k)]))
-let rows=scene.map(([c,f,key])=>{let p=f.map(v=>proj(poses[key]?poses[key](v):v));return [p.reduce((n,v)=>n+v[2],0)/p.length,p,c,key==='Chassis']})
-// Draw the fitting guide first so large floor triangles cannot cover custom faces.
-for(let [,p,c] of rows.sort((x,y)=>y[3]-x[3]||y[0]-x[0])){
- path(p,wire?null:c,wire?'#a0c4cd99':c)
- if(!wire){let [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2],n=[(dy*ez-dz*ey)*s,(dz*ex-dx*ez)*s,dx*ey-dy*ex],l=Math.hypot(...n)||1
- path(p,'rgba(0,0,0,'+(.32-.29*Math.abs((.25*n[0]+.91*n[1]+.3*n[2])/l))+')')}}
+if(!wire)solid(W,H,s,proj,poses)
+else for(const [,face,key] of scene)path(face.map(v=>proj(poses[key]?poses[key](v):v)),null,'#a0c4cd99')
 if(typeof trace!=='undefined'&&trace){
- let pts=trace.map(([u,v])=>proj(part===5?[u,v,0]:part===6?[0,u,v]:[u,0,v]))
- path(pts,'#ffc45a26','#ffc45a')
- for(let [x,y] of pts){ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle='gold';ctx.fill()}
-}
+ drawOutline(proj,path)
+}else if(typeof bodyCache!=='undefined'&&bodyCache){bodyCache=null;cutFaces=[];sampled.clear()}
+$('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
  if(dim){let points=Array.from({length:8},(_,i)=>proj(boxVertex(v,dim,i,rotation)));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
@@ -58,6 +114,6 @@ projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=select
 }
 let drag
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(trace)return;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
 $('#wire').onclick=e=>{wire=!wire;e.target.classList.toggle('active',wire);draw()}
 scene=reference();window.addEventListener('DOMContentLoaded',()=>new ResizeObserver(draw).observe(canvas))

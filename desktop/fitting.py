@@ -88,40 +88,72 @@ def fan(poly):
         if sum(x*x for x in cross(sub(b[0],a[0]),sub(c[0],a[0])))>1e-10:
             yield a,b,c
 
-def cut(body,part,outline,hinge,depth=25):
-    if not 3<=len(outline)<=32:raise ValueError('Mark 3 to 32 points around a convex panel')
-    top=part=='Hood';rear=part=='DoorTrunk'
-    i,j=(0,1) if top else (1,2) if rear else (0,2)
+def convex_pieces(outline):
+    """Peel ears only until the remaining polygon is convex."""
+    from math import isfinite
+    if not 3<=len(outline)<=128:raise ValueError('Mark 3 to 128 points')
+    if not all(isfinite(x) and isfinite(y) for x,y in outline):raise ValueError('Invalid coordinates')
+    def turn(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    def overlaps(a,b,c,d):
+        return all(max(a[k],b[k])>=min(c[k],d[k]) for k in (0,1))
     edges=list(zip(outline,outline[1:]+outline[:1]))
     if any((x-u)**2+(y-v)**2<1e-6 for (x,y),(u,v) in edges):raise ValueError('Separate overlapping corners')
     area=sum(x*v-y*u for (x,y),(u,v) in edges)
     if abs(area)<1:raise ValueError('Panel outline is too small')
     sign=1 if area>0 else -1
-    planes=[]
-    for (x,y),(u,v) in edges:
-        def dist(a,b,x=x,y=y,u=u,v=v):return sign*((u-x)*(b-y)-(v-y)*(a-x))
-        if any(dist(*q)<-1e-6 for q in outline):raise ValueError('Trace a convex outline in order without crossing edges')
-        planes.append(lambda p,f=dist:f(p[i],p[j]))
+    for k,(a,b) in enumerate(edges):
+        c=outline[(k+2)%len(edges)]
+        if abs(turn(a,b,c))<1e-8 and sum((a[i]-b[i])*(c[i]-b[i]) for i in (0,1))>0:
+            raise ValueError('Remove the folded edge')
+        for h,(c,d) in enumerate(edges[k+2:],k+2):
+            if not k and h==len(edges)-1:continue
+            if (overlaps(a,b,c,d) and overlaps(c,d,a,b) and
+                turn(a,b,c)*turn(a,b,d)<=0 and turn(c,d,a)*turn(c,d,b)<=0):
+                raise ValueError('Outline edges cannot cross or touch')
+    poly=outline[:]
+    while True:
+        corners=[(poly[k-1],p,poly[(k+1)%len(poly)]) for k,p in enumerate(poly)]
+        if all(sign*turn(*t)>=-1e-8 for t in corners):
+            yield poly,sign
+            return
+        for k,(a,b,c) in enumerate(corners):
+            if sign*turn(a,b,c)<=1e-8:continue
+            if any(min(sign*turn(u,v,p) for u,v in ((a,b),(b,c),(c,a)))>=-1e-8
+                   for p in poly if p not in (a,b,c)):continue
+            yield [a,b,c],sign
+            poly.pop(k)
+            break
+        else:raise ValueError('Separate overlapping corners')
+
+def cut(body,part,outline,hinge,depth=25):
+    top=part=='Hood';rear=part=='DoorTrunk'
+    i,j=(0,1) if top else (1,2) if rear else (0,2)
     # Exclude the cabin and far skin beyond the hinge's inward reach.
     if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
     axis,direction=(2,1) if top else (0,-1) if rear else (1,1 if part.endswith('Right') else -1)
-    planes.insert(0,lambda p:direction*(p[axis]-hinge[axis])+depth)
-    rest=defaultdict(list);panel=defaultdict(list)
-    for slot,tris in body.items():
-        for tri in tris:
-            if any(all(test(v[0])<0 for v in tri) for test in planes):
-                rest[slot].append(tri)
-                continue
-            poly=list(tri)
-            for plane in planes:
-                if not poly:break
-                if all(plane(v[0])>=0 for v in poly):continue
-                poly,off=split(poly,plane)
-                rest[slot].extend(fan(off))
-            if poly:
-                dest=slot if slot in (0,99) or (slot==1 and not top) else 0
-                local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
-                panel[dest].extend(fan(local))
+    panel=defaultdict(list)
+    for piece,sign in convex_pieces(outline):
+        planes=[lambda p:direction*(p[axis]-hinge[axis])+depth]
+        for (x,y),(u,v) in zip(piece,piece[1:]+piece[:1]):
+            planes.append(lambda p,x=x,y=y,u=u,v=v:sign*((u-x)*(p[j]-y)-(v-y)*(p[i]-x)))
+        rest=defaultdict(list)
+        for slot,tris in body.items():
+            for tri in tris:
+                if any(all(test(v[0])<0 for v in tri) for test in planes):
+                    rest[slot].append(tri)
+                    continue
+                poly=list(tri)
+                for plane in planes:
+                    if not poly:break
+                    if all(plane(v[0])>=0 for v in poly):continue
+                    poly,off=split(poly,plane)
+                    rest[slot].extend(fan(off))
+                if poly:
+                    dest=slot if slot in (0,99) or (slot==1 and not top) else 0
+                    local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
+                    panel[dest].extend(fan(local))
+        body=rest
     if not any(panel.values()) or not any(rest.values()):raise ValueError('Outline must select part of the body')
     return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
 

@@ -38,7 +38,33 @@ def check(veh,out):
     print(app.fit['Hood'],len(app.generated['Hood']),flush=True)
     app.reset_panel()
     assert app.groups==before and app.positions['socHood']==pivot
-    app.suggest_cut();app.trace_done()
+    from types import SimpleNamespace
+    app.suggest_cut()
+    with patch.object(app.c,'winfo_width',return_value=770),patch.object(app.c,'winfo_height',return_value=540):
+        app.draw()
+        a,b=app.handles[:2]
+        x,y=[(i+j)/2 for i,j in zip(a,b)]
+        app.trace_click(SimpleNamespace(x=x,y=y,state=0))
+        app.trace_move(SimpleNamespace(x=x,y=y-18))
+        assert len(app.trace)==5 and app.trace[1][1]>app.trace[0][1]
+        app.cut_command('Undo');assert len(app.trace)==4
+        app.cut_command('Redo');assert len(app.trace)==5
+        shape=deepcopy(app.trace)
+        for cmd in ('Copy','Clear','Paste','Flip U','Undo'):app.cut_command(cmd)
+        assert app.trace==shape
+        app.angle=.32;app.pitch=1.15;app.pan_x=30;app.pan_y=12;app.draw()
+        x,y=app.handles[1]
+        app.trace_click(SimpleNamespace(x=x,y=y,state=0))
+        assert app.vertex==1
+        app.cut_command('Delete');assert len(app.trace)==4
+        app.cut_command('Undo');assert app.trace==shape
+    app.trace_done()
+    saved=deepcopy(app.groups)
+    app.trace_start();assert app.trace==shape
+    app.cut_command('Clear');app.cancel_trace()
+    assert app.groups==saved
+    app.trace_start();app.trace_done()
+    assert app.groups==saved and app.fit['Hood']['originalPivot']==pivot
     project=out/'SUV.utsvehicle'
     with patch.object(fd,'asksaveasfilename',return_value=str(project)):app.save_project()
     body=deepcopy(app.groups)
@@ -60,6 +86,6 @@ def check(veh,out):
     root.destroy()
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as t:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.7.0.zip') as z:z.extractall(t)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.8.0.zip') as z:z.extractall(t)
         sys.path.insert(0,t)
         check(*[Path(p).resolve() for p in sys.argv[1:]])

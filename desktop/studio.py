@@ -3,7 +3,7 @@ from motion import DETAIL,SWING,angle
 from fitting import BAY,choices,fit_parts,chassis
 from formats import model,objread
 from assembly import assemble,panel_side
-from panels import suggest,estimate,clearance,clearance_note
+from panels import projection,sample,suggest,estimate,clearance,clearance_note
 from itertools import product
 from copy import deepcopy
 PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield']
@@ -43,7 +43,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.7.0')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.8.0')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -63,7 +63,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.7.0')
+        label(left,'VEHICLE WORKSHOP     /     0.8.0')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -146,7 +146,7 @@ class Studio(App):
             ttk.Button(row,text=title,width=10,command=lambda f=fn:self.guard(f)).pack(side='left',expand=True)
         self.lining=tk.BooleanVar()
         ttk.Checkbutton(panel,text='Add 1.5 cm interior lining',variable=self.lining).pack(anchor='w')
-        label(panel,'Drag corners to adjust. Right-drag hinge.')
+        label(panel,'Click edges to insert. Right-drag to orbit during cuts.')
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
         self.opening={};self.readouts={};self.play_id=None
         self.overlay=tk.BooleanVar()
@@ -185,12 +185,13 @@ class Studio(App):
         self.summary=ttk.Label(r,wraplength=730);self.summary.pack(anchor='w',padx=10)
         self.c=cv=tk.Canvas(r,bg='#101a21',highlightthickness=0);cv.pack(fill='both',expand=True)
         cv.bind('<Configure>',lambda ev:self.draw())
+        self.trace_tools()
         cv.bind('<MouseWheel>',self.wheel)
         cv.bind('<Button-1>',self.trace_click)
         cv.bind('<B1-Motion>',self.trace_move)
-        cv.bind('<Button-3>',self.pick)
-        cv.bind('<B3-Motion>',self.move_marker)
-        cv.bind('<ButtonRelease-3>',lambda event:self.refresh())
+        cv.bind('<Button-3>',lambda e:self.pan_start(e) if self.trace is not None else self.pick(e))
+        cv.bind('<B3-Motion>',lambda e:self.drag(e) if self.trace is not None else self.move_marker(e))
+        cv.bind('<ButtonRelease-3>',lambda event:self.draw() if self.trace is not None else self.refresh())
         cv.bind('<ButtonRelease-1>',lambda event:self.draw())
         self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
         self.reset()
@@ -357,34 +358,154 @@ class Studio(App):
         if self.panel.get() in self.parts or self.panel.get() in self.named_parts:raise ValueError('This panel is already separate.')
         if 'Body' not in self.parts:raise ValueError('Import a body first')
         self.draft=False;self.trace=[];self.vertex=None;self.zoom=1
+        item=self.fit.get(self.panel.get(),{})
+        self.trace=deepcopy(item.get('outline',[]));self.draft='originalPivot' in item
+        self.skin_points={};self.past=[];self.future=[]
+        self.cut_view();self.update();self.c.focus_set()
+    def trace_tools(self):
+        self.clip_outline=None
+        self.cutbar=ttk.Frame(self.root)
+        self.count_label=ttk.Label(self.cutbar)
+        for cmd in ('Undo','Redo','Copy','Paste','Delete','Clear','Flip U','Flip V','Panel view'):
+            ttk.Button(self.cutbar,text=cmd,width=len(cmd)+1,command=lambda k=cmd:self.cut_command(k)).pack(side='left')
+        self.count_label.pack(side='left',padx=4)
+        self.root.bind('<KeyPress>',self.cut_key,add='+')
+        self.c.bind('<Button-2>',self.pan_start)
+        self.c.bind('<B2-Motion>',self.pan_move)
+        self.c.bind('<ButtonRelease-2>',lambda e:self.draw())
+    def pan_start(self,e):
+        self.last=e.x,e.y
+    def pan_move(self,e):
+        x,y=self.last
+        self.pan_x=getattr(self,'pan_x',0)+e.x-x
+        self.pan_y=getattr(self,'pan_y',0)+e.y-y
+        self.pan_start(e);self.draw(True)
+    def cut_key(self,e):
+        if self.trace is None or e.widget.winfo_class() in ('TEntry','Entry','TCombobox','Text'):return
+        key=e.keysym.lower()
+        cmd=({'c':'Copy','v':'Paste','z':'Redo' if e.state&1 else 'Undo','y':'Redo'} if e.state&4 else
+             {'backspace':'Delete','delete':'Delete','home':'Panel view'}).get(key)
+        if cmd:
+            self.cut_command(cmd);return 'break'
+        if self.vertex is None or key not in ('up','down','left','right'):return
+        self.remember()
+        step=1 if e.state&1 else .1
+        sign=-1 if self.panel.get().endswith(('Right','Trunk')) else 1
+        self.trace[self.vertex][0]+=step*sign*((key=='right')-(key=='left'))
+        self.trace[self.vertex][1]+=step*((key=='up')-(key=='down'))
+        self.draw();return 'break'
+    def remember(self):
+        self.past.append((deepcopy(self.trace),self.vertex))
+        del self.past[:-100]
+        self.future.clear()
+    def cut_command(self,cmd):
+        if self.trace is None:return
+        self.c.focus_set()
+        if cmd in ('Undo','Redo'):
+            src,dest=(self.past,self.future) if cmd=='Undo' else (self.future,self.past)
+            if not src:return
+            dest.append((self.trace,self.vertex))
+            self.trace,self.vertex=src.pop()
+        elif cmd=='Copy':
+            if self.trace:self.clip_outline=deepcopy(self.trace)
+            self.count_label.configure(text='Copied' if self.trace else 'No points')
+            return
+        elif cmd=='Paste':
+            if not self.clip_outline:return
+            self.remember();self.trace=deepcopy(self.clip_outline);self.vertex=None
+        elif cmd=='Delete' and self.vertex is not None:
+            self.remember();self.trace.pop(self.vertex)
+            self.vertex=min(self.vertex,len(self.trace)-1) if self.trace else None
+        elif cmd=='Clear':
+            self.remember();self.trace=[];self.vertex=None
+        elif cmd=='Panel view':self.cut_view()
+        elif cmd in ('Flip U','Flip V') and self.trace:
+            self.remember()
+            i=int(cmd=='Flip V')
+            total=sum(bounds(self.trace)[i])
+            for p in self.trace:p[i]=total-p[i]
+        self.draw()
+    def cut_view(self):
+        self.pan_x=self.pan_y=0;self.zoom=1
         part=self.panel.get()
         self.angle=math.pi/2 if part=='DoorTrunk' else math.pi if part.endswith('Right') else 0
         self.pitch=math.pi/2 if part=='Hood' else 0
-        self.update()
+    def surface_point(self,u,v):
+        part=self.panel.get()
+        if (u,v) not in self.skin_points:
+            if len(self.skin_points)>4096:self.skin_points.clear()
+            i,j,k,sign=projection(part)
+            pt=[0]*3;pt[i]=u;pt[j]=v
+            pt[k]=sign*sample(self.groups['Body'],part,[u],[v]).get((0,0),sign*self.positions[ANCHOR[part]][k])
+            self.skin_points[u,v]=pt
+        return self.skin_points[u,v]
     def trace_click(self,e):
-        self.last=(e.x,e.y)
-        if self.trace is None or self.tabs.index('current')!=6:return
-        point=self.trace_coords(e)
-        self.vertex=next((i for i,p in enumerate(self.trace) if math.dist(p,point)<12/self.zoom),None)
-        if self.vertex is None and not self.draft and len(self.trace)<32:
-            self.trace.append(point);self.vertex=len(self.trace)-1;self.draw()
+        self.last=e.x,e.y;self.panning=e.state&1
+        if self.panning or self.trace is None or self.tabs.index('current')!=6:return
+        self.c.focus_set()
+        self.vertex=next((i for i,p in enumerate(self.handles) if math.dist(p,self.last)<8),None)
+        self.start_drag=self.vertex is not None
+        if self.vertex is None and len(self.trace)<128:
+            point=self.trace_coords(e)
+            if point is None:return
+            index=len(self.trace);best=9
+            if index>=3:
+                for n,(x,y) in enumerate(self.handles):
+                    a,b=self.handles[(n+1)%len(self.handles)]
+                    u,v=a-x,b-y
+                    t=max(0,min(1,((e.x-x)*u+(e.y-y)*v)/max(1e-10,u*u+v*v)))
+                    dist=math.hypot(x+t*u-e.x,y+t*v-e.y)
+                    if dist<best:best=dist;index=n+1
+            self.remember();self.trace.insert(index,point);self.vertex=index
+        self.draw()
     def trace_move(self,e):
+        if self.panning:return self.pan_move(e)
         if self.trace is None:return self.drag(e)
         if self.vertex is not None:
-            self.trace[self.vertex]=self.trace_coords(e);self.draw()
+            point=self.trace_coords(e)
+            if point is None:return
+            if self.start_drag:self.remember();self.start_drag=False
+            self.trace[self.vertex]=point;self.draw(True)
     def trace_coords(self,e):
-        x,y,_=self.project((0,0,0))
-        scale=min(self.c.winfo_width()/770,self.c.winfo_height()/540)*self.zoom
-        direction=-1 if self.panel.get()=='DoorTrunk' or self.panel.get().endswith('Right') else 1
-        return [direction*(e.x-x)/scale,(y-e.y)/scale]
+        # Pick the visible triangle, then keep its panel coordinates.
+        part=self.panel.get()
+        i,j,k,_=projection(part)
+        best=float('inf');point=None
+        for n in self.ranges.get('Body',()):
+            face=self.scene[n][1]
+            a,b,c=map(self.project,face)
+            if not min(a[0],b[0],c[0])<=e.x<=max(a[0],b[0],c[0]):continue
+            u,v=b[0]-a[0],b[1]-a[1]
+            r,s=c[0]-a[0],c[1]-a[1]
+            det=u*s-v*r
+            if abs(det)<1e-8:continue
+            x,y=e.x-a[0],e.y-a[1]
+            p,q=(x*s-y*r)/det,(y*u-x*v)/det
+            if min(p,q,1-p-q)<-1e-6:continue
+            z=a[2]+p*(b[2]-a[2])+q*(c[2]-a[2])
+            if z<best:
+                best=z
+                point=[sum(t[m]*weight for t,weight in zip(face,(1-p-q,p,q))) for m in (i,j)]
+        if point is not None:return point
+        # Outside the body, intersect the plane through the hinge.
+        pivot=self.positions[ANCHOR[part]]
+        base=self.project(pivot)
+        def axis(m):
+            v=pivot[:];v[m]+=1
+            return sub(self.project(v),base)[:2]
+        u,v=axis(i);r,s=axis(j)
+        det=u*s-v*r
+        if abs(det)<1e-6:return None
+        x,y=e.x-base[0],e.y-base[1]
+        return [pivot[i]+(x*s-y*r)/det,pivot[j]+(y*u-x*v)/det]
     def trace_done(self):
         part=self.panel.get()
         if not self.trace:raise ValueError('Start tracing first')
-        item=dict(outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
+        item=dict(self.fit[part] if self.fit.get(part,{}).get("outline") else {},outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
         old=deepcopy(self.fit);key=ANCHOR[part];previous=self.positions[key][:]
         if self.draft:
             item['pivot'],_=estimate(self.groups['Body'],part,self.trace)
-            item['originalPivot']=previous
+            item.setdefault('originalPivot',previous)
         item['thickness']=1.5 if self.lining.get() else 0
         self.positions[key]=item['pivot'][:]
         self.fit[part]=item;self.trace=None
@@ -575,7 +696,10 @@ class Studio(App):
         self.contact.config(text='')
         separated={} if self.named.get() else None
         self.groups={part:self.geometry(part,item,separated) for part,item in self.parts.items()}
-        fit_parts(self.files,self.orig,self.groups,self.settings(),ANCHOR,rotated,separated)
+        settings=self.settings()
+        if self.trace is not None:
+            settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
+        fit_parts(self.files,self.orig,self.groups,settings,ANCHOR,rotated,separated)
         self.named_parts=set(separated or {})
         self.generated=generate(self.groups,self.detail.get(),self.positions)
         self.ranges={};self.scene=[];self.colors={}
@@ -603,6 +727,8 @@ class Studio(App):
         self.status.config(text='%s   /   %d triangles\n%d custom parts   /   %d boxes'%(self.uid.get(),len(self.scene),len(self.parts),len(self.collision)+sum(map(len,self.generated.values()))))
         self.pose()
     def draw(self,fast=False):
+        if self.trace is None:self.cutbar.pack_forget()
+        elif not self.cutbar.winfo_manager():self.cutbar.pack(before=self.c,fill='x')
         if not self.scene:
             self.c.delete('all');return
         super().draw(fast)
@@ -612,11 +738,13 @@ class Studio(App):
                 x,y,_=proj(self.positions[ANCHOR[self.panel.get()]])
                 c.create_oval(x-6,y-6,x+6,y+6,fill='#ffb552')
             else:
-                pts=[]
-                for u,v in self.trace:
-                    x,y,_=proj((u,v,0) if self.panel.get()=='Hood' else (0,u,v) if self.panel.get()=='DoorTrunk' else (u,0,v))
-                    pts.extend((x,y));c.create_oval(x-3,y-3,x+3,y+3,fill='gold')
+                self.handles=[proj(self.surface_point(u,v))[:2] for u,v in self.trace]
+                self.count_label.configure(text=f'{len(self.trace)} / 128')
+                pts=[n for p in self.handles for n in p]
                 if len(pts)>2:c.create_line(*(pts+pts[:2]),fill='gold',width=2)
+                for n,(x,y) in enumerate(self.handles):
+                    r=6 if n==self.vertex else 4
+                    c.create_oval(x-r,y-r,x+r,y+r,fill='#70ffe9' if n==self.vertex else 'gold')
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():
@@ -675,6 +803,7 @@ class Studio(App):
         for k,w in self.tune.items():self.set(w,s.get(k,0 if k in ('Wheelbase','Track','Height') else 100))
         self.texture_on.set(True);self.set_image(s['skin']);self.select();self.socket_read();self.box_list(0);self.read_panel()
     def export(self):
+        if self.trace is not None:raise ValueError('Apply or cancel the cut before exporting.')
         self.apply();uid=self.uid.get();settings=self.settings()
         paks=self.paks
         if not (paks/STOCK).exists():

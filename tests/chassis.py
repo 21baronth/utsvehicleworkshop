@@ -50,7 +50,7 @@ def run(stock, obj):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.7.0.zip') as z:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.8.0.zip') as z:
             z.extractall(tmp)
         sys.path.insert(0,tmp)
         run(*[Path(a).resolve() for a in sys.argv[1:]])

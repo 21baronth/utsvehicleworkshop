@@ -1,6 +1,14 @@
-UTS VEHICLE WORKSHOP 0.7.0   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.8.0   |   Windows   |   Experimental
 
-To separate a fused hood, side door or hatch, use Auto Assemble first, then open Fit, choose the missing panel and select Suggest cut. The editor samples the exterior in a typical panel region. These are estimates. Check the highlighted corners, drag them to match the seams and adjust inward reach before applying. Use Trace for a manual convex outline if the estimate misses. Already separate parts need no cut.
+Use Fit to start a trace or suggest a cut. Click around the panel in order. Click an edge to insert a point or drag a handle to move it. Outlines accept 3 to 128 points, including inward bends. Avoid crossing or touching edges.
+
+Right-drag to orbit during a cut. Shift-drag or middle-drag to pan and scroll to zoom. Panel view (Home) restores the working angle. Clicks on the body use the visible triangle. Each cut still projects through the body along the panel axis, so check inward reach and inspect the opposite side before exporting.
+
+Copy and Paste (Ctrl+C/V) transfer the whole outline within the editor, including between opposite doors. Flip U or V reflects the outline around its center. Delete removes the selected point. Arrow keys move it 0.1 cm in panel coordinates, or 1 cm with Shift. Undo and Redo (Ctrl+Z/Y) track up to 100 outline edits during the current trace. Click the viewport first if typing in a field.
+
+Apply before saving or exporting. Reopen an applied outline with Edit cut on the web or Trace on desktop. Cancel discards pending edits and keeps the last applied cut.
+
+To separate a fused hood, side door or hatch, use Auto Assemble first, then open Fit, choose the missing panel and select Suggest cut. The editor samples the exterior in a typical panel region. These are estimates. Check the highlighted corners, drag them to match the seams and adjust inward reach before applying. Use Trace for a manual outline if the estimate misses. Already separate parts need no cut.
 
 Apply cut transfers the selected faces and interpolated UVs to a movable part. For a suggestion it places the hinge along the estimated edge. Reset panel removes that cut and restores its previous socket. Optional interior lining adds a reversed inner surface and edge strips. Turn it off for thick or double-sided meshes. Check the result in Full build and use Balanced or Detailed collision.
 
@@ -35,7 +43,7 @@ Frame selects one of seven stock layouts. The Hamster base class and four suspen
 
 Fit selects a stock panel for a door, hood or hatch. Adjust XYZ size, local shift and pitch, yaw and roll around the hinge. Move the gold hinge with a drag on the web or a right-drag on desktop. Some stock meshes reuse paint for unsupported trim materials. Imported panels remain available under Current. Check both open and closed positions. Check the collision preset after changing a part.
 
-To cut a panel, import a body, set its UV texture and place the hinge. Choose Trace, click 3 to 32 corners in order around a convex shape and finish. Doors use a side view, hood uses top and trunk uses rear. Inward reach determines how much geometry behind the hinge is included. Use a small value to avoid cutting seats or trim. UVs interpolate across intersected triangles. The tool does not create interior faces, wall thickness or separate shapes for new edges. Reset the panel to undo a cut.
+To cut a panel, import a body, set its UV texture and place the hinge. Choose Trace, click 3 to 128 points in order around the panel and finish. Doors use a side view, hood uses top and trunk uses rear. Inward reach determines how much geometry behind the hinge is included. Use a small value to avoid cutting seats or trim. UVs interpolate across intersected triangles. The tool does not create interior faces, wall thickness or separate shapes for new edges. Reset the panel to undo a cut.
 
 ZIP IMPORT
 The import picker scans folders and one level of nested ZIPs. Check suggested part assignments and the shared texture. Leave a field blank to keep it unchanged. Texture-only ZIPs work too. Desktop projects reference selected files cached under %LOCALAPPDATA%/UTSVehicleWorkshop/Imported. Keep these files for future edits. The browser embeds selected files when saving the project. Limits are 128 MiB per file, 256 MiB selected, a 64 MiB nested ZIP scan budget and 512 MiB per browser archive.

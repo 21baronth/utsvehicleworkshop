@@ -46,7 +46,12 @@ def run(state,build=False):
   separated={}
  for part,item in state['parts'].items():
   groups[part]=Studio.geometry(obj,part,item,separated)
- fit_parts(files,orig,groups,s,ANCHOR,rotated,separated)
+ editing=state.get('tracing')
+ if editing and build:raise ValueError('Apply or cancel the cut before exporting.')
+ preview_settings=s
+ if editing:
+  preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
+ fit_parts(files,orig,groups,preview_settings,ANCHOR,rotated,separated)
  op=state.pop('panelAction',None)
  proposal=None
  note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated)) if state.get('checkClearance') else ''
@@ -63,7 +68,7 @@ def run(state,build=False):
    spec=op['spec']
    if op.get('auto'):
     spec['pivot'],_=estimate(body,part,spec['outline'])
-    spec['originalPivot']=s['sockets'][ANCHOR[part]][:]
+    spec.setdefault('originalPivot',s['sockets'][ANCHOR[part]][:])
    s['sockets'][ANCHOR[part]]=spec['pivot'][:]
    s.setdefault('fit',{})[part]=spec
    state['tracing']=False
