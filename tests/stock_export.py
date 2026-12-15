@@ -90,7 +90,7 @@ f 3/1 2/2 4/3
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.13.0.zip') as archive:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.14.0.zip') as archive:
             assert archive.testzip() is None
             assert not any(n.endswith('.pak') for n in archive.namelist())
             archive.extractall(folder)

@@ -230,14 +230,121 @@ def detect_seams(body,part,outline):
         raise ValueError('No stronger seam within 8 cm. Outline unchanged.')
     return result
 
-def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False):
+def vertex_key(point):
+    # Match web preview precision. OBJ UV seams duplicate vertex indices.
+    return tuple(round(x,3) for x in point)
+
+
+def face_key(points):
+    return tuple(sorted(vertex_key(p) for p in points))
+
+
+def surface_loop(faces,points):
+    """Walk mesh edges between picks, then isolate the smaller bounded sheet."""
+    from heapq import heappush,heappop
+    from math import dist,hypot
+    picks=list(map(vertex_key,points))
+    if not 3<=len(picks)<=128 or len(set(picks))!=len(picks):
+        raise ValueError('Pick 3–128 distinct surface vertices. The loop closes automatically.')
+    def edge(a,b):return (a,b) if a<b else (b,a)
+    graph=defaultdict(set)
+    owners=defaultdict(set)
+    sides={}
+    for f in faces:
+        if len(set(f))!=3:continue
+        a,b,c=f
+        sides[f]=(edge(a,b),edge(b,c),edge(c,a))
+        for u,v in sides[f]:
+            graph[u].add(v);graph[v].add(u)
+            owners[u,v].add(f)
+    if any(p not in graph for p in picks):
+        raise ValueError('Surface point missing. Clear the 3D trace and pick again.')
+    def route(start,end):
+        queue=[(dist(start,end),0.,start)]
+        cost={start:0.}
+        previous={}
+        while queue:
+            _,length,p=heappop(queue)
+            if p==end:
+                chain=[end]
+                while chain[-1]!=start:chain.append(previous[chain[-1]])
+                return chain[::-1]
+            if length>cost[p]:continue
+            for q in graph[p]:
+                if q in stops and q!=end:continue
+                step=length+dist(p,q)
+                if step<cost.get(q,inf):
+                    cost[q]=step
+                    previous[q]=p
+                    heappush(queue,(step+dist(q,end),step,q))
+        raise ValueError('Disconnected surface. Use Include face for separate pieces.')
+    stops=set(picks)
+    path=[]
+    for a,b in zip(picks,picks[1:]+picks[:1]):
+        path.extend(route(a,b)[:-1])
+    if len(set(path))!=len(path):
+        raise ValueError('3D trace overlaps itself. Add a point along the bend or undo.')
+    border={edge(a,b) for a,b in zip(path,path[1:]+path[:1])}
+    seen=set()
+    regions=[]
+    for start in sorted(set().union(*(owners[e] for e in border))):
+        if start in seen:continue
+        stack=[start];region=set();touch=set();area=0.
+        while stack:
+            f=stack.pop()
+            if f in seen:continue
+            seen.add(f);region.add(f)
+            a,b,c=f
+            area+=hypot(*cross(sub(b,a),sub(c,a)))
+            for e in sides[f]:
+                if e in border:touch.add(e)
+                elif len(owners[e])==2:stack.extend(owners[e]-seen)
+        if touch==border and all(len(owners[e]&region)==1 for e in border):
+            regions.append((area,region))
+    if not regions:
+        raise ValueError('No closed patch on this surface. Trace a smaller loop or include faces.')
+    return min(regions,key=lambda item:item[0])[1],path
+
+
+def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
+    """Whole-face edits take precedence over the planar clip, including its gap."""
+    available={face_key(v[0] for v in tri) for tris in body.values() for tri in tris}
+    include=set(map(face_key,surface.get('include',[])))
+    exclude=set(map(face_key,surface.get('exclude',[])))
+    if (include|exclude)-available:
+        raise ValueError('A selected face changed. Clear face edits and select again.')
+    if surface.get('loop'):
+        region,route=surface_loop(available,surface['loop'])
+        include.update(region)
+        if path is not None:path.extend(route)
+    include-=exclude
+    panel,rest,other=defaultdict(list),defaultdict(list),defaultdict(list)
+    for slot,tris in body.items():
+        for tri in tris:
+            key=face_key(v[0] for v in tri)
+            if key in include:
+                dest=slot if slot in (0,99) or (slot==1 and part!='Hood') else 0
+                panel[dest].append(tuple((tuple(sub(p,hinge)),n,uv) for p,n,uv in tri))
+            elif key in exclude or not outline:rest[slot].append(tri)
+            else:other[slot].append(tri)
+    if outline and other:
+        outside,patch=cut(other,part,outline,hinge,depth,gap,follow,_partial=True,_skin_body=body)
+        for slot,tris in outside.items():rest[slot].extend(tris)
+        for slot,tris in patch.items():panel[slot].extend(tris)
+    if not panel or not rest:raise ValueError('Select part of the body and leave some faces attached.')
+    return dict(rest),dict(panel)
+
+
+def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=None,path=None,_partial=False,_skin_body=None):
+    if surface and any(surface.values()):
+        return surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path)
     top=part=='Hood';rear=part=='DoorTrunk'
     i,j=(0,1) if top else (1,2) if rear else (0,2)
     # Exclude the cabin and far skin beyond the hinge's inward reach.
     if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
     axis,direction=(2,1) if top else (0,-1) if rear else (1,1 if part.endswith('Right') else -1)
     if not 0<=gap<=5:raise ValueError('Set a panel gap from 0 to 5 cm')
-    skin=skin_depth(body,part,depth) if follow else None
+    skin=skin_depth(_skin_body or body,part,depth) if follow else None
     panel=defaultdict(list)
     for piece,sign in convex_pieces(outline):
         planes=[] if skin or _trim else [lambda p:direction*(p[axis]-hinge[axis])+depth]
@@ -266,8 +373,8 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False):
                     local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
                     panel[dest].extend(fan(local))
         body=rest
-    if not any(panel.values()) or (not _trim and not any(rest.values())):raise ValueError('Outline must select part of the body')
-    if gap:
+    if not _partial and (not any(panel.values()) or (not _trim and not any(rest.values()))):raise ValueError('Outline must select part of the body')
+    if gap and any(panel.values()):
         inset=[[x-hinge[i],y-hinge[j]] for x,y in inset_polygon(outline,gap)]
         _,panel=cut(panel,part,inset,[0,0,0],_trim=True)
     return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
@@ -308,7 +415,7 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None):
             groups[part]=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in hinge],rotate)
         if 'outline' in item:
             if not imported:raise ValueError('Import a body to trace a panel')
-            groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False))
+            groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
             groups[part]=backing(groups[part],part,item.get('thickness',0))
         elif item.get('source'):
             key=item['source']

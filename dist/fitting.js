@@ -29,16 +29,71 @@ function frameUI(s){
  if(s.named)button(controls,s.align?'Wheel alignment on / disable':'Align to named wheel centers',()=>{s.align=!s.align;render();run()})
  label(s.align&&s.named?'Wheel alignment overrides shell size on the imported body. Check collision and hinge clearance.':'Stock body dimensions before import scaling. Check fitted collision in Boxes. Check wheel and panel clearance.')
 }
-let seamRequest=null
+let seamRequest=null,edgePath=[],cutTool=0
+const cutTools=['Outline','3D surface trace','Include face','Exclude face','Restore face']
+function surfaceReady(){
+ return trace&&(trace.length===0||trace.length>=3)&&(!trace.surface.loop.length||trace.surface.loop.length>=3)&&
+   (trace.length||trace.surface.loop.length||trace.surface.include.length)
+}
+const pickGuide=document.createElementNS('http://www.w3.org/2000/svg','svg')
+pickGuide.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+canvas.after(pickGuide)
+let hoverTimer
+function clearPick(){
+ clearTimeout(hoverTimer);pickGuide.replaceChildren()
+}
+function surfaceHit(x,y){
+ let face
+ hit(cutFaces.map(f=>f.map(projectCut)),x,y,0,1,2,-1,n=>face=cutFaces[n])
+ if(!face)return {}
+ const distance=v=>{const [a,b]=projectCut(v);return Math.hypot(x-a,y-b)}
+ return {face,point:face.reduce((a,b)=>distance(a)<distance(b)?a:b)}
+}
+canvas.addEventListener('pointerleave',clearPick)
+canvas.addEventListener('pointermove',e=>{
+ clearPick()
+ if(e.buttons||!trace||!cutTool||busy)return
+ const x=e.offsetX,y=e.offsetY
+ hoverTimer=setTimeout(()=>{
+  if(!trace||!cutTool||busy)return
+  const {face,point}=surfaceHit(x,y)
+  if(!face)return
+  const [u,v]=projectCut(point)
+  const color=cutTool===3?'#ff796a':cutTool===2?'#26ffb0':'#90dfff'
+  const points=face.map(p=>projectCut(p).slice(0,2).join(',')).join(' ')
+  pickGuide.innerHTML='<polygon points="'+points+'" stroke="'+color+'" stroke-width="2" fill="'+color+'" fill-opacity=".2"/>'+
+   (cutTool===1?'<circle cx="'+u+'" cy="'+v+'" r="6" stroke="white" fill="#2798e3"/>':'')
+ },55)
+})
+function pickSurface(e){
+ if(busy)return
+ const {face,point}=surfaceHit(e.offsetX,e.offsetY)
+ if(!face)return status('Click a visible body triangle.')
+ const s=trace.surface
+ if(cutTool===1){
+  if(s.loop.length>=128)return status('Maximum 128 surface vertices.')
+  if(s.loop.some(p=>p.every((v,k)=>v===point[k])))return status('Loop closes automatically. Use Undo to remove the last point.')
+  remember();s.loop.push(point.slice())
+ }else{
+  const key=JSON.stringify(face.slice().sort())
+  remember()
+  for(const field of ['include','exclude']){
+   s[field]=s[field].filter(f=>JSON.stringify(f.slice().sort())!==key)
+  }
+  if(cutTool!==4)s[cutTool===2?'include':'exclude'].push(structuredClone(face))
+ }
+ chosen=-1;draw()
+}
 let showHighlight=true,highlight=null,highlightId=0,highlightKey='',highlightScene,highlightTimer
 function scheduleHighlight(){
- const spec=trace&&trace.length>=3&&showHighlight&&!wire?{
-  part:parts[part],gap:trace.gap,follow:trace.follow,outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
+ clearPick()
+ const spec=surfaceReady()&&showHighlight&&!wire?{
+  part:parts[part],gap:trace.gap,follow:trace.follow,surface:trace.surface,outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
  }:null
  const key=spec?JSON.stringify(spec):''
  if(key===highlightKey&&(!key||highlightScene===scene))return
  if(!key&&$('#status').textContent==='Teal shows the cut surface.')status('')
- clearTimeout(highlightTimer);highlightKey=key;highlight=null;highlightScene=key?scene:null
+ clearTimeout(highlightTimer);highlightKey=key;highlight=null;edgePath=[];highlightScene=key?scene:null
  const cutId=++highlightId
  if(key)highlightTimer=setTimeout(()=>{
   if(!busy&&worker&&trace)worker.postMessage({cutId,previewCut:spec})
@@ -52,7 +107,7 @@ function receiveHighlight(data){
   remember();trace.splice(0,trace.length,...data.highlight);chosen=-1
   status('Seams adjusted. Check the outline or use Undo.');draw();return
  }
- highlight=data.highlight
+ highlight=data.highlight.scene;edgePath=data.highlight.path
  status('Teal shows the cut surface.');draw()
 }
 let snapMode='Free',corner=null
@@ -72,6 +127,8 @@ function snapCut(point,face,i,j){
 }
 function startOutline(draft){
  trace=draft?.outline?.map(p=>p.slice())||[]
+ trace.surface=structuredClone(draft?.surface||{loop:[],include:[],exclude:[]})
+ cutTool=0;edgePath=[]
  trace.auto=!!draft
  trace.depth=draft?.depth??25;trace.gap=draft?.gap??0;trace.follow=draft?.follow??false
  trace.thickness=draft?.thickness??0
@@ -105,7 +162,11 @@ function fitUI(s){
    startOutline(spec.outline?spec:null);trace.auto=!!spec.originalPivot;render();run()
   })
  }else{
-  label('Click to add, click an edge to insert, drag to adjust. Right-drag to orbit, Shift-drag to pan. Arrows nudge the selected point.')
+  select('Cut tool',cutTools,cutTool,n=>{cutTool=n;chosen=-1;render()})
+  label(['Click to add points. Drag a corner to adjust.','Click vertices in order around the bend. The loop closes along mesh edges and selects the smaller patch.','Click a triangle to move it with the panel.','Click a triangle to keep it on the body.','Click a triangle to remove its override.'][cutTool]+' Right-drag to orbit. Shift-drag to pan.')
+  const reset=document.createElement('div');reset.className='row';controls.append(reset)
+  for(const [label,fields] of [['Clear 3D',['loop']],['Clear faces',['include','exclude']]])
+   button(reset,label,()=>{remember();for(const f of fields)trace.surface[f]=[];draw()})
   const snapChoices=['Free','Vertex','Edge','Grid 1 cm']
   select('Snap to',snapChoices,snapChoices.indexOf(snapMode),(_,v)=>snapMode=v)
   label('').id='pointCount'
@@ -129,9 +190,9 @@ function fitUI(s){
   numbers('Inward reach (cm)',[trace.depth||25],([v])=>{trace.depth=v;draw()})
 
   button(controls,'Apply cut',()=>{
-   if(trace.length<3)return status('Mark at least three points.')
+   if(!surfaceReady())return status('Finish or clear incomplete outlines and select a panel.')
    if(!busy)run(false,null,{action:'apply',part:name,auto:trace.auto,spec:{
-    ...(spec.outline?spec:{}),outline:Array.from(trace),gap:trace.gap,follow:trace.follow,depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
+    ...(spec.outline?spec:{}),surface:trace.surface,outline:Array.from(trace),gap:trace.gap,follow:trace.follow,depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
 
   },'gold')
   button(controls,'Cancel trace',()=>{trace=null;render();run()})
@@ -145,14 +206,14 @@ function cutView(){
  yaw=part===6?Math.PI/2:[2,4].includes(part)?Math.PI:0
  pitch=part===5?Math.PI/2:0;zoom=1;panX=panY=0
 }
-function snapshot(){return {points:trace.map(p=>p.slice()),chosen,auto:trace.auto}}
+function snapshot(){return {surface:structuredClone(trace.surface),points:trace.map(p=>p.slice()),chosen,auto:trace.auto}}
 function remember(old=snapshot()){
  historyBack.push(old);if(historyBack.length>100)historyBack.shift()
  historyNext=[];updateCount()
 }
 function updateCount(){
  const count=$('#pointCount')
- if(count&&trace)count.textContent=trace.length+' / 128 points'+(chosen>=0?' | Selected '+(chosen+1):'')
+ if(count&&trace)count.textContent=trace.length+' outline · '+trace.surface.loop.length+' in 3D · +'+trace.surface.include.length+' / −'+trace.surface.exclude.length+' faces'
 }
 function cutCommand(cmd){
  if(!trace)return
@@ -165,7 +226,7 @@ function cutCommand(cmd){
   const [from,to]=cmd==='Undo'?[historyBack,historyNext]:[historyNext,historyBack]
   if(!from.length)return
   to.push(snapshot());const item=from.pop()
-  trace.splice(0,trace.length,...item.points);chosen=item.chosen;trace.auto=item.auto
+  trace.splice(0,trace.length,...item.points);chosen=item.chosen;trace.auto=item.auto;trace.surface=item.surface
  }else if(cmd==='Paste'){
   if(!clipOutline)return status('Copy an outline first.')
   remember();trace.splice(0,trace.length,...clipOutline.map(p=>p.slice()));chosen=-1
@@ -177,11 +238,13 @@ function cutCommand(cmd){
   const p=trace[chosen],a=trace[(chosen+trace.length-1)%trace.length],b=trace[(chosen+1)%trace.length]
   const curve=[0,.25,.5,.75,1].map(t=>p.map((x,k)=>x+.25*((1-t)**2*(a[k]-x)+t*t*(b[k]-x))))
   remember();trace.splice(chosen,1,...curve);chosen+=2
+ }else if(cmd==='Delete'&&cutTool===1&&trace.surface.loop.length){
+  remember();trace.surface.loop.pop()
  }else if(cmd==='Delete'){
   if(chosen<0)return status('Click a point to select it.')
   remember();trace.splice(chosen,1);chosen=Math.min(chosen,trace.length-1)
  }else if(cmd==='Clear'){
-  if(trace.length){remember();trace.length=0;chosen=-1}
+  remember();trace.length=0;chosen=-1;trace.surface={loop:[],include:[],exclude:[]}
  }else if(cmd==='Panel view')cutView()
  else if(cmd==='Flip U'||cmd==='Flip V'){
   if(!trace.length)return
@@ -236,7 +299,16 @@ function drawOutline(proj,path){
   bodyCache=scene;sampled.clear();cutFaces=scene.filter(f=>f[2]==='Body').map(f=>f[1])
  }
  handles=trace.map(([u,v])=>proj(cutSurface(u,v)))
- path(handles,'#ffc45a26','#ffc45a')
+ path(handles,cutTool?null:'#ffc45a26','#ffc45a')
+ const s=trace.surface
+ for(const [faces,color] of [[s.include,'#26ffb0'],[s.exclude,'#ff796a']]){
+  for(const f of faces)path(f.map(proj),color+'28',color)
+ }
+ const route=edgePath.length?edgePath:s.loop
+ if(route.length>1)path(route.map(proj),null,'#66ccff')
+ for(const p of s.loop){
+  const [x,y]=proj(p);ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle='#66ccff';ctx.fill()
+ }
  handles.forEach(([x,y],i)=>{
   ctx.beginPath();ctx.arc(x,y,i===chosen?6:4,0,7)
   ctx.fillStyle=i===chosen?'#70ffe9':'gold';ctx.fill();ctx.strokeStyle='#14202a';ctx.stroke()
@@ -318,6 +390,7 @@ canvas.onpointerdown=e=>{
  panMode=e.button===1||e.shiftKey
  if(panMode||e.button===2||e.altKey){drag=[e.clientX,e.clientY];return}
  if(trace){
+  if(cutTool)return pickSurface(e)
   chosen=handles.findIndex(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<8)
   if(chosen<0){
    const q=outlinePoint(e)

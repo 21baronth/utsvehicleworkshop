@@ -22,11 +22,11 @@ def rotated(v,r):
         if i==1:x,y=x*c-y*s,x*s+y*c
         if i==2:y,z=y*c+z*s,-y*s+z*c
     return x,y,z
-def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False):
+def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False,surface=None,path=None):
     """Clip the source skin with the export algorithm without changing project data."""
     from fitting import cut
-    if auto:pivot,_=estimate(body,part,outline)
-    rest,patch=cut(body,part,outline,pivot,depth,gap,follow)
+    if auto and outline:pivot,_=estimate(body,part,outline)
+    rest,patch=cut(body,part,outline,pivot,depth,gap,follow,surface=surface,path=path)
     scene=[]
     for mesh,color,offset in ((rest,'#82959f',(0,0,0)),(patch,'#39f6c4',pivot)):
         for tris in mesh.values():
@@ -56,7 +56,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.13.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.14.0")
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(5,8),background='#253b47')
@@ -221,6 +221,9 @@ class Studio(App):
         cv.bind('<Configure>',lambda ev:self.draw())
         self.trace_tools()
         cv.bind('<MouseWheel>',self.wheel)
+        self.hover_job=None
+        cv.bind('<Motion>',self.hover_surface)
+        cv.bind('<Leave>',self.clear_hover)
         cv.bind('<Button-1>',self.trace_click)
         cv.bind('<B1-Motion>',self.trace_move)
         cv.bind('<Button-3>',lambda e:self.pan_start(e) if self.trace is not None else self.pick(e))
@@ -427,6 +430,8 @@ class Studio(App):
         self.draft=False;self.trace=[];self.vertex=None;self.zoom=1
         item=self.fit.get(self.panel.get(),{})
         self.set(self.gap,item.get('gap',0));self.follow.set(item.get('follow',False))
+        self.surface=deepcopy(item.get('surface',dict(loop=[],include=[],exclude=[])))
+        self.cut_tool.current(0)
         self.trace=deepcopy(item.get('outline',[]));self.draft='originalPivot' in item
         self.skin_points={};self.past=[];self.future=[]
         self.cut_view();self.update();self.c.focus_set()
@@ -443,10 +448,19 @@ class Studio(App):
         self.highlight=None;self.highlight_key=None
         self.axes=[];self.axis_drag=None
         self.clip_outline=None
+        self.surface=dict(loop=[],include=[],exclude=[])
+        self.edge_path=[]
         self.cutbar=ttk.Frame(self.workspace)
         row=ttk.Frame(self.cutbar);row.pack(fill='x')
         advanced=ttk.Frame(self.cutbar);advanced.pack(fill='x')
         surface=ttk.Frame(self.cutbar);surface.pack(fill='x')
+        tools=ttk.Frame(self.cutbar);tools.pack(fill='x')
+        self.cut_tool=ttk.Combobox(tools,state='readonly',width=17,values=['Outline','3D surface trace','Include face','Exclude face','Restore face'])
+        self.cut_tool.current(0);self.cut_tool.pack(side='left')
+        self.cut_tool.bind('<<ComboboxSelected>>',lambda e:self.tool_changed())
+        for label,fields in [('Clear 3D',('loop',)),('Clear faces',('include','exclude'))]:
+            ttk.Button(tools,text=label,command=lambda keys=fields:self.clear_surface(keys)).pack(side='left')
+        self.face_count=ttk.Label(tools);self.face_count.pack(side='left',padx=4)
         ttk.Button(surface,text='Find seams',command=self.find_seams).pack(side='left')
         ttk.Checkbutton(surface,text='Follow surface depth',variable=self.follow,command=self.draw).pack(side='left')
         ttk.Label(surface,text='Gap (cm)').pack(side='left',padx=4)
@@ -468,6 +482,53 @@ class Studio(App):
         self.c.bind('<Button-2>',self.pan_start)
         self.c.bind('<B2-Motion>',self.pan_move)
         self.c.bind('<ButtonRelease-2>',lambda e:self.draw())
+    def tool_changed(self):
+        self.vertex=None
+        self.draw()
+        self.guide.configure(text=('Drag outline corners','Click vertices around the bend. The loop closes automatically.','Click a face to move it with the panel','Click a face to leave it on the body','Click to remove a face override')[self.cut_tool.current()]+' · Right-drag to orbit')
+    def clear_surface(self,keys):
+        self.remember()
+        for key in keys:self.surface[key]=[]
+        self.draw()
+    def clear_hover(self,e=None):
+        if self.hover_job is not None:self.root.after_cancel(self.hover_job)
+        self.hover_job=None
+        self.c.delete('face-hover')
+    def hover_surface(self,e):
+        self.clear_hover()
+        if self.trace is None or not self.cut_tool.current() or e.state&0x700:return
+        def show():
+            self.hover_job=None
+            if self.trace is None or not self.cut_tool.current():return
+            face=self.trace_coords(e,face_only=True)
+            if face is None:return
+            points=[self.project(p)[:2] for p in face]
+            color={2:'#26ffb0',3:'#ff796a'}.get(self.cut_tool.current(),'#90dfff')
+            self.c.create_polygon(points,outline=color,fill='',width=2,tags='face-hover')
+            if self.cut_tool.current()==1:
+                x,y=min(points,key=lambda p:math.dist(p,(e.x,e.y)))
+                self.c.create_oval(x-6,y-6,x+6,y+6,outline='white',fill='#2798e3',tags='face-hover')
+        self.hover_job=self.root.after(55,show)
+    def pick_surface(self,e):
+        from fitting import face_key,vertex_key
+        face=self.trace_coords(e,face_only=True)
+        if face is None:
+            self.guide.configure(text='Click a visible body triangle');return
+        self.vertex=None
+        tool=self.cut_tool.current()
+        if tool==1:
+            point=vertex_key(min(face,key=lambda p:math.dist(self.project(p)[:2],(e.x,e.y))))
+            loop=self.surface['loop']
+            if len(loop)>=128 or point in map(tuple,loop):
+                self.guide.configure(text='Pick up to 128 distinct vertices. The loop closes automatically.');return
+            self.remember();loop.append(point)
+        else:
+            self.remember()
+            key=face_key(face)
+            for field in ('include','exclude'):
+                self.surface[field]=[f for f in self.surface[field] if face_key(f)!=key]
+            if tool!=4:self.surface['include' if tool==2 else 'exclude'].append(key)
+        self.draw()
     def pan_start(self,e):
         self.last=e.x,e.y
     def pan_move(self,e):
@@ -490,7 +551,7 @@ class Studio(App):
         self.trace[self.vertex][1]+=step*((key=='up')-(key=='down'))
         self.draw();return 'break'
     def remember(self):
-        self.past.append((deepcopy(self.trace),self.vertex,self.draft))
+        self.past.append((deepcopy(self.trace),self.vertex,self.draft,deepcopy(self.surface)))
         del self.past[:-100]
         self.future.clear()
     def cut_command(self,cmd):
@@ -499,8 +560,8 @@ class Studio(App):
         if cmd in ('Undo','Redo'):
             src,dest=(self.past,self.future) if cmd=='Undo' else (self.future,self.past)
             if not src:return
-            dest.append((self.trace,self.vertex,self.draft))
-            self.trace,self.vertex,self.draft=src.pop()
+            dest.append((self.trace,self.vertex,self.draft,self.surface))
+            self.trace,self.vertex,self.draft,self.surface=src.pop()
         elif cmd=='Copy':
             if self.trace:self.clip_outline=deepcopy(self.trace)
             self.count_label.configure(text='Copied' if self.trace else 'No points')
@@ -523,11 +584,13 @@ class Studio(App):
             if not outline or opposite==name:
                 self.count_label.configure(text='Cut the opposite door first');return
             self.remember();self.trace=deepcopy(outline);self.vertex=None;self.draft=True
+        elif cmd=='Delete' and self.cut_tool.current()==1 and self.surface['loop']:
+            self.remember();self.surface['loop'].pop()
         elif cmd=='Delete' and self.vertex is not None:
             self.remember();self.trace.pop(self.vertex)
             self.vertex=min(self.vertex,len(self.trace)-1) if self.trace else None
         elif cmd=='Clear':
-            self.remember();self.trace=[];self.vertex=None
+            self.remember();self.trace=[];self.vertex=None;self.surface=dict(loop=[],include=[],exclude=[])
         elif cmd=='Panel view':self.cut_view()
         elif cmd in ('Flip U','Flip V') and self.trace:
             self.remember()
@@ -599,6 +662,7 @@ class Studio(App):
         self.last=e.x,e.y;self.panning=e.state&1
         if self.panning or self.trace is None or self.tabs.index('current')!=6:return
         self.c.focus_set()
+        if self.cut_tool.current():return self.pick_surface(e)
         self.vertex=next((i for i,p in enumerate(self.handles) if math.dist(p,self.last)<8),None)
         self.start_drag=self.vertex is not None
         if self.vertex is None and len(self.trace)<128:
@@ -623,12 +687,13 @@ class Studio(App):
             self.draw(True);return
         if self.panning:return self.pan_move(e)
         if self.trace is None:return self.drag(e)
+        if self.cut_tool.current():return
         if self.vertex is not None:
             point=self.trace_coords(e)
             if point is None:return
             if self.start_drag:self.remember();self.start_drag=False
             self.trace[self.vertex]=point;self.draw(True)
-    def trace_coords(self,e):
+    def trace_coords(self,e,face_only=False):
         # Pick the visible triangle, then keep its panel coordinates.
         part=self.panel.get()
         i,j,k,_=projection(part)
@@ -649,6 +714,7 @@ class Studio(App):
                 best=z
                 point=[sum(t[m]*weight for t,weight in zip(face,(1-p-q,p,q))) for m in range(3)]
                 nearest=face
+        if face_only:return nearest if point is not None else None
         mode=self.snap_mode.get()
         if point is not None:
             if mode in ('Vertex','Edge'):
@@ -676,10 +742,11 @@ class Studio(App):
         return [math.floor(q+.5) for q in uv] if mode=='Grid 1 cm' else uv
     def trace_done(self):
         part=self.panel.get()
-        if not self.trace:raise ValueError('Start tracing first')
+        if self.trace is None or not (self.trace or self.surface['include'] or self.surface['loop']):raise ValueError('Select a panel first')
         item=dict(self.fit[part] if self.fit.get(part,{}).get("outline") else {},outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
         old=deepcopy(self.fit);key=ANCHOR[part];previous=self.positions[key][:]
-        if self.draft:
+        item["surface"]=deepcopy(self.surface)
+        if self.draft and self.trace:
             item['pivot'],_=estimate(self.groups['Body'],part,self.trace)
             item.setdefault('originalPivot',previous)
         item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get())
@@ -961,15 +1028,15 @@ class Studio(App):
         if not self.scene:
             self.c.delete('all');return
         key=None
-        if self.trace is not None and self.live_cut.get() and len(self.trace)>=3:
-            key=(id(self.scene),self.panel.get(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)))
+        if self.trace is not None and self.live_cut.get() and (len(self.trace)>=3 or self.surface['include'] or len(self.surface['loop'])>=3):
+            key=(id(self.scene),self.panel.get(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)),repr(self.surface))
         if key!=self.highlight_key:
-            self.highlight=None;self.highlight_key=None
+            self.highlight=None;self.highlight_key=None;self.edge_path=[]
             if key and not fast:
                 self.highlight_key=key
                 try:
                     part=self.panel.get()
-                    self.highlight=preview_cut(self.groups['Body'],part,self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get())
+                    self.highlight=preview_cut(self.groups['Body'],part,self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get(),self.surface,self.edge_path)
                     self.guide.configure(text='Teal shows the cut surface')
                 except ValueError as error:self.guide.configure(text=str(error))
             else:self.guide.configure(text='Vehicle preview')
@@ -984,6 +1051,16 @@ class Studio(App):
                 x,y,_=proj(self.positions[ANCHOR[self.panel.get()]])
                 c.create_oval(x-6,y-6,x+6,y+6,fill='#ffb552')
             else:
+                loop=self.surface['loop']
+                self.face_count.configure(text=f"{len(loop)} in 3D · +{len(self.surface['include'])} / −{len(self.surface['exclude'])} faces")
+                for field,color in [('include','#26ffb0'),('exclude','#ff796a')]:
+                    for f in self.surface[field]:
+                        c.create_polygon([proj(p)[:2] for p in f],outline=color,fill='',width=2)
+                route=self.edge_path or loop
+                if len(route)>1:c.create_line([proj(p)[:2] for p in route+route[:1]],fill='#66ccff',width=2)
+                for point in loop:
+                    x,y=proj(point)[:2]
+                    c.create_oval(x-5,y-5,x+5,y+5,fill='#66ccff')
                 self.handles=[proj(self.surface_point(u,v))[:2] for u,v in self.trace]
                 self.count_label.configure(text=f'{len(self.trace)} / 128')
                 pts=[n for p in self.handles for n in p]

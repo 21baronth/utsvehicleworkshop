@@ -1,4 +1,14 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.13.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.14.0   |   Windows   |   Experimental
+
+## Version 0.14.0 — 3D panel cuts
+
+Open Fit, choose the panel, then start a trace or edit a saved cut. For a hood with a vertical front lip, either trace the top normally and choose Include face for the front triangles, or use 3D surface trace for the entire panel.
+
+1. Right-drag to orbit. Hover over a triangle to see the nearest vertex. In 3D surface trace, click vertices in order around the edge, including the corners where the panel folds down. The loop closes automatically along mesh edges. Teal shows the selected patch. Undo removes the last edit.
+2. Include face moves the entire clicked triangle with the panel. Exclude face keeps it on the body. Restore face removes an override. Clear 3D removes the loop, and Clear faces resets the overrides. Check the selection from both sides.
+3. Choose Apply cut. Use Move to check hinge travel, then save the project. Check collision separately.
+
+The 3D loop follows connected mesh edges and chooses the smaller enclosed surface by area. Use individual face picks for disconnected trim. Coincident triangles at the same coordinates are selected together. Outline gap and inward reach apply to the projected outline only. Changes to the imported geometry can invalidate saved picks.
 
 ## Version 0.13.0 — Box controls and mesh skin
 

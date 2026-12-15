@@ -25,7 +25,8 @@ def preview_json(args):
  if args.pop('seams',False):
   from fitting import detect_seams
   return json.dumps(detect_seams(cut_body,args['part'],args['outline']))
- return json.dumps(preview_cut(cut_body,**args))
+ path=[]
+ return json.dumps(dict(scene=preview_cut(cut_body,path=path,**args),path=path))
 def run(state,build=False):
  global files,cut_body
  car=state['car']
@@ -77,7 +78,7 @@ def run(state,build=False):
    proposal=suggest(body,part)
   else:
    spec=op['spec']
-   if op.get('auto'):
+   if op.get('auto') and spec['outline']:
     spec['pivot'],_=estimate(body,part,spec['outline'])
     spec.setdefault('originalPivot',s['sockets'][ANCHOR[part]][:])
    s['sockets'][ANCHOR[part]]=spec['pivot'][:]
