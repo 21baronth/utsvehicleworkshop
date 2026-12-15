@@ -29,10 +29,11 @@ function frameUI(s){
  if(s.named)button(controls,s.align?'Wheel alignment on / disable':'Align to named wheel centers',()=>{s.align=!s.align;render();run()})
  label(s.align&&s.named?'Wheel alignment overrides shell size on the imported body. Check collision and hinge clearance.':'Stock body dimensions before import scaling. Check fitted collision in Boxes. Check wheel and panel clearance.')
 }
+let seamRequest=null
 let showHighlight=true,highlight=null,highlightId=0,highlightKey='',highlightScene,highlightTimer
 function scheduleHighlight(){
  const spec=trace&&trace.length>=3&&showHighlight&&!wire?{
-  part:parts[part],outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
+  part:parts[part],gap:trace.gap,follow:trace.follow,outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
  }:null
  const key=spec?JSON.stringify(spec):''
  if(key===highlightKey&&(!key||highlightScene===scene))return
@@ -46,6 +47,11 @@ function scheduleHighlight(){
 function receiveHighlight(data){
  if(data.cutId!==highlightId||busy||!trace)return
  if(data.error)return status(data.error)
+ if(data.seams){
+  if(seamRequest!==JSON.stringify([part,trace]))return status('Outline changed. Find seams again.')
+  remember();trace.splice(0,trace.length,...data.highlight);chosen=-1
+  status('Seams adjusted. Check the outline or use Undo.');draw();return
+ }
  highlight=data.highlight
  status('Teal shows the cut surface.');draw()
 }
@@ -67,7 +73,7 @@ function snapCut(point,face,i,j){
 function startOutline(draft){
  trace=draft?.outline?.map(p=>p.slice())||[]
  trace.auto=!!draft
- trace.depth=draft?.depth??25
+ trace.depth=draft?.depth??25;trace.gap=draft?.gap??0;trace.follow=draft?.follow??false
  trace.thickness=draft?.thickness??0
  historyBack=[];historyNext=[];chosen=-1;cutView()
 }
@@ -112,12 +118,20 @@ function fitUI(s){
   if(part<=4&&s.fit[parts[part%2?part+1:part-1]]?.outline)
    button(controls,'Mirror opposite cut',()=>cutCommand('Mirror'))
   numbers('Interior lining (cm, 0 disables)',[trace.thickness],([v])=>trace.thickness=v)
-  numbers('Inward reach from hinge (cm)',[trace.depth||25],([v])=>{trace.depth=v;draw()})
+  button(controls,'Find seams',()=>{
+   if(!worker||busy||trace.length<3)return status('Wait for the preview and mark at least three points.')
+   clearTimeout(highlightTimer)
+   seamRequest=JSON.stringify([part,trace])
+   worker.postMessage({cutId:++highlightId,previewCut:{seams:true,part:name,outline:Array.from(trace)}})
+  })
+  select('Cut depth measured from',['Hinge','Exterior surface'],Number(trace.follow),n=>{trace.follow=!!n;draw()})
+  numbers('Panel gap (0 to 5 cm)',[trace.gap],([v])=>{trace.gap=v;draw()})
+  numbers('Inward reach (cm)',[trace.depth||25],([v])=>{trace.depth=v;draw()})
 
   button(controls,'Apply cut',()=>{
    if(trace.length<3)return status('Mark at least three points.')
    if(!busy)run(false,null,{action:'apply',part:name,auto:trace.auto,spec:{
-    ...(spec.outline?spec:{}),outline:Array.from(trace),depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
+    ...(spec.outline?spec:{}),outline:Array.from(trace),gap:trace.gap,follow:trace.follow,depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
 
   },'gold')
   button(controls,'Cancel trace',()=>{trace=null;render();run()})

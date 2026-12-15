@@ -21,11 +21,11 @@ def rotated(v,r):
         if i==1:x,y=x*c-y*s,x*s+y*c
         if i==2:y,z=y*c+z*s,-y*s+z*c
     return x,y,z
-def preview_cut(body,part,outline,pivot,depth,auto):
+def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False):
     """Clip the source skin with the export algorithm without changing project data."""
     from fitting import cut
     if auto:pivot,_=estimate(body,part,outline)
-    rest,patch=cut(body,part,outline,pivot,depth)
+    rest,patch=cut(body,part,outline,pivot,depth,gap,follow)
     scene=[]
     for mesh,color,offset in ((rest,'#82959f',(0,0,0)),(patch,'#39f6c4',pivot)):
         for tris in mesh.values():
@@ -55,7 +55,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.9.0')
+        r.geometry('1260x790');r.title('UTS   /   Vehicle Workshop   0.9.1')
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(8,9),background='#253b47')
@@ -75,7 +75,7 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        label(left,'VEHICLE WORKSHOP     /     0.9.0')
+        label(left,'VEHICLE WORKSHOP     /     0.9.1')
         self.car=combo(left,list(names),self.reset)
         self.tabs=ttk.Notebook(left);self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -412,10 +412,19 @@ class Studio(App):
         if 'Body' not in self.parts:raise ValueError('Import a body first')
         self.draft=False;self.trace=[];self.vertex=None;self.zoom=1
         item=self.fit.get(self.panel.get(),{})
+        self.set(self.gap,item.get('gap',0));self.follow.set(item.get('follow',False))
         self.trace=deepcopy(item.get('outline',[]));self.draft='originalPivot' in item
         self.skin_points={};self.past=[];self.future=[]
         self.cut_view();self.update();self.c.focus_set()
+    def find_seams(self):
+        from fitting import detect_seams
+        if self.trace is None:return
+        try:points=detect_seams(self.groups['Body'],self.panel.get(),self.trace)
+        except ValueError as exc:
+            self.guide.configure(text=str(exc));return
+        self.remember();self.trace=points;self.draw()
     def trace_tools(self):
+        self.follow=tk.BooleanVar()
         self.live_cut=tk.BooleanVar(value=True)
         self.highlight=None;self.highlight_key=None
         self.axes=[];self.axis_drag=None
@@ -423,6 +432,13 @@ class Studio(App):
         self.cutbar=ttk.Frame(self.root)
         row=ttk.Frame(self.cutbar);row.pack(fill='x')
         advanced=ttk.Frame(self.cutbar);advanced.pack(fill='x')
+        surface=ttk.Frame(self.cutbar);surface.pack(fill='x')
+        ttk.Button(surface,text='Find seams',command=self.find_seams).pack(side='left')
+        ttk.Checkbutton(surface,text='Follow surface depth',variable=self.follow,command=self.draw).pack(side='left')
+        ttk.Label(surface,text='Gap (cm)').pack(side='left',padx=4)
+        self.gap=ttk.Entry(surface,width=6);self.gap.pack(side='left')
+        self.gap.bind('<FocusOut>',lambda e:self.draw())
+        self.gap.bind('<Return>',lambda e:self.draw())
         self.count_label=ttk.Label(row)
         ttk.Label(advanced,text='Snap to').pack(side='left')
         self.snap_mode=ttk.Combobox(advanced,values=['Free','Vertex','Edge','Grid 1 cm'],state='readonly',width=11)
@@ -652,6 +668,7 @@ class Studio(App):
         if self.draft:
             item['pivot'],_=estimate(self.groups['Body'],part,self.trace)
             item.setdefault('originalPivot',previous)
+        item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get())
         item['thickness']=1.5 if self.lining.get() else 0
         self.positions[key]=item['pivot'][:]
         self.fit[part]=item;self.trace=None
@@ -848,7 +865,7 @@ class Studio(App):
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         fit_parts(self.files,self.orig,self.groups,settings,ANCHOR,rotated,separated)
         self.named_parts=set(separated or {})
-        self.generated=generate(self.groups,self.detail.get(),self.positions)
+        self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit)
         self.ranges={};self.scene=[];self.colors={}
         tab=self.tabs.index('current')
         view=self.preview.get()
@@ -880,14 +897,14 @@ class Studio(App):
             self.c.delete('all');return
         key=None
         if self.trace is not None and self.live_cut.get() and len(self.trace)>=3:
-            key=(id(self.scene),self.panel.get(),self.draft,self.depth.get(),tuple(map(tuple,self.trace)))
+            key=(id(self.scene),self.panel.get(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)))
         if key!=self.highlight_key:
             self.highlight=None;self.highlight_key=None
             if key and not fast:
                 self.highlight_key=key
                 try:
                     part=self.panel.get()
-                    self.highlight=preview_cut(self.groups['Body'],part,self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft)
+                    self.highlight=preview_cut(self.groups['Body'],part,self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get())
                     self.guide.configure(text='Teal shows the cut surface')
                 except ValueError as error:self.guide.configure(text=str(error))
             else:self.guide.configure(text='Vehicle preview')

@@ -34,7 +34,32 @@ def extent(polys):
     pts=[v for poly in polys for v in poly]
     return [(min(c),max(c)) for c in zip(*pts)]
 
-def surface_boxes(groups,limit,doors=None):
+def notch_band(part,spec):
+    """Reserve a thin collision region across the deepest inward corner."""
+    if not (spec.get('follow') or spec.get('gap')) or any(spec.get('angles',[])):return
+    points=spec.get('outline')
+    if not points:return
+    axes=(0,1) if part=='Hood' else (1,2) if part=='DoorTrunk' else (0,2)
+    winding=sum(x*v-y*u for (x,y),(u,v) in zip(points,points[1:]+points[:1]))
+    best=4
+    band=None
+    for n,p in enumerate(points):
+        a,b=points[n-1],points[(n+1)%len(points)]
+        dx,dy=b[0]-a[0],b[1]-a[1]
+        cross=dx*(p[1]-a[1])-dy*(p[0]-a[0])
+        if cross*winding<=0:continue
+        depth=abs(cross)/max(1e-8,(dx*dx+dy*dy)**.5)
+        t=int(abs(dx)<abs(dy))
+        if depth<=best or (a[t]-p[t])*(b[t]-p[t])>=0:continue
+        axis=axes[t]
+        scale=spec.get('size',[100]*3)[axis]/100
+        half=min(abs(a[t]-p[t]),abs(b[t]-p[t]))*.2*scale
+        if half<2:continue
+        center=(p[t]-spec['pivot'][axis])*scale+spec.get('shift',[0]*3)[axis]
+        best=depth;band=(axis,center-half,center+half)
+    return band
+
+def surface_boxes(groups,limit,doors=None,band=None):
     faces=[tuple(v[0] for v in t) for tris in groups.values() for t in tris]
     if not faces:raise ValueError('Cannot fit collision to an empty mesh')
     def cell(polys):
@@ -43,6 +68,11 @@ def surface_boxes(groups,limit,doors=None):
         if not all(isfinite(v) for v in sizes):raise ValueError('Invalid mesh bounds')
         return prod(max(x,2) for x in sizes),bounds,polys
     cells=[cell(faces)]
+    if band and limit>=4:
+        axis,low,high=band
+        left,rest=clip(faces,axis,low)
+        center,right=clip(rest,axis,high)
+        if left and center and right:cells=list(map(cell,(left,center,right)))
     if limit>=12:
         # Separate the side skins from the cabin. Otherwise a fender or
         # rear pillar can fill the space below an open hood or hatch.
@@ -93,7 +123,7 @@ def surface_boxes(groups,limit,doors=None):
     return [[[round((a+b)/2,5) for a,b in bb],
              [round(max(2,b-a),5) for a,b in bb],[0,0,0]] for _,bb,_ in cells]
 
-def generate(groups,level,sockets=None):
+def generate(groups,level,sockets=None,fit=None):
     body,panel=DETAIL[level]
     if not body:return {}
     doors={'Left':[],'Right':[]}
@@ -103,5 +133,5 @@ def generate(groups,level,sockets=None):
         spans=extent([[v[0] for v in t] for ts in groups[k].values() for t in ts])
         doors['Left' if k.endswith('Left') else 'Right'].append(
             [(a+off,b+off) for (a,b),off in zip(spans,sockets[hinge])])
-    return {k:surface_boxes(v,body if k=='Body' else panel,doors)
+    return {k:surface_boxes(v,body if k=='Body' else panel,doors,notch_band(k,(fit or {}).get(k,{})))
             for k,v in groups.items() if k=='Body' or k in SWING}

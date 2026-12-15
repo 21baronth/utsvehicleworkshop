@@ -145,7 +145,7 @@ def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
     out={}
-    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'))
+    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'))
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
     paths={}
     for k in files:

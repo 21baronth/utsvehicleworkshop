@@ -5,10 +5,10 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./UTS_Vehicle_Workshop_0.9.0.zip')
+ const zip=await fetch('./UTS_Vehicle_Workshop_0.9.1.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
- p.runPython(await (await fetch('./bridge.py?v=0.9.0')).text())
+ p.runPython(await (await fetch('./bridge.py?v=0.9.1')).text())
  return p
 }
 onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
@@ -17,7 +17,7 @@ onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
   const fs=py.FS,write=(name,file)=>fs.writeFile(name,new Uint8Array(reader.readAsArrayBuffer(file)))
   if(cutId){
    py.globals.set('cut_json',JSON.stringify(previewCut))
-   postMessage({cutId,highlight:JSON.parse(py.runPython('preview_json(json.loads(cut_json))'))})
+   postMessage({cutId,seams:previewCut.seams,highlight:JSON.parse(py.runPython('preview_json(json.loads(cut_json))'))})
    return
   }
   if(archive){

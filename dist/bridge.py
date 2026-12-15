@@ -22,6 +22,9 @@ files=None
 cut_body=None
 def preview_json(args):
  if cut_body is None:raise ValueError('Wait for the body to load.')
+ if args.pop('seams',False):
+  from fitting import detect_seams
+  return json.dumps(detect_seams(cut_body,args['part'],args['outline']))
  return json.dumps(preview_cut(cut_body,**args))
 def run(state,build=False):
  global files,cut_body
@@ -97,5 +100,5 @@ def run(state,build=False):
      col='#%02x%02x%02x'%image.getpixel((u,v))
     else:col=palette[k]
     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
- auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'])
+ auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'))
  return json.dumps(dict(contact=note,proposal=proposal,assembly=result,scene=scene,reference=len(frame),fitted=list(groups),automatic=auto,motion=SWING,layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

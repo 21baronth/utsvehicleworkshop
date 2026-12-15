@@ -107,11 +107,18 @@ def check(veh,out):
         if key.endswith('Right'):
             app.cut_command('Mirror opposite cut')
             assert app.trace==app.fit[key.replace('Right','Left')]['outline']
+        if key=='Hood':
+            original=deepcopy(app.trace)
+            app.find_seams()
+            assert app.trace!=original
+            app.cut_command('Undo');assert app.trace==original
+        app.set(app.gap,'0.5');app.follow.set(True)
         app.trace_done()
+        assert app.fit[key]['follow'] and app.fit[key]['gap']==.5
         assert app.generated[key] and app.fit[key]['originalPivot']
     root.destroy()
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as t:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.9.0.zip') as z:z.extractall(t)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.9.1.zip') as z:z.extractall(t)
         sys.path.insert(0,t)
         check(*[Path(p).resolve() for p in sys.argv[1:]])

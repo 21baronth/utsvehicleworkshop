@@ -1,4 +1,10 @@
-UTS VEHICLE WORKSHOP 0.9.0   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.9.1   |   Windows   |   Experimental
+
+In Fit, start with Suggest cut or trace an outline, then choose Find seams. It checks for nearby mesh boundaries, changes of material and sharp creases within 8 cm. Inspect the result in the teal preview. Undo restores your previous points.
+
+For sloped or curved panels, choose Exterior surface on the web or Follow surface depth on desktop. Inward reach then starts at the outer skin at each clipped vertex and stops at the body midpoint. For side doors, an additional limit of twice the reach or 25 cm behind the hinge, whichever is larger, avoids capturing deep cabin surfaces through openings. The outline still projects along the panel axis. Check recessed areas and overlapping trim. A small reach helps keep interior geometry in place.
+
+Panel gap trims the moving panel inward in the outline plane and leaves the opening unchanged. Try 0.3 to 0.5 cm. Reduce the gap if short edges collapse. Existing projects default to hinge depth and zero gap. With surface depth or a gap enabled, Balanced and Detailed collision reserve space at the deepest inward corner of unrotated panels. Collision boxes approximate the outline. Inspect the boxes in Move.
 
 The Fit editor highlights the cut surface in teal before applying. Turn Preview cut off for the original colors. Preview uses the same clipping as export, before lining and panel adjustments. Edits still project along the panel axis.
 
