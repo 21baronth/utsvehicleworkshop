@@ -16,15 +16,15 @@ export function scene(host,api){
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));host.append(renderer.domElement);
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,100000);
   camera.up.set(0,0,1);
-  const world=new T.Scene(),collisions=new T.Group(),model=new T.Group(),handles=new T.Group();
+  const world=new T.Scene(),linked=new T.Group(),collisions=new T.Group(),model=new T.Group(),handles=new T.Group();
   const grid=new T.GridHelper(8000,160,0x65778b,0x536477);
   grid.rotation.x=Math.PI/2;grid.material.transparent=true;grid.material.opacity=.32;grid.material.depthWrite=false;
   const light=new T.DirectionalLight(0xfff5e1,2.1);light.position.set(3,-4,7);
   const rim=new T.DirectionalLight(0xcce1ff,1.1);rim.position.set(-4,3,4);
-  world.add(model,collisions,handles,grid,light,rim,new T.HemisphereLight(0xe1eeff,0x837b75,1.65));
+  world.add(linked,model,collisions,handles,grid,light,rim,new T.HemisphereLight(0xe1eeff,0x837b75,1.65));
   const target=new V(),ray=new T.Raycaster(),bounds=new T.Box3(),picks=[],grips=[];
   let yaw=-0.98,pitch=.41,zoom=1,width=1,height=1,drag=null,scheduled=false;
-  const display={model:true,wire:false,grid:true,all:true,disabled:false,opacity:80};
+  const display={linked:true,model:true,wire:false,grid:true,all:true,disabled:false,opacity:80};
   function render(){
     if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{
       scheduled=false;renderer.render(world,camera);
@@ -53,17 +53,35 @@ export function scene(host,api){
     const size=bounds.getSize(new V());zoom=Math.min(width*.81/Math.max(size.x,size.y,1),height*.67/Math.max(size.z,size.length()*.6,1));
     update();
   }
+  const guide=document.createElement('div'),drawButton=root.getElementById('drawSlope');
+  guide.className='slopeGuide';guide.hidden=true;host.append(guide);
+  let drawing=false;
+  function disarm(){
+    drawing=false;guide.hidden=true;drawButton.classList.remove('on');host.style.cursor='grab';
+  }
+  function armSlope(){
+    if(drawing){disarm();return}
+    look('side');drawing=true;drawButton.classList.add('on');host.style.cursor='crosshair';host.focus();
+  }
   function look(which){
+    disarm();
     [yaw,pitch]=({orbit:[-0.98,.41],side:[-Math.PI/2,0],front:[0,0],top:[-Math.PI/2,Math.PI/2-.00001]})[which];
     root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===which));update();
   }
   function settings(){
+    linked.visible=display.linked&&display.all;
     grid.visible=display.grid; model.visible=display.model;
     model.traverse(o=>{if(o.isMesh){o.material.wireframe=display.wire;o.material.opacity=display.opacity/100;o.material.transparent=display.opacity<100;o.material.needsUpdate=true}});
     redraw();
   }
   function load(data){
-    dispose(model);
+    dispose(model);dispose(linked);
+    for(const box of data.linked||[]){
+      const geometry=new T.BoxGeometry(...box.size);
+      const lines=new T.LineSegments(new T.EdgesGeometry(geometry),new T.LineBasicMaterial({color:0x7abfff,transparent:true,opacity:.68,depthTest:false,depthWrite:false}));
+      geometry.dispose();
+      lines.position.fromArray(box.center);lines.quaternion.copy(rotation(box.rotation));linked.add(lines);
+    }
     if(data.demo)model.add(pickup());
     else if(data.vertices.length){
       const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(data.vertices.flat(),3));geo.setIndex(data.triangles.flat());
@@ -147,17 +165,25 @@ export function scene(host,api){
   host.onpointerdown=e=>{
     if(e.button>2||drag||api.busy())return;
     host.focus();host.setPointerCapture(e.pointerId);
-    const {handle,part,point}=cast(e),kind=e.button!==0?'pan':handle?'resize':part!=null?'move':'orbit';
+    const {handle,part,point}=cast(e),kind=e.button!==0?'pan':drawing?'slope':handle?'resize':part!=null?'move':'orbit';
     if(kind==='move'&&part!==api.selected())api.select(part);
     drag={x:e.clientX,y:e.clientY,kind,point,part,handle:handle?.userData,yaw,pitch,target:target.clone(),original:structuredClone(api.parts()[api.selected()]),before:api.parts().slice()};
   };
   host.oncontextmenu=e=>e.preventDefault();
   host.onpointermove=e=>{
     if(!drag){
+      if(drawing)return;
       const {handle,part}=cast(e);host.style.cursor=handle?'nwse-resize':part!=null?'move':'grab';return;
     }
     const d=drag,x=e.clientX-d.x,y=e.clientY-d.y;
     if(!d.moved&&Math.hypot(x,y)<3)return;d.moved=true;
+    if(d.kind==='slope'){
+      const rect=host.getBoundingClientRect(),h=Math.max(4,5*zoom);
+      guide.hidden=false;
+      Object.assign(guide.style,{left:(d.x-rect.left)+'px',top:(d.y-rect.top-h/2)+'px',
+        width:Math.hypot(x,y)+'px',height:h+'px',transform:'rotate('+Math.atan2(y,x)+'rad)'});
+      return;
+    }
     if(d.kind==='orbit'){
       yaw=d.yaw-x*.008;pitch=Math.max(-1.56,Math.min(1.56,d.pitch+y*.008));
       root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==='orbit'));update();return;
@@ -202,7 +228,10 @@ export function scene(host,api){
   function finish(e,cancel=false){
     if(!drag)return;
     const d=drag;drag=null;
-    if(d.kind==='move'||d.kind==='resize'){
+    if(d.kind==='slope'){
+      disarm();
+      if(d.moved&&!cancel)api.drawSlope(d.point,cast(e).point);
+    }else if(d.kind==='move'||d.kind==='resize'){
       if(d.moved)api.finish(d.before,cancel);
       else if(!cancel)focus();
     }else if(!cancel&&!d.moved&&e.button===2)api.context(e,d.part,d.point);
@@ -219,5 +248,5 @@ export function scene(host,api){
     const first=width===1;width=host.clientWidth;height=host.clientHeight;
     renderer.setSize(width,height,false);if(first)fit();else update();
   }).observe(host);
-  return {load,redraw,fit,focus,look,display,settings,center:()=>target.toArray(),dragging:()=>!!drag,cancel:()=>finish({pointerId:-1},true)};
+  return {load,redraw,fit,focus,look,armSlope,display,settings,center:()=>target.toArray(),dragging:()=>!!drag,cancel:()=>{disarm();finish({pointerId:-1},true)}};
 }

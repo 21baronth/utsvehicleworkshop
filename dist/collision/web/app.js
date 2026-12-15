@@ -1,5 +1,5 @@
 import {icon,decorate} from './icons.js';
-import {scene} from './scene.js';
+import {scene} from './scene.js?v=0.11.0';
 import {starter,part} from './model.js';
 
 export function mount(root){
@@ -25,6 +25,18 @@ const view=scene($('viewport'),{
   parts:()=>doc.shapes,selected:()=>selected,select,busy:()=>working,
   live(s){doc.shapes[selected]=s;syncFields()},
   finish(before,cancel){if(cancel)doc.shapes=before;else record(before,selected);refresh()},
+  drawSlope(start,end){
+    const dx=end[0]-start[0],dz=end[2]-start[2];
+    let lo=Infinity,hi=-Infinity;
+    for(const p of doc.vertices){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
+    const shape=part('Box','',[(start[0]+end[0])/2,(lo+hi)/2,(start[2]+end[2])/2],
+                     [Math.hypot(dx,dz),Math.max(1,hi-lo),5]);
+    shape.rotation[0]=Math.atan2(dz,dx)*180/Math.PI;
+    if(shape.rotation[0]>90)shape.rotation[0]-=180;
+    if(shape.rotation[0]<-90)shape.rotation[0]+=180;
+    shape.mass=false;
+    append(shape);notify('Slope added · adjust width Y and thickness Z in the inspector');
+  },
   context(e,index,point){
     if(index!=null)select(index);
     menu(e,[...addOptions(point),null,['Copy part',copy,'copy',!current()||current().kind==='Convex'],['Paste here',()=>paste(point),'file',!clipboard],null,[current()?.locked?'Unlock and show':'Lock and hide',lock,'lock',!current()],['Remove',remove,'trash',!editable()]]);
@@ -147,7 +159,7 @@ function newName(kind){
 }
 function append(s){
   if(doc.shapes.length>=1000)return notify('The maximum is 1,000 parts.');
-  record();s.label=newName(s.kind);s.locked=false;s.raw='';delete s._cleared;
+  record();s.label=newName(s.kind);s.locked=false;s.raw='';delete s._cleared;delete s.generated;
   doc.shapes.push(s);$('filter').value='';select(doc.shapes.length-1);
 }
 function copy(){
@@ -165,8 +177,8 @@ $('fit').onclick=view.fit;$('focus').onclick=view.focus;
 root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view.look(b.dataset.view));
 $('display').onclick=()=>{
   const d=view.display;
-  modal('Viewport display',['model','wire','grid','all','disabled'].map((key,i)=>'<label class="check"><input type="checkbox" id="d-'+key+'" '+(d[key]?'checked':'')+'>'+['Vehicle model','Wireframe','Ground grid','All collision parts','Disabled parts'][i]+'</label>').join('')+'<p>Vehicle opacity <span id="percent">'+d.opacity+'%</span></p><input type="range" id="opacity" min="0" max="100" value="'+d.opacity+'"><button class="wide" id="done">Done</button>');
-  for(const key of ['model','wire','grid','all','disabled'])$('d-'+key).onchange=e=>{d[key]=e.target.checked;view.settings()};
+  modal('Viewport display',['model','wire','grid','all','disabled','linked'].map((key,i)=>'<label class="check"><input type="checkbox" id="d-'+key+'" '+(d[key]?'checked':'')+'>'+['Vehicle model','Wireframe','Ground grid','All collision parts','Disabled parts','Attached boxes (blue)'][i]+'</label>').join('')+'<p>Vehicle opacity <span id="percent">'+d.opacity+'%</span></p><input type="range" id="opacity" min="0" max="100" value="'+d.opacity+'"><button class="wide" id="done">Done</button>');
+  for(const key of ['model','wire','grid','all','disabled','linked'])$('d-'+key).onchange=e=>{d[key]=e.target.checked;view.settings()};
   $('opacity').oninput=e=>{d.opacity=Number(e.target.value);$('percent').textContent=d.opacity+'%';view.settings()};$('done').onclick=close;
 };
 function work(action,data,message){
@@ -176,7 +188,7 @@ function work(action,data,message){
   }
   if(working)return Promise.reject(Error('A file operation is already running.'));
   working=true;$('activity').textContent=message;$('busy').hidden=false;
-  worker??=new Worker(new URL('./worker.js?v=0.10.1',import.meta.url));
+  worker??=new Worker(new URL('./worker.js?v=0.11.0',import.meta.url));
   return new Promise((resolve,reject)=>{
     worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.result);
     worker.onerror=e=>reject(Error(e.message||'Could not start the local PAK reader. Check your internet connection.'));
@@ -279,6 +291,10 @@ $('export').onclick=async()=>{
   }catch(e){error(e.message)}
 };
 $('tools').onclick=e=>menu(e,[['Generate from mesh',()=>tool('fill'),'layers',doc.demo],['Merge exact boxes',()=>tool('merge'),'cube'],['Simplify collision',()=>tool('simplify'),'tools'],null,['Delete all unlocked',()=>tool('clear'),'trash']]);
+$('drawSlope').onclick=()=>{
+  view.armSlope();
+  if($('drawSlope').classList.contains('on'))notify('Drag along the slope. The new box spans the mesh width. Esc cancels.');
+};
 $('slope').onclick=()=>{
   const rows=doc.shapes.map((s,i)=>{
     if(s.kind!=='Box'||s.locked||!enabled(s))return '';
@@ -305,25 +321,62 @@ $('slope').onclick=()=>{
   $('fitSteps').onclick=()=>fit(false);
   $('fitMesh').onclick=()=>fit(true);
 };
+function generateDialog(){
+  const body=doc.asset.endsWith('_Body');
+  const replaceable=doc.shapes.filter(s=>s.kind==='Box'&&!s.locked&&['vehicle-auto','wireframe-fill','surface-fit'].includes(s.generated)).length;
+  modal('Generate from mesh',`<label>Method<select id="method"><option value="surface">Surface · follow exterior panels</option><option value="volume">Volume · fill the interior</option></select></label>
+    <p id="methodHelp"></p>
+    <div class="fitSettings">
+      <label>Box budget<input id="limit" type="number" min="1" max="512"></label>
+      <label><span id="resolution">Sample spacing (cm)</span><input type="number" min="0.5" max="100" step="0.5" id="cell"></label>
+      <label id="skinRow">Thickness (cm)<input id="thickness" type="number" min="0.5" max="50" step="0.5" value="${body?5:3}"></label>
+    </div>
+    <label class="check" id="slopeRow"><input type="checkbox" id="slopes" checked>Fit angled boxes on slopes</label>
+    <label>Existing collision<select id="policy"><option value="auto">Replace generated boxes (${replaceable})</option><option value="boxes">Replace all unlocked boxes</option><option value="add">Add only</option><option value="all">Replace all unlocked collision</option></select></label>
+    <p>Lock shapes to keep them. Replace all unlocked collision also disables original hulls. Review before applying.</p>
+    <button id="perform" class="primary wide">Generate preview</button>`);
+  function method(){
+    const shell=$('method').value==='surface';
+    $('methodHelp').textContent=shell?'Thin boxes follow slopes and leave the cabin hollow. A higher budget includes smaller surfaces.':'Fills a solid grid. Low budgets can close openings and coarsen detail.';
+    $('skinRow').hidden=!shell;$('slopeRow').hidden=shell;
+    $('resolution').textContent=shell?'Spacing (cm)':'Cell size (cm)';
+    $('cell').value=shell?(body?7.5:3):10;
+    $('limit').value=shell?(body?96:16):24;
+  }
+  $('method').onchange=method;method();
+  $('perform').onclick=async()=>{
+    for(const id of ['limit','cell','thickness']){if($(id).closest('[hidden]'))continue;$(id).required=true;if(!$(id).reportValidity())return}
+    const data={method:$('method').value,policy:$('policy').value,shapes:doc.shapes,
+      cell:Number($('cell').value),limit:Number($('limit').value),thickness:Number($('thickness').value),slopes:$('slopes').checked};
+    close();
+    try{
+      const {shapes,stats}=await work('fill',data,'Fitting collision to the component…');
+      if(JSON.stringify(shapes)!==JSON.stringify(doc.shapes)){
+        record();doc.shapes=shapes;$('filter').value='';select(stats.added?stats.first:shapes.findIndex(enabled));
+      }
+      $('status').textContent=stats.summary;
+      notify(stats.summary);
+    }catch(ex){error(ex.message)}
+  };
+}
 function tool(action){
+  if(action==='fill')return generateDialog();
   const [title,info]={
-    fill:['Generate from mesh','Fill the vehicle with boxes. Existing boxes count toward coverage. Large cells can seal small openings.'],
     merge:['Merge exact boxes','Combine compatible boxes while preserving the occupied volume. Creating new convex hulls requires the Windows editor.'],
     simplify:['Simplify collision','Replace unlocked collision with broader boxes. Small openings may close and vehicle handling can change.'],
     clear:['Delete all unlocked','Clear editable parts so you can start from scratch. Existing cooked hulls are disabled. Locked parts stay intact.']
   }[action];
-  modal(title,'<p>'+info+'</p>'+(['fill','simplify'].includes(action)?'<label>Target boxes<input id="limit" type="number" min="1" max="256" value="'+(action==='fill'?24:12)+'"></label>':'')+(action==='fill'?'<label>Cell size (cm)<input type="number" min="1" value="10" id="cell"></label><label class="check"><input type="checkbox" id="slopes" checked>Fit angled boxes on slopes</label><label class="check"><input type="checkbox" id="replace">Replace previous generated boxes</label>':'')+'<button id="perform" class="primary">'+title+'</button>');
+  modal(title,'<p>'+info+'</p>'+(action==='simplify'?'<label>Target boxes<input id="limit" type="number" min="1" max="256" value="12"></label>':'')+'<button id="perform" class="primary">'+title+'</button>');
   $('perform').onclick=async()=>{
-    const limit=Number($('limit')?.value||12),cell=Number($('cell')?.value||10),replace=$('replace')?.checked;
-    if(!Number.isInteger(limit)||limit<1||limit>256||cell<1)return error('Use 1–256 boxes and a cell size of at least 1 cm.');
+    const limit=Number($('limit')?.value||12);
+    if(!Number.isInteger(limit)||limit<1||limit>256)return error('Use 1–256 boxes.');
     close();
     try{
       const result=action==='clear'?doc.shapes.filter(s=>s.locked||s.kind==='Convex'&&!s._cooked).map(s=>s.locked?s:{...s,mode:'NoCollision',_cleared:true}):
-        (await work(action,{shapes:doc.shapes,fingerprint:doc.fingerprint,cell,limit,replace,slopes:$('slopes')?.checked},title+'…')).shapes;
+        (await work(action,{shapes:doc.shapes,fingerprint:doc.fingerprint,limit},title+'…')).shapes;
       if(JSON.stringify(result)===JSON.stringify(doc.shapes))return notify('No changes needed with these settings.');
       const before=doc.shapes.filter(enabled).length;record();doc.shapes=result;select(result.findIndex(s=>!s.locked&&enabled(s)));
-      const count=result.filter(s=>s.generated==='wireframe-fill'&&s.rotation.some(Boolean)).length;
-      notify(before+' → '+result.filter(enabled).length+' active parts'+(action==='fill'?' · '+count+' angled fill boxes':'')+' · Ctrl+Z to undo');
+      notify(before+' → '+result.filter(enabled).length+' active parts · Ctrl+Z to undo');
     }catch(e){error(e.message)}
   };
 };
@@ -348,9 +401,10 @@ return host=>{
   $('menu').hidden=true;
   $('notice').textContent='';
   $('component').textContent=host.label;
+  $('guide').textContent=host.vehicleDoc.linked?.length?'Blue = attached parts · edit each separately':'Drag to move · Shift locks an axis · Scroll to zoom';
   $('project').textContent='Load shapes';
   $('save').textContent='Save shapes';
-  $('help').onclick=()=>modal('Collision Workshop','<p>Drag a shape to move it or use its handles to resize. Shift constrains movement. Drag empty space to orbit, right-drag to pan, and scroll to zoom.</p><p>Tools can generate boxes from the fitted mesh. Apply to vehicle replaces collision on this component. Inspect the result in Move and save your vehicle project.</p>');
+  $('help').onclick=()=>modal('Collision Workshop','<p>Drag a shape to move it or use its handles to resize. Shift constrains movement. Drag empty space to orbit, right-drag to pan, and scroll to zoom.</p><p>Surface fits thin boxes to the exterior. Volume fills the interior. Blue outlines are read-only boxes on attached components. Draw slope adds a 5 cm box across the mesh width. Adjust Y for narrower strips. Lock adjusted generated shapes before regenerating. Apply to vehicle replaces collision on this component. Inspect the result in Move and save your vehicle project.</p>');
   $('viewport').focus();
   reset({...host.vehicleDoc,embedded:true});
   $('vehicle').disabled=true;

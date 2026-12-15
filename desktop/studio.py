@@ -56,7 +56,7 @@ class Studio(App):
         self.paks=paks
         self.files=files;self.root=r;self.angle=.45;self.pitch=.3;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.skin='';self.image=None;self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.10.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.11.0")
         style=ttk.Style();style.theme_use('clam')
         style.configure('.',background='#192932',foreground='#e4edf1',font=('Segoe UI',10),borderwidth=0)
         style.configure('TNotebook.Tab',padding=(5,8),background='#253b47')
@@ -695,7 +695,7 @@ class Studio(App):
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
         self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
-        self.stop_play();self.detail.set('Balanced')
+        self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
         self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
         self.rotations={n:r[:] for n,(_,r) in self.files.layouts['Hamster']['bay'].items()}
@@ -1004,7 +1004,7 @@ class Studio(App):
                 for center,dim,rotation in items:
                     points=[]
                     for sign in product((-1,1),repeat=3):
-                        delta=rotated([a*b/2 for a,b in zip(sign,dim)],rotation)
+                        delta=vc.rotate([a*b/2 for a,b in zip(sign,dim)],vc.quaternion(rotation))
                         v=[x+y for x,y in zip(center,delta)]
                         if r:v=rotated(v,r)
                         points.append(proj(tuple(x+y for x,y in zip(v,pivot)))[:2])

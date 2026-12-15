@@ -67,7 +67,7 @@ def run(action, data):
     elif action == 'merge':
         result, _ = protect_locked(merge_all_collisions, shapes)
     elif action == 'fill':
-        from .mesh_fill import generate_compact_collision
+        from .surface import generate_layout
         mesh=preview
         if data.get('vehicleMesh'):
             from types import SimpleNamespace
@@ -76,10 +76,9 @@ def run(action, data):
             mesh=None
         if not mesh or not mesh.triangles:
             raise ValueError('Open a PAK with a visible vehicle mesh to generate boxes.')
-        kept = [s for s in shapes if not (data['replace'] and not s.get('locked') and s.get('generated') == 'wireframe-fill')]
-        boxes, _ = generate_compact_collision(mesh.vertices, mesh.triangles, data['cell'],
-                    min(512, 1000-len(kept)), existing_shapes=kept, target_boxes=data['limit'], slopes=data.get('slopes',True))
-        result = kept + boxes
+        result,stats=generate_layout(mesh.vertices,mesh.triangles,shapes,data)
+        if data.get('fingerprint'):current.validate(result)
+        return dict(shapes=result,stats=stats)
     else:
         raise ValueError('Unknown tool')
     if data.get('fingerprint'):

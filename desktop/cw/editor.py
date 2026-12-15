@@ -29,6 +29,8 @@ class Editor:
     embedded=False
     def __init__(self,root):
         self.root=root
+        self.drawing=False
+        self.line_start=None
         if not self.embedded:
             root.title('UNDER the SAND · Collision Workshop');root.geometry('1440x880');root.minsize(1120,720)
         root.configure(bg=BG)
@@ -167,65 +169,111 @@ class Editor:
     def fill_dialog(self):
         if not self.doc or not self.doc.triangles:raise ValueError('Select an asset with a triangle mesh first.')
         self.apply()
-        dialog=tk.Toplevel(self.root);dialog.title('Add collision to wireframe');dialog.transient(self.root.winfo_toplevel());dialog.resizable(False,False)
-        panel=ttk.Frame(dialog,padding=18);panel.pack(fill='both',expand=True)
-        ttk.Label(panel,text='Fill the current mesh asset',font=('Segoe UI',13,'bold')).pack(anchor='w')
-        ttk.Label(panel,text='Fill the mesh interior, then condense into larger editable boxes.\nA box budget increases cell size until the fill fits that budget.\nSet budget to 0 to preserve the chosen grid and only merge exactly.\n\nCoarser fills lose detail and can close small openings.\nThis fills the entire loaded mesh, not just the selected collision.',justify='left').pack(anchor='w',pady=10)
-        row=ttk.Frame(panel);row.pack(fill='x');ttk.Label(row,text='Cell size (cm)').pack(side='left')
-        previous_cells=[s['fill_cell_size'] for s in self.shapes if s.get('generated')=='wireframe-fill' and 'fill_cell_size' in s]
-        step=tk.StringVar(value=f'{max(previous_cells,default=10):g}');entry=ttk.Entry(row,textvariable=step,width=10);entry.pack(side='left',padx=10)
-        ttk.Label(row,text='Box budget (0 = exact)').pack(side='left',padx=(8,0))
-        budget=tk.StringVar(value='24');budget_entry=ttk.Entry(row,textvariable=budget,width=6);budget_entry.pack(side='left',padx=8)
+        from .surface import GENERATED,generate_layout
+        dialog=tk.Toplevel(self.root)
+        dialog.title('Generate from mesh')
+        dialog.transient(self.root.winfo_toplevel())
+        panel=ttk.Frame(dialog,padding=16)
+        panel.pack(fill='both',expand=True)
+        body=self.doc.key.endswith('_Body')
+        method=ttk.Combobox(panel,state='readonly',values=['Surface · follow exterior panels','Volume · fill the interior'])
+        method.pack(fill='x')
+        method.current(0)
+        help_text=ttk.Label(panel,wraplength=440)
+        help_text.pack(anchor='w',pady=10)
+        def field(title,value):
+            row=ttk.Frame(panel)
+            row.pack(fill='x',pady=3)
+            label=ttk.Label(row,text=title)
+            label.pack(side='left')
+            var=tk.StringVar(value=value)
+            entry=ttk.Entry(row,textvariable=var,width=9)
+            entry.pack(side='right')
+            return var,label,entry
+        budget,budget_label,budget_entry=field('Box budget','96')
+        spacing,spacing_label,spacing_entry=field('Sample spacing (cm)','7.5')
+        depth,_,depth_entry=field('Surface thickness (cm)','5' if body else '3')
         slopes=tk.BooleanVar(value=True)
-        slope_check=ttk.Checkbutton(panel,text='Fit angled boxes on slopes (compact budgets only)',variable=slopes)
-        slope_check.pack(anchor='w')
-        replace=tk.BooleanVar(value=False);check=ttk.Checkbutton(panel,text='Replace previous wireframe-fill boxes',variable=replace);check.pack(anchor='w',pady=8)
-        ttk.Label(panel,text='Existing boxes are preserved; fully covered cells are skipped.\nDisabled boxes do not count as coverage. Partly covered boundary\ncells may overlap. Generated boxes do not add mass.\nThe entire operation can be undone with Ctrl+Z.',justify='left').pack(anchor='w')
-        message=tk.StringVar(value='Ready · compact fill: at most 24 new boxes by default');ttk.Label(panel,textvariable=message,wraplength=450).pack(anchor='w',pady=12)
-        bar=ttk.Progressbar(panel,mode='indeterminate');bar.pack(fill='x')
-        actions=ttk.Frame(panel);actions.pack(fill='x',pady=(12,0));cancel=threading.Event();messages=queue.Queue();state={'running':False}
-        def close():cancel.set();dialog.destroy()
+        slope_check=ttk.Checkbutton(panel,text='Fit angled boxes in volume mode',variable=slopes)
+        slope_check.pack(anchor='w',pady=4)
+        def change(event=None):
+            shell=method.current()==0
+            help_text.configure(text=('Thin boxes follow exterior slopes. Raise the budget for smaller features.'
+                if shell else 'Fill the interior. Coarse cells can close openings. Use budget 0 for exact grid merging.'))
+            spacing_label.configure(text='Sample spacing (cm)' if shell else 'Cell size (cm)')
+            spacing.set(('7.5' if body else '3') if shell else '10')
+            budget.set(('96' if body else '16') if shell else '24')
+            depth_entry.configure(state='normal' if shell else 'disabled')
+            slope_check.configure(state='disabled' if shell else 'normal')
+        method.bind('<<ComboboxSelected>>',change)
+        change()
+        count=sum(s['kind']=='Box' and not s.get('locked') and s.get('generated') in GENERATED for s in self.shapes)
+        policy=ttk.Combobox(panel,state='readonly',values=[f'Replace generated boxes ({count})','Replace all unlocked boxes','Add only','Replace all unlocked collision'])
+        policy.pack(fill='x',pady=6)
+        policy.current(0)
+        ttk.Label(panel,text='Lock shapes to keep them. Replacing all collision also disables unlocked hulls.\nCheck the preview before applying. Ctrl+Z restores the old layout.').pack(anchor='w')
+        message=tk.StringVar(value='')
+        ttk.Label(panel,textvariable=message,wraplength=445).pack(anchor='w',pady=8)
+        actions=ttk.Frame(panel)
+        actions.pack(fill='x')
+        cancel=threading.Event()
+        messages=queue.Queue()
+        def close():
+            cancel.set()
+            dialog.destroy()
         def start():
             try:
-                value=float(step.get())
-                if not math.isfinite(value) or value<=0:raise ValueError('Enter a positive finite cell size.')
-                target=int(budget.get());use_slopes=slopes.get()
-                if not 0<=target<=512:raise ValueError('Box budget must be between 0 and 512.')
-                source=self.doc;snapshot=copy.deepcopy(self.shapes)
-                kept=[s for s in snapshot if not (replace.get() and not s.get('locked') and s.get('generated')=='wireframe-fill')]
-                limit=min(512,1000-len(kept))
-            except ValueError as error:message.set(str(error));return
-            state['running']=True;button.configure(state='disabled');entry.configure(state='disabled');budget_entry.configure(state='disabled');check.configure(state='disabled');slope_check.configure(state='disabled');bar.start(12)
+                opts=dict(method=('surface','volume')[method.current()],policy=('auto','boxes','add','all')[policy.current()],
+                          limit=int(budget.get()),cell=float(spacing.get()),thickness=float(depth.get()),slopes=slopes.get())
+            except ValueError:
+                message.set('Enter a whole box count and numeric dimensions.')
+                return
+            source=self.doc
+            snapshot=copy.deepcopy(self.shapes)
+            button.configure(state='disabled')
             def worker():
                 try:
-                    from .mesh_fill import generate_compact_collision
-                    boxes,stats=generate_compact_collision(source.vertices,source.triangles,value,limit,cancel,lambda text:messages.put(('progress',text)),existing_shapes=kept,target_boxes=target,slopes=use_slopes)
-                    messages.put(('done',(boxes,stats)))
-                except Exception as error:messages.put(('error',str(error)))
+                    result=generate_layout(source.vertices,source.triangles,snapshot,opts,cancel,
+                                           lambda text:messages.put(('progress',text)))
+                    messages.put(('done',result))
+                except Exception as exc:messages.put(('error',str(exc)))
             def poll():
-                if cancel.is_set() or not dialog.winfo_exists():return
+                if cancel.is_set():return
                 try:
                     while True:
                         kind,data=messages.get_nowait()
-                        if kind=='progress':message.set(data);continue
-                        bar.stop();state['running']=False
-                        if kind=='error':message.set(data or 'Cancelled');button.configure(state='normal');entry.configure(state='normal');budget_entry.configure(state='normal');check.configure(state='normal');slope_check.configure(state='normal');return
-                        boxes,stats=data
+                        if kind=='progress':
+                            message.set(data)
+                            continue
+                        button.configure(state='normal')
+                        if kind=='error':
+                            message.set(data)
+                            return
+                        shapes,stats=data
                         if self.doc is not source or self.shapes!=snapshot:
-                            message.set('The document changed during generation. Close this dialog and try again.');return
-                        try:self.doc.validate(kept+boxes)
-                        except ValueError as error:message.set(str(error));return
-                        if kept+boxes==snapshot:
-                            self.status.set(f'Nothing to add · {stats["covered_cells"]:,} cells already covered by existing boxes');close();return
-                        self.checkpoint();self.shapes=kept+boxes;self.active=len(kept) if boxes else (0 if kept else None);self.refresh_shapes()
-                        summary=f'Condensed {stats.get("initial_boxes",stats["boxes_before_condensing"])} → {len(boxes)} boxes ({stats["angled"]} angled) · {stats["cell_size"]:g} cm grid · Ctrl+Z to undo'
-                        self.status.set(summary);close()
-                        if not stats['interior_cells']:messagebox.showinfo('Surface collision added','No enclosed interior was found at this resolution. Collision was added around the mesh surfaces. Open meshes are not automatically sealed.',parent=self.root)
+                            message.set('The component changed. Close this dialog and try again.')
+                            return
+                        try:self.doc.validate(shapes)
+                        except ValueError as exc:
+                            message.set(str(exc))
+                            return
+                        if shapes!=snapshot:
+                            self.checkpoint()
+                            self.shapes=shapes
+                            self.active=stats['first'] if stats['added'] else (0 if shapes else None)
+                            self.refresh_shapes()
+                        self.status.set(stats['summary'])
+                        close()
                         return
                 except queue.Empty:dialog.after(60,poll)
-            threading.Thread(target=worker,daemon=True).start();dialog.after(60,poll)
-        button=ttk.Button(actions,text='Generate and add',command=start);button.pack(side='left')
-        ttk.Button(actions,text='Cancel',command=close).pack(side='right');dialog.protocol('WM_DELETE_WINDOW',close);dialog.grab_set();entry.focus_set()
+            threading.Thread(target=worker,daemon=True).start()
+            dialog.after(60,poll)
+        button=ttk.Button(actions,text='Generate preview',command=start,style='Build.TButton')
+        button.pack(side='left')
+        ttk.Button(actions,text='Cancel',command=close).pack(side='right')
+        dialog.protocol('WM_DELETE_WINDOW',close)
+        dialog.grab_set()
+        return dialog
     def nudge_key(self,event):
         widget=event.widget
         if widget is self.assets_tree or widget.winfo_class() in ('Entry','TEntry','Text','Spinbox','TSpinbox','TCombobox','Listbox'):return None
@@ -320,7 +368,7 @@ class Editor:
         if self.active is None:return
         s=self.shapes[self.active]
         if s['kind']=='Convex':messagebox.showinfo('Cooked hull','Cooked convex hulls cannot be duplicated without recooking. Add a primitive shape instead.');return
-        self.checkpoint();s=copy.deepcopy(s);s['label']=next_label(self.shapes,s['kind']);s.pop('locked',None);s['center'][1]+=10;self.shapes.append(s);self.active=len(self.shapes)-1;self.refresh_shapes()
+        self.checkpoint();s=copy.deepcopy(s);s['label']=next_label(self.shapes,s['kind']);s.pop('locked',None);s.pop('generated',None);s['center'][1]+=10;self.shapes.append(s);self.active=len(self.shapes)-1;self.refresh_shapes()
     def remove(self):
         if self.active is None or self.shapes[self.active].get('locked'):return
         self.checkpoint()
@@ -435,7 +483,9 @@ class Editor:
         path=filedialog.asksaveasfilename(initialdir=str(folder),defaultextension='.pak',filetypes=[('Unreal mod PAK','*.pak')],initialfile='UnderTheSand_Collision_'+self.doc.key.rsplit('/',1)[-1]+'_99_P.pak')
         if path:
             self.doc.export(path,self.shapes);self.status.set('Exported: '+path);messagebox.showinfo('Patch exported','Exported a separate collision patch.\n\n'+path+'\n\nClose the game before copying this PAK into Content/Paks. Keep the source vehicle mod installed. Remove the patch to restore its original collision.\n\nGame behavior still needs a play test.')
-    def view(self,yaw,pitch):self.yaw=yaw;self.pitch=pitch;self.schedule_draw()
+    def view(self,yaw,pitch):
+        if self.drawing:self.cancel_resize()
+        self.yaw=yaw;self.pitch=pitch;self.schedule_draw()
     def selection_token(self):return (id(self.doc),self.active) if self.doc is not None and self.active is not None else None
     def focus_selected(self):
         self.focused_selection=self.selection_token()
@@ -464,7 +514,22 @@ class Editor:
             tag=next((t for t in self.canvas.gettags(item) if t.startswith('shape:')),None)
             if tag:return int(tag.split(':')[1])
         return None
+    def arm_slope(self):
+        if self.drawing:
+            self.cancel_resize()
+            return
+        if not self.doc or not self.doc.vertices:raise ValueError('Open a mesh first.')
+        self.apply()
+        self.view(-math.pi/2,0)
+        self.drawing=True
+        self.canvas.focus_set()
+        self.canvas.configure(cursor='crosshair')
+        self.status.set('Drag along the slope in Side view. The box spans the mesh width. Esc cancels.')
+
     def begin_drag(self,e):
+        if self.drawing:
+            self.line_start=(e.x,e.y)
+            return
         self.canvas.focus_set()
         hits=[]
         for axis in self.resize_handles:
@@ -502,6 +567,12 @@ class Editor:
         self.shapes[state['index']]=shape;self.collision_points[state['index']]=shape_points(shape)
         self.populate();self.schedule_draw();self.status.set(message+' · Shift: straight axis · Esc: cancel')
     def cancel_resize(self):
+        if self.drawing:
+            self.canvas.delete('slope-line')
+            self.canvas.configure(cursor='')
+            self.drawing=False
+            self.line_start=None
+            self.status.set('Ready')
         if self.move_drag is not None:
             self.shapes=self.move_drag['before'];self.move_drag=None;self.canvas.configure(cursor='');self.refresh_shapes()
             self.status.set('Move cancelled')
@@ -525,6 +596,10 @@ class Editor:
     def finish_navigation(self):
         self.detail_job=None;self.navigation_until=0;self.schedule_draw()
     def orbit(self,e):
+        if self.line_start:
+            self.canvas.delete('slope-line')
+            self.canvas.create_line(*self.line_start,e.x,e.y,fill='#ff615b',width=max(3,self.zoom*5),tags='slope-line')
+            return
         if self.move_drag is not None:self.move_motion(e);return
         if self.resize_drag is not None:self.resize_motion(e);return
         if self.drag:dx=e.x-self.drag[0];dy=e.y-self.drag[1];self.yaw+=dx*.008;self.pitch=max(-math.pi/2,min(math.pi/2,self.pitch+dy*.008));self.drag=(e.x,e.y);self.navigation_changed();self.schedule_draw()
@@ -534,6 +609,24 @@ class Editor:
         if self.drag and max(abs(e.x-self.drag_start[0]),abs(e.y-self.drag_start[1]))>=5:self.right_moved=True
         if self.drag and self.right_moved:self.pan[0]+=e.x-self.drag[0];self.pan[1]+=e.y-self.drag[1];self.drag=(e.x,e.y);self.navigation_changed();self.schedule_draw()
     def end_drag(self,e):
+        if self.line_start:
+            x,y=self.line_start
+            self.cancel_resize()
+            dx,dz=e.x-x,y-e.y
+            if math.hypot(dx,dz)<3:return
+            if len(self.shapes)>=1000:
+                self.status.set('Maximum 1000 shapes')
+                return
+            left,right=min(p[1] for p in self.doc.vertices),max(p[1] for p in self.doc.vertices)
+            ox,oy=self.project([0,0,0])
+            center=[((x+e.x)/2-ox)/self.zoom,(left+right)/2,(oy-(y+e.y)/2)/self.zoom]
+            self.add('Box',center)
+            angle=math.degrees(math.atan2(dz,dx))
+            self.shapes[-1].update(rotation=[(angle+90)%180-90,0,0],
+                size=[math.hypot(dx,dz)/self.zoom,max(1,right-left),5],mass=False)
+            self.refresh_shapes()
+            self.status.set('Slope added · adjust width Y and thickness Z in the inspector')
+            return
         if self.move_drag is not None:
             state=self.move_drag;before=state['before'];self.move_drag=None;self.canvas.configure(cursor='')
             if self.shapes!=before:
@@ -563,7 +656,7 @@ class Editor:
         self.status.set('Copied '+self.shape_clipboard['label']+' · right-click a location to paste')
     def paste_part(self,position):
         if not self.doc or self.shape_clipboard is None:return
-        shape=copy.deepcopy(self.shape_clipboard);shape['raw']='';shape.pop('_cleared',None)
+        shape=copy.deepcopy(self.shape_clipboard);shape['raw']='';shape.pop('_cleared',None);shape.pop('generated',None)
         if shape['kind']=='Convex' and not shape.get('_cooked'):
             from .physx_bridge import request
             shape['_cooked']=request({'vertices':[shape['vertices']]})['hulls'][0]
@@ -642,6 +735,10 @@ class Editor:
         self.side_view.set(side_label)
         c.create_text(width-15,18,text=('Navigating · ' if fast else '')+'Viewing from '+side_label,anchor='ne',fill=FG)
         self.shape_hit_polygons=[]
+        if self.show_linked.get() and self.show_all.get():
+            for linked in getattr(self.doc,'linked',[]):
+                outline=hull2([project(p) for p in shape_points(linked)])
+                if len(outline)>=3:c.create_polygon(outline,fill='',outline='#7abfff',width=1)
         order=[i for i in range(len(self.shapes)) if i!=self.active]+([self.active] if self.active is not None else [])
         for i in order:
             if i>=len(self.shapes) or (not self.show_all.get() and i!=self.active):continue

@@ -1,8 +1,8 @@
-"""Run with python tests/vehicle_sweep.py path/to/veh [path/to/report.csv]."""
+"""Run with python tests/vehicle_sweep.py path/to/veh [path/to/report.csv] [--surface]."""
 import sys,csv,zipfile,tempfile,math
 from pathlib import Path
 from types import SimpleNamespace
-def sweep(veh,report):
+def sweep(veh,report,surface=False):
     from studio import Studio,stock_assets,package,body_triangles,PARTS,ANCHOR,mesh_label,STOCK,fit_parts,rotated,generate
     files=stock_assets(veh.parent/STOCK)
     orig={}
@@ -21,8 +21,12 @@ def sweep(veh,report):
         split={}
         groups={'Body':Studio.geometry(obj,'Body',config,split)}
         fit_parts(files,orig,groups,dict(sockets=pos),ANCHOR,rotated,split)
-        auto=generate(groups,'Balanced',pos)
+        auto=generate(groups,'Surface' if surface else 'Balanced',pos)
         for key,boxes in auto.items():
+            if surface:
+                assert 1<=len(boxes)<=(96 if key=='Body' else 16)
+                for c,d,r in boxes:assert min(d)>0 and all(map(math.isfinite,c+d+r))
+                continue
             assert 1<=len(boxes)<=(48 if key=='Body' else 4)
             limits=[[(x-h/2-.001,x+h/2+.001) for x,h in zip(center,size)] for center,size,_ in boxes]
             for c,d,r in boxes:assert min(d)>0 and all(map(math.isfinite,c+d))
@@ -35,6 +39,7 @@ def sweep(veh,report):
     print(len(results),'models passed,',sum(r[2] for r in results),'named panels')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.1.zip') as z:z.extractall(folder)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.11.0.zip') as z:z.extractall(folder)
         sys.path.insert(0,folder)
-        sweep(Path(sys.argv[1]).resolve(),sys.argv[2] if len(sys.argv)>2 else None)
+        args=[a for a in sys.argv[1:] if a!='--surface']
+        sweep(Path(args[0]).resolve(),args[1] if len(args)>1 else None,'--surface' in sys.argv)

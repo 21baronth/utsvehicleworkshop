@@ -43,9 +43,17 @@ def project(doc,shapes):
     return dict(geometry=doc.geometry,shapes=prepare(doc,shapes))
 
 def edit_data(doc,saved):
-    return dict(geometry=doc.geometry,asset=doc.key,source='VehicleWorkshop.pak',visible=doc.key,
+    shapes=prepare(doc,saved['shapes']) if saved else deepcopy(doc.shapes)
+    # Older projects have no provenance markers. Only recognize unchanged
+    # generated primitives at the corresponding position in the original list.
+    if saved and not any(s.get('generated')=='surface-fit' for s in shapes):
+        for current,base in zip(shapes,doc.shapes):
+            if base.get('generated')!='vehicle-auto' or current.get('generated'):continue
+            if all(current.get(k)==base.get(k) for k in ('kind','raw','label','center','size','rotation','mode','mass')):
+                current['generated']='vehicle-auto'
+    return dict(linked=getattr(doc,'linked',[]),geometry=doc.geometry,asset=doc.key,source='VehicleWorkshop.pak',visible=doc.key,
                 fingerprint=doc.fingerprint,vertices=doc.vertices,triangles=doc.triangles,
-                shapes=prepare(doc,saved['shapes']) if saved else doc.shapes,
+                shapes=shapes,
                 changed=bool(saved and saved['geometry']!=doc.geometry))
 
 def apply_overrides(out,uid,settings):
@@ -102,4 +110,24 @@ def outline(points):
 def open_document(files,car,uid,groups,settings,part):
     from standalone import compile_car
     out=compile_car(files,car,uid,groups,dict(settings,collisionParts={}))
-    return document(out,uid,part)
+    doc=document(out,uid,part)
+    # fit_collision writes generated boxes first, followed by manual additions.
+    if part in groups and (part!='Windshield' or settings.get('autoCollision')=='Surface') and settings.get('autoCollision','Stock')!='Stock':
+        items=[s for s in doc.shapes if s['kind']=='Box']
+        manual=len(settings.get('collision',[]))+len(settings.get('boxes',[])) if part=='Body' else 0
+        for box in items[:len(items)-manual]:box['generated']='vehicle-auto'
+    doc.linked=[]
+    if part=='Body':
+        # Reference outlines are deliberately separate from editable/exported body shapes.
+        from studio import ANCHOR
+        for name in PARTS[1:]:
+            override=settings.get('collisionParts',{}).get(name)
+            if not override and name not in groups:continue
+            pivot=settings.get('sockets',{}).get(ANCHOR[name])
+            if pivot is None:continue
+            others=override['shapes'] if override else document(out,uid,name).shapes
+            for s in others:
+                if s['kind']=='Box' and s['mode']!='NoCollision':
+                    doc.linked.append(dict(center=[a+b for a,b in zip(s['center'],pivot)],
+                                           size=s['size'],rotation=s['rotation'],part=name,kind='Box'))
+    return doc

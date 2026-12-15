@@ -1,13 +1,24 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.10.1. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.11.0. Experimental. Test on a backup save.
+
+## Version 0.11.0 — Exterior collision
+
+New projects use Surface. Existing projects keep their saved preset and component edits. Pick Collision → Surface to switch automatic fitting. Open Collision Workshop for per-component control.
+
+1. Choose Collision tools → Generate from mesh (Windows Tools → Generate from mesh). Surface samples the mesh from six directions, then fits thin boxes to continuous faces. Use Volume for the previous solid grid method.
+2. For cars, start at 96 body boxes, 7.5 cm spacing and 5 cm thickness. Reduce spacing to see smaller details. Raise the budget if important patches are missing. Changing the budget does not enlarge the sampling grid. The coverage percentage estimates the area of sampled patches selected by the budget. It cannot guarantee physical coverage or predict handling.
+3. Replace generated boxes keeps manual and locked shapes. Lock any adjusted generated boxes you want to retain. Replace all unlocked boxes also clears older unmarked boxes. Replace all unlocked collision removes unlocked primitives and disables existing unlocked cooked hulls. Use this last option only when you intend to rebuild all unlocked collision on this component. New generated boxes contribute to mass if any replaced active shapes did. Check physics settings before applying.
+4. Check the side view. Blue outlines show attached component boxes in their closed position and are read-only. Edit those components separately to keep collision attached when opening or removing a panel. Use Visibility or Display to hide them.
+5. To cover an overlooked edge, choose Draw slope and drag between its ends in Side view. The new box starts at 5 cm thickness across the mesh width, with mass off. Adjust Y position and size for narrow strips. Escape cancels drawing. Undo reverses a generated or drawn layout.
+6. Apply to vehicle, check panel travel in Move, and save the vehicle project. Openings smaller than the sample spacing, curved edges and interior recesses require inspection. Test the exported PAK on a backup save.
 
 ## Version 0.10.1 — Angled collision
 
 Select a component and choose Collision Workshop under the main vehicle banner. In the browser, use the shortcut below Import or the Collision tab. Windows also has a banner shortcut. Apply to vehicle commits the preview as one project edit. Cancel returns to the vehicle.
 
 - Collision tools → Generate from mesh (Windows Tools → Generate collision) fits angled boxes by default. A thin sloping panel can become one box. On larger meshes, broad sloping faces get rotated boxes before the remaining cells are merged. Flat sections and uncertain slopes keep grid boxes. Smaller cells can reveal more detail. Turn off Fit angled boxes on slopes to keep the grid layout. A Windows budget of 0 uses exact grid merging.
-- To regenerate earlier fills, check Replace previous generated boxes (Windows calls these wireframe-fill boxes). Locked shapes and other existing collision are preserved. Check for overlap before applying. Generated fill boxes do not add mass.
+- To regenerate earlier fills, check Replace previous generated boxes (Windows calls these wireframe-fill boxes). Locked shapes and other existing collision are preserved. Check for overlap before applying. From 0.11.0 onward, replacement boxes inherit mass contribution if any replaced active shape contributed.
 - Fit angled box lets you choose several steps with matching mode and mass. Fit selected steps encloses their corners and any gaps. Fit entire mesh fits the whole component and replaces only the checked boxes. Clear the selection first to add a box. Inspect the preview and use Undo if the fit covers an opening.
 - The optional Sloped setting in Collision uses Balanced generation with one-box fits for thin sloping panels. Hand-cut outlines keep the existing split logic. Review travel in Move.
 
@@ -89,7 +100,7 @@ Spawn checks the ground ahead and then behind you. If all six spots are blocked 
 
 ### Automatic collision and movement
 
-Collision offers Stock, Light, Balanced, Detailed and Sloped. New projects start on Balanced. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
+Collision offers Stock, Light, Balanced, Detailed, Sloped and Surface. New projects start on Surface. Projects from older versions use Stock until changed. Fitting runs on the closed mesh after scale, rotation, named group separation and panel cuts. Light uses up to 12 body boxes and 2 per panel, Balanced 48 and 4, Detailed 80 and 8. Balanced and Detailed use door opening boundaries when available. Automatic boxes appear in teal. Manual boxes remain editable and are added to the body collision.
 
 Only fitted meshes get replacement boxes. Untouched stock parts and the windshield retain their original collision. The PAK keeps the indexed hull data but disables the old hulls on replaced parts. Generated shapes participate in mass and use simple collision for interaction checks. The approximation can span small gaps, mirrors, wheel arches or thin trim and can change handling. Inspect the overlay and test in a copied save.
 
@@ -127,7 +138,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.10.1.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.11.0.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

@@ -1,7 +1,7 @@
 """Collision fitted to closed, part-local surfaces. Preview never mutates the mesh."""
 from math import isfinite,prod
 
-DETAIL={'Stock':(0,0),'Light':(12,2),'Balanced':(48,4),'Detailed':(80,8),'Sloped':(48,4)}
+DETAIL={'Stock':(0,0),'Light':(12,2),'Balanced':(48,4),'Detailed':(80,8),'Sloped':(48,4),'Surface':(96,16)}
 # Measured in the game. The open hatch's Euler triple (-82,180,180) is -98 pitch.
 SWING={'DoorFrontLeft':(1,65),'DoorFrontRight':(1,-65),
        'DoorRearLeft':(1,65),'DoorRearRight':(1,-65),'Hood':(0,60),'DoorTrunk':(0,-98)}
@@ -135,9 +135,14 @@ def generate(groups,level,sockets=None,fit=None):
             [(a+off,b+off) for (a,b),off in zip(spans,sockets[hinge])])
     def fitted(k,v):
         band=notch_band(k,(fit or {}).get(k,{}))
+        if level=='Surface':
+            from cw.surface import surface_boxes as shell
+            faces=[[pt[0] for pt in tri] for tris in v.values() for tri in tris]
+            if k=='Body':return shell(faces,body,7.5,5.)[0]
+            return shell(faces,panel,3.,3.)[0]
         if level=='Sloped' and k!='Body' and not band and not (fit or {}).get(k,{}).get('outline'):
             from cw.angled import panel_box
             box=panel_box([[pt[0] for pt in tri] for tris in v.values() for tri in tris])
             if box:return [box]
         return surface_boxes(v,body if k=='Body' else panel,doors,band)
-    return {k:fitted(k,v) for k,v in groups.items() if k=='Body' or k in SWING}
+    return {k:fitted(k,v) for k,v in groups.items() if k=='Body' or k in SWING or (level=='Surface' and k=='Windshield')}

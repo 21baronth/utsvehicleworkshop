@@ -86,8 +86,8 @@ function drawCollision(proj,path,poses){
 function boxVertex(v,dim,i,rotation=[0,0,0]){
  let [x,y,z]=dim.map((d,j)=>d*(i&1<<j?.5:-.5))
  const [p,a,r]=rotation.map(n=>n*Math.PI/180)
+ ;[y,z]=[y*Math.cos(r)+z*Math.sin(r),-y*Math.sin(r)+z*Math.cos(r)]
  ;[x,z]=[x*Math.cos(p)-z*Math.sin(p),x*Math.sin(p)+z*Math.cos(p)]
  ;[x,y]=[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]
- ;[y,z]=[y*Math.cos(r)+z*Math.sin(r),-y*Math.sin(r)+z*Math.cos(r)]
  return [x+v[0],y+v[1],z+v[2]]
 }
