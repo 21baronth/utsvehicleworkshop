@@ -31,6 +31,7 @@ def check(veh,out):
     pivot=app.positions['socHood'][:]
     app.suggest_cut()
     assert app.groups==before and app.trace
+    assert app.highlight and any(col=="#39f6c4" for col,_ in app.highlight)
     app.cancel_trace()
     assert app.groups==before and app.positions['socHood']==pivot
     app.suggest_cut();app.trace_done()
@@ -56,10 +57,32 @@ def check(veh,out):
         x,y=app.handles[1]
         app.trace_click(SimpleNamespace(x=x,y=y,state=0))
         assert app.vertex==1
+        app.cut_command('Round corner');assert len(app.trace)==9
+        app.cut_command('Undo');assert app.trace==shape
+        app.snap_mode.set('Grid 1 cm')
+        assert all(v==round(v) for v in app.trace_coords(SimpleNamespace(x=x,y=y)))
+        app.snap_mode.set('Free')
+        for mode in ('Edge','Vertex'):
+            app.snap_mode.set(mode)
+            assert len(app.trace_coords(SimpleNamespace(x=x,y=y)))==2
+        app.snap_mode.set('Free')
         app.cut_command('Delete');assert len(app.trace)==4
         app.cut_command('Undo');assert app.trace==shape
     app.trace_done()
     saved=deepcopy(app.groups)
+    app.project_step(False);assert not app.fit.get('Hood')
+    app.project_step(True);assert app.groups==saved
+    with patch.object(app.c,'winfo_width',return_value=770),patch.object(app.c,'winfo_height',return_value=540):
+        app.draw()
+        for modifier in (0,1,4):
+            x,y,u,v,k,anchor=app.axes[0]
+            old=deepcopy(app.settings())
+            app.trace_click(SimpleNamespace(x=x,y=y,state=modifier))
+            app.trace_move(SimpleNamespace(x=x+5*u,y=y+5*v))
+            app.axis_finish(None)
+            assert app.settings()!=old
+            app.project_step(False);assert app.settings()==old
+
     app.trace_start();assert app.trace==shape
     app.cut_command('Clear');app.cancel_trace()
     assert app.groups==saved
@@ -81,11 +104,14 @@ def check(veh,out):
     app.axis.current(8);app.apply()
     for key in ('DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk'):
         app.panel.set(key);app.read_panel();app.suggest_cut()
+        if key.endswith('Right'):
+            app.cut_command('Mirror opposite cut')
+            assert app.trace==app.fit[key.replace('Right','Left')]['outline']
         app.trace_done()
         assert app.generated[key] and app.fit[key]['originalPivot']
     root.destroy()
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as t:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.8.0.zip') as z:z.extractall(t)
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/UTS_Vehicle_Workshop_0.9.0.zip') as z:z.extractall(t)
         sys.path.insert(0,t)
         check(*[Path(p).resolve() for p in sys.argv[1:]])

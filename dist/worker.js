@@ -5,16 +5,21 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./UTS_Vehicle_Workshop_0.8.0.zip')
+ const zip=await fetch('./UTS_Vehicle_Workshop_0.9.0.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
- p.runPython(await (await fetch('./bridge.py')).text())
+ p.runPython(await (await fetch('./bridge.py?v=0.9.0')).text())
  return p
 }
-onmessage=async({data:{state,assets,build,archive,mapping}})=>{
+onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut}})=>{
  try{
   if(!py)py=await boot()
   const fs=py.FS,write=(name,file)=>fs.writeFile(name,new Uint8Array(reader.readAsArrayBuffer(file)))
+  if(cutId){
+   py.globals.set('cut_json',JSON.stringify(previewCut))
+   postMessage({cutId,highlight:JSON.parse(py.runPython('preview_json(json.loads(cut_json))'))})
+   return
+  }
   if(archive){
    write('import.zip',archive)
    let rows=JSON.parse(py.runPython("import archive_import as archive_tools\njson.dumps(archive_tools.scan('import.zip'))"))
@@ -41,5 +46,5 @@ onmessage=async({data:{state,assets,build,archive,mapping}})=>{
   let result=JSON.parse(py.runPython('run(json.loads(request_json),'+(build?'True':'False')+')'))
   if(build)result.pak=fs.readFile('output.pak')
   postMessage(result)
- }catch(e){postMessage({error:String(e).split('\n').filter(Boolean).slice(-2).join(' ')})}
+ }catch(e){postMessage({cutId,error:String(e).split('\n').filter(Boolean).slice(-2).join(' ')})}
 }

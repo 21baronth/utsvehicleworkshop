@@ -11,7 +11,46 @@ function select(t,options,i,cb,parent=controls){let el=document.createElement('s
 function numbers(t,v,cb){let r=document.createElement('div');r.className=v.length==3?'row':'';v.forEach((n,i)=>{let a=document.createElement('input');a.type='number';a.step='any';a.value=+Number(n).toFixed(3);a.onchange=()=>{if(Number.isFinite(a.valueAsNumber)){v[i]=a.valueAsNumber;cb(v)}};r.append(a)});label(t).append(r)}
 function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function modal(html){$('#modal').innerHTML=html;if(!dialog.open)dialog.showModal();return $('#modal')}
+// Keep immutable File references separate from lightweight project snapshots.
+const undoStack=[],redoStack=[],mediaKeys=[...parts,'skin']
+let present=null
+function checkpoint(){
+ if(trace)return
+ // Visiting Fit or Sockets may initialize empty maps. That is not an edit.
+ const data=JSON.stringify(state,(k,v)=>['fit','rotations'].includes(k)&&v&&!Object.keys(v).length?undefined:v),media=mediaKeys.map(k=>assets[k])
+ if(present?.data===data&&media.every((f,i)=>f===present.media[i]))return
+ if(present){
+  undoStack.push(present)
+  if(undoStack.length>50)undoStack.shift()
+  redoStack.length=0
+ }
+ present={data,media}
+}
+function resetHistory(){
+ present=null;undoStack.length=redoStack.length=0
+}
+function historyStep(redo){
+ if(trace)return cutCommand(redo?'Redo':'Undo')
+ if(busy)return status('Wait for the preview to finish.')
+ checkpoint()
+ const [src,dest]=redo?[redoStack,undoStack]:[undoStack,redoStack]
+ if(!src.length)return status(redo?'Nothing to redo.':'Nothing to undo.')
+ dest.push(present);present=src.pop()
+ state=JSON.parse(present.data)
+ mediaKeys.forEach((k,i)=>{if(present.media[i])assets[k]=present.media[i];else delete assets[k]})
+ forgetFit();pauseMotion();travel={};contactNote=''
+ render();if(assets.stock)run()
+}
+$('#undoProject').onclick=()=>historyStep(false)
+$('#redoProject').onclick=()=>historyStep(true)
+document.addEventListener('change',()=>{if(!busy&&(!assets.stock||state.settings.sockets))checkpoint()})
+window.addEventListener('keydown',e=>{
+ if(trace||dialog.open||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,[contenteditable]'))return
+ const k=e.key.toLowerCase()
+ if(k==='y'||k==='z'){e.preventDefault();historyStep(k==='y'||e.shiftKey)}
+})
 function setStock(f){
+ resetHistory()
  pauseMotion();travel={};automatic={};motionSpec={}
  if(worker)worker.terminate()
  worker=null;busy=false;pending=false;assets.stock=f
@@ -34,14 +73,16 @@ function assemblyUI(){
  if(fitNote)label(fitNote)
 }
 function run(build=false,assemble=null,panelAction=null,checkClearance=false){
+ if(state.settings.sockets)checkpoint()
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker)worker=new Worker('./worker.js?v=0.8.0')
+ if(!worker)worker=new Worker('./worker.js?v=0.9.0')
  const finish=()=>{busy=false;if(pending){pending=false;run()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
  worker.onmessage=({data})=>{
+ if(data.cutId){receiveHighlight(data);return}
  if(data.error)status(data.error)
  else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(!pending){
@@ -111,6 +152,7 @@ function render(){
  let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
  ;['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>{s[k]=v[0];if(i<3)run()}))
  }
+ if(!assets.stock||state.settings.sockets)checkpoint()
  draw()
 }
 $('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip',f=>{if(f.name.toLowerCase().endsWith('.zip'))return importArchive(f);let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];forgetFit();if(!part)preview.selectedIndex=0;assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false};trace=null;tab=0;render();run()})
@@ -126,12 +168,12 @@ $('#build').onclick=()=>{
  button(m,'Build and download PAK',()=>{if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
-$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];forgetFit();preview.selectedIndex=0;state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
+$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];forgetFit();preview.selectedIndex=0;resetHistory();state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;render();run()}catch{status('Invalid web project')}})
 $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p><p>2. Import models or a ZIP. Review suggested assignments. Use Auto Assemble to preserve shared coordinates or Smart fit for loose panels. Check your fit in Move and review unchanged stock panels in Full build. Auto shows your imported body with a teal chassis reference. Use Frame to choose a base. Full build shows the panels and stock geometry included in the export. Fit selects a stock panel or traces an outline with up to 128 points on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p><p>3. Boxes fits collision to custom parts. Fit → Suggest cut proposes an editable outline on a fused panel. Drag corners, then Apply cut. Move → Check body clearance samples panel travel against the body. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p><p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>')
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.8.0')
+ const w=new Worker('./worker.js?v=0.9.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

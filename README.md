@@ -1,6 +1,16 @@
 # UTS Vehicle Workshop
 
-Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.8.0. Experimental. Test on a backup save.
+Build independent vehicle mods for UNDER the SAND using a dedicated class and VW ID. Includes the browser editor and Windows desktop v0.9.0. Experimental. Test on a backup save.
+
+## Version 0.9.0
+
+The Fit editor highlights the cut surface in teal before applying. Turn Preview cut off for the original colors. Preview uses the same clipping as export, before lining and panel adjustments. Edits still project along the panel axis.
+
+Choose Free, Vertex, Edge or Grid 1 cm. Vertex and Edge snap to nearby features of the visible triangle. Round corner replaces a selected point with five editable points along a quadratic curve. On a symmetric body, apply a door cut, select its opposite door, start a trace and choose Mirror opposite cut. Inspect the mirrored outline before applying.
+
+Drag an X, Y or Z handle in Fit, Sockets or Boxes to move the selection along that axis. In Fit and Boxes, hold Shift while dragging a handle to change size or Ctrl to rotate. Adjustments to fitted panels rebuild on release. Orbit if an axis points toward the camera.
+
+Undo edit and Redo edit (Ctrl+Z and Ctrl+Y outside text fields) cover up to 50 project edits in this session. While tracing, undo and redo act on outline points instead. Apply or cancel to return to project history. Opening a project starts a fresh history. Desktop projects reference local source files, so keep them accessible.
 
 ## Version 0.8.0
 
@@ -86,7 +96,7 @@ Serve the dist directory over HTTPS or run `python -m http.server 8080 --directo
 
 ## Desktop
 
-Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.8.0.zip). See [detailed instructions](desktop/README.txt).
+Run desktop/Launch.cmd on Windows with Python 3.14 and Tk. Install Pillow for optional textures. [Download the desktop ZIP](dist/UTS_Vehicle_Workshop_0.9.0.zip). See [detailed instructions](desktop/README.txt).
 
 ## Build inputs
 

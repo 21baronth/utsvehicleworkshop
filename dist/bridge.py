@@ -19,8 +19,12 @@ def patched(self,*a,**kw):
 Path.open=patched
 palette=['#dc8844','#547984','#78878a','#ffefce','#e9913a','#e7ddd4','#d64e32','#495960','#afbabf']
 files=None
+cut_body=None
+def preview_json(args):
+ if cut_body is None:raise ValueError('Wait for the body to load.')
+ return json.dumps(preview_cut(cut_body,**args))
 def run(state,build=False):
- global files
+ global files,cut_body
  car=state['car']
  if files is None:files=stock_assets(Path('paks')/STOCK)
  orig={};positions={};coll=[]
@@ -78,6 +82,7 @@ def run(state,build=False):
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
+ cut_body=groups.get('Body') if editing or proposal else None
  visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
  scene=[['#489e9c',face,'Chassis'] for face in frame]
  if obj.image:

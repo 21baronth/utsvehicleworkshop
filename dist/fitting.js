@@ -29,7 +29,41 @@ function frameUI(s){
  if(s.named)button(controls,s.align?'Wheel alignment on / disable':'Align to named wheel centers',()=>{s.align=!s.align;render();run()})
  label(s.align&&s.named?'Wheel alignment overrides shell size on the imported body. Check collision and hinge clearance.':'Stock body dimensions before import scaling. Check fitted collision in Boxes. Check wheel and panel clearance.')
 }
-let corner=null
+let showHighlight=true,highlight=null,highlightId=0,highlightKey='',highlightScene,highlightTimer
+function scheduleHighlight(){
+ const spec=trace&&trace.length>=3&&showHighlight&&!wire?{
+  part:parts[part],outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
+ }:null
+ const key=spec?JSON.stringify(spec):''
+ if(key===highlightKey&&(!key||highlightScene===scene))return
+ if(!key&&$('#status').textContent==='Teal shows the cut surface.')status('')
+ clearTimeout(highlightTimer);highlightKey=key;highlight=null;highlightScene=key?scene:null
+ const cutId=++highlightId
+ if(key)highlightTimer=setTimeout(()=>{
+  if(!busy&&worker&&trace)worker.postMessage({cutId,previewCut:spec})
+ },180)
+}
+function receiveHighlight(data){
+ if(data.cutId!==highlightId||busy||!trace)return
+ if(data.error)return status(data.error)
+ highlight=data.highlight
+ status('Teal shows the cut surface.');draw()
+}
+let snapMode='Free',corner=null
+function snapCut(point,face,i,j){
+ const uv=p=>[p[i],p[j]]
+ if(snapMode==='Grid 1 cm')return uv(point).map(Math.round)
+ if(!face||snapMode==='Free')return uv(point)
+ let best=12/scaleView(),result=point
+ for(let h=0;h<3;h++){
+  const a=face[h],b=face[(h+1)%3],v=b.map((x,k)=>x-a[k])
+  const dot=(u,w)=>u.reduce((s,x,k)=>s+x*w[k],0)
+  const t=snapMode==='Vertex'?0:Math.max(0,Math.min(1,dot(point.map((x,k)=>x-a[k]),v)/Math.max(1e-10,dot(v,v))))
+  const q=a.map((x,k)=>x+t*v[k]),d=Math.hypot(...q.map((x,k)=>x-point[k]))
+  if(d<best){best=d;result=q}
+ }
+ return uv(result)
+}
 function startOutline(draft){
  trace=draft?.outline?.map(p=>p.slice())||[]
  trace.auto=!!draft
@@ -66,13 +100,19 @@ function fitUI(s){
   })
  }else{
   label('Click to add, click an edge to insert, drag to adjust. Right-drag to orbit, Shift-drag to pan. Arrows nudge the selected point.')
+  const snapChoices=['Free','Vertex','Edge','Grid 1 cm']
+  select('Snap to',snapChoices,snapChoices.indexOf(snapMode),(_,v)=>snapMode=v)
   label('').id='pointCount'
   for(const group of [['Undo','Redo','Delete'],['Copy','Paste','Clear'],['Flip U','Flip V','Panel view']]){
    const row=document.createElement('div');row.className='row';controls.append(row)
    for(const cmd of group)button(row,cmd,()=>cutCommand(cmd))
   }
+  button(controls,showHighlight?'Preview cut: on':'Preview cut: off',()=>{showHighlight=!showHighlight;render()})
+  button(controls,'Round corner',()=>cutCommand('Round'))
+  if(part<=4&&s.fit[parts[part%2?part+1:part-1]]?.outline)
+   button(controls,'Mirror opposite cut',()=>cutCommand('Mirror'))
   numbers('Interior lining (cm, 0 disables)',[trace.thickness],([v])=>trace.thickness=v)
-  numbers('Inward reach from hinge (cm)',[trace.depth||25],([v])=>trace.depth=v)
+  numbers('Inward reach from hinge (cm)',[trace.depth||25],([v])=>{trace.depth=v;draw()})
 
   button(controls,'Apply cut',()=>{
    if(trace.length<3)return status('Mark at least three points.')
@@ -91,7 +131,7 @@ function cutView(){
  yaw=part===6?Math.PI/2:[2,4].includes(part)?Math.PI:0
  pitch=part===5?Math.PI/2:0;zoom=1;panX=panY=0
 }
-function snapshot(){return {points:trace.map(p=>p.slice()),chosen}}
+function snapshot(){return {points:trace.map(p=>p.slice()),chosen,auto:trace.auto}}
 function remember(old=snapshot()){
  historyBack.push(old);if(historyBack.length>100)historyBack.shift()
  historyNext=[];updateCount()
@@ -111,10 +151,18 @@ function cutCommand(cmd){
   const [from,to]=cmd==='Undo'?[historyBack,historyNext]:[historyNext,historyBack]
   if(!from.length)return
   to.push(snapshot());const item=from.pop()
-  trace.splice(0,trace.length,...item.points);chosen=item.chosen
+  trace.splice(0,trace.length,...item.points);chosen=item.chosen;trace.auto=item.auto
  }else if(cmd==='Paste'){
   if(!clipOutline)return status('Copy an outline first.')
   remember();trace.splice(0,trace.length,...clipOutline.map(p=>p.slice()));chosen=-1
+ }else if(cmd==='Mirror'){
+  const other=state.settings.fit[parts[part%2?part+1:part-1]]
+  remember();trace.splice(0,trace.length,...other.outline.map(p=>p.slice()));chosen=-1;trace.auto=true
+ }else if(cmd==='Round'){
+  if(chosen<0||trace.length<3||trace.length>124)return status('Select a corner with 3 to 124 points in the outline.')
+  const p=trace[chosen],a=trace[(chosen+trace.length-1)%trace.length],b=trace[(chosen+1)%trace.length]
+  const curve=[0,.25,.5,.75,1].map(t=>p.map((x,k)=>x+.25*((1-t)**2*(a[k]-x)+t*t*(b[k]-x))))
+  remember();trace.splice(chosen,1,...curve);chosen+=2
  }else if(cmd==='Delete'){
   if(chosen<0)return status('Click a point to select it.')
   remember();trace.splice(chosen,1);chosen=Math.min(chosen,trace.length-1)
@@ -142,9 +190,9 @@ window.addEventListener('keydown',e=>{
  }
 })
 // Intersect an orthographic ray with a triangle mesh, keeping the nearest surface.
-function hit(faces,x,y,i,j,k,sign){
+function hit(faces,x,y,i,j,k,sign,selectFace){
  let best=-Infinity,result
- for(const [a,b,c] of faces){
+ for(const [index,[a,b,c]] of faces.entries()){
   if(x<Math.min(a[i],b[i],c[i])||x>Math.max(a[i],b[i],c[i])||
      y<Math.min(a[j],b[j],c[j])||y>Math.max(a[j],b[j],c[j]))continue
   const u=b[i]-a[i],v=b[j]-a[j],r=c[i]-a[i],s=c[j]-a[j],det=u*s-v*r
@@ -152,7 +200,7 @@ function hit(faces,x,y,i,j,k,sign){
   const p=((x-a[i])*s-(y-a[j])*r)/det,q=((y-a[j])*u-(x-a[i])*v)/det
   if(Math.min(p,q,1-p-q)<-1e-6)continue
   const z=a[k]+p*(b[k]-a[k])+q*(c[k]-a[k])
-  if(sign*z>best){best=sign*z;result=z}
+  if(sign*z>best){best=sign*z;result=z;selectFace?.(index)}
  }
  return result
 }
@@ -183,14 +231,15 @@ function drawOutline(proj,path){
 }
 function outlinePoint(e){
  const [i,j,k]=cutAxes(),x=e.offsetX,y=e.offsetY
- const z=hit(cutFaces.map(f=>f.map(projectCut)),x,y,0,1,2,-1)
+ let face
+ const z=hit(cutFaces.map(f=>f.map(projectCut)),x,y,0,1,2,-1,n=>face=cutFaces[n])
  const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.sin(pitch),d=Math.cos(pitch)
  const U=(x-canvas.clientWidth/2-panX)/scaleView(),V=(canvas.clientHeight*.52+panY-y)/scaleView()
  const world=[U*a+V*b*c-30,-U*b+V*a*c,V*d+98],ray=[b*d,a*d,-c]
  const plane=state.settings.sockets[hinges[part]][k]
  if(z==null&&Math.abs(ray[k])<.04)return null
  const depth=z??((plane-world[k])/ray[k])
- return [world[i]+depth*ray[i],world[j]+depth*ray[j]]
+ return snapCut(world.map((x,n)=>x+depth*ray[n]),face,i,j)
 }
 function insertAt(x,y){
  let best=9,index=trace.length
@@ -202,10 +251,56 @@ function insertAt(x,y){
  })
  return index
 }
+let axes=[],movingAxis
+function drawAxes(proj){
+ axes=[]
+ if(trace||![1,2,5].includes(tab))return
+ const anchor=markers.find(m=>m[2])?.[0]
+ if(!anchor)return
+ const [x,y]=proj(anchor)
+ for(let k=0;k<3;k++){
+  const v=anchor.slice();v[k]+=1
+  const [a,b]=proj(v),u=a-x,w=b-y,d=u*u+w*w
+  if(d<scaleView()**2*.025)continue
+  const X=x+u*68/scaleView(),Y=y+w*68/scaleView()
+  const color=['#ff897b','#7ae5a4','#80baff'][k]
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
+  ctx.beginPath();ctx.arc(X,Y,9,0,7);ctx.fillStyle=color;ctx.fill()
+  ctx.fillStyle='#102030';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText('XYZ'[k],X,Y+4)
+  axes.push({k,X,Y,u,w,d,anchor})
+ }
+}
+function startAxis(e){
+ const axis=axes.find(h=>Math.hypot(h.X-e.offsetX,h.Y-e.offsetY)<11)
+ if(!axis||busy)return false
+ const {k,anchor}=axis
+ const mode=e.ctrlKey?'rotate':e.shiftKey?'scale':'move'
+ let index=k,values=anchor
+ if(mode!=='move'){
+  if(tab===1)return false
+  if(mode==='rotate')index=[2,0,1][k]
+  if(tab===2)values=state.settings.collision[selected][mode==='rotate'?2:1]
+  else{
+   const fit=state.settings.fit[parts[part]]??={}
+   values=mode==='rotate'?(fit.angles??=[0,0,0]):(fit.size??=[100,100,100])
+  }
+ }
+ movingAxis={...axis,mode,index,values,start:values[index],x:e.clientX,y:e.clientY}
+ return true
+}
+function moveAxis(e){
+ const {u,w,d,x,y,values,start,index,mode}=movingAxis
+ const delta=((e.clientX-x)*u+(e.clientY-y)*w)/d
+ const next=Math.round((start+delta)*100)/100
+ values[index]=mode==='scale'?Math.max(1,next):next
+ status('XYZ'[movingAxis.k]+' '+mode+'  '+values[index]+(mode==='rotate'?' deg':mode==='scale'&&tab===5?' %':' cm'))
+ draw()
+}
 let moveStart
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
  canvas.setPointerCapture(e.pointerId)
+ if(e.button===0&&!trace&&startAxis(e))return
  panMode=e.button===1||e.shiftKey
  if(panMode||e.button===2||e.altKey){drag=[e.clientX,e.clientY];return}
  if(trace){
@@ -224,8 +319,11 @@ canvas.onpointerdown=e=>{
   placement=tab===5?hinges[part]:Object.keys(state.settings.sockets)[i]
  }else if(i>=0&&tab===2)pick(i)
 }
-canvas.onpointerup=canvas.onpointercancel=()=>{moveStart=null;corner=null;drag=null;if(placement){placement=null;render();run()}}
+canvas.onpointerup=canvas.onpointercancel=()=>{
+ if(movingAxis){movingAxis=null;render();run();return}
+ moveStart=null;corner=null;drag=null;if(placement){placement=null;render();run()}}
 canvas.onpointermove=e=>{
+ if(movingAxis)return moveAxis(e)
  if(trace&&corner!=null&&corner>=0){const q=outlinePoint(e)
   if(q){if(moveStart){remember(moveStart);moveStart=null}trace[corner]=q;draw()}
   return}

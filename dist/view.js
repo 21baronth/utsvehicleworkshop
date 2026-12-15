@@ -73,7 +73,7 @@ function solid(W,H,s,proj,poses){
  // The chassis guide belongs behind the model regardless of camera angle.
  for(const guide of [true,false]){
   let drawn=false
-  for(const [color,face,key] of scene){
+  for(const [color,face,key] of (highlight||scene)){
    if((key==='Chassis')!==guide)continue
    drawn=true
    const p=face.map(v=>proj(poses[key]?poses[key](v):v))
@@ -101,16 +101,18 @@ ctx.lineWidth=.65
 for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
 let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
 const poses=Object.fromEntries(Object.keys(motionSpec).map(k=>[k,hingeTransform(k)]))
+scheduleHighlight()
 if(!wire)solid(W,H,s,proj,poses)
 else for(const [,face,key] of scene)path(face.map(v=>proj(poses[key]?poses[key](v):v)),null,'#a0c4cd99')
 if(typeof trace!=='undefined'&&trace){
  drawOutline(proj,path)
 }else if(typeof bodyCache!=='undefined'&&bodyCache){bodyCache=null;cutFaces=[];sampled.clear()}
-$('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':'Drag to orbit | Shift drag to pan | Wheel to zoom'
+$('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag X, Y or Z to move the selected socket':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
  if(dim){let points=Array.from({length:8},(_,i)=>proj(boxVertex(v,dim,i,rotation)));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
  ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,selected?6:3,0,7);ctx.fill();return [x,y]})
+drawAxes(proj)
 }
 let drag
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}

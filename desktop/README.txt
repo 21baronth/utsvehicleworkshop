@@ -1,4 +1,12 @@
-UTS VEHICLE WORKSHOP 0.8.0   |   Windows   |   Experimental
+UTS VEHICLE WORKSHOP 0.9.0   |   Windows   |   Experimental
+
+The Fit editor highlights the cut surface in teal before applying. Turn Preview cut off for the original colors. Preview uses the same clipping as export, before lining and panel adjustments. Edits still project along the panel axis.
+
+Choose Free, Vertex, Edge or Grid 1 cm. Vertex and Edge snap to nearby features of the visible triangle. Round corner replaces a selected point with five editable points along a quadratic curve. On a symmetric body, apply a door cut, select its opposite door, start a trace and choose Mirror opposite cut. Inspect the mirrored outline before applying.
+
+Drag an X, Y or Z handle in Fit, Sockets or Boxes to move the selection along that axis. In Fit and Boxes, hold Shift while dragging a handle to change size or Ctrl to rotate. Adjustments to fitted panels rebuild on release. Orbit if an axis points toward the camera.
+
+Undo edit and Redo edit (Ctrl+Z and Ctrl+Y outside text fields) cover up to 50 project edits in this session. While tracing, undo and redo act on outline points instead. Apply or cancel to return to project history. Opening a project starts a fresh history. Desktop projects reference local source files, so keep them accessible.
 
 Use Fit to start a trace or suggest a cut. Click around the panel in order. Click an edge to insert a point or drag a handle to move it. Outlines accept 3 to 128 points, including inward bends. Avoid crossing or touching edges.
 
