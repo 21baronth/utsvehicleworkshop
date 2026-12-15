@@ -24,6 +24,14 @@ def run(stock, obj):
         app.preview.set('Full build')
         app.update()
         assert 'Windshield' in app.ranges and not app.reference_count
+        # Full build shows the separate stock cap. The imported shell stays intact.
+        count=len(app.ranges['Body'])
+        app.fuel_cap.current(1)
+        app.update()
+        assert len(app.ranges['Body'])==count-68+28
+        app.preview.set('Custom only')
+        app.update()
+        assert app.scene==custom
         assert app.groups == geometry and app.generated == collision
         app.preview.set('Auto')
         app.mode.current(0)
@@ -50,7 +58,7 @@ def run(stock, obj):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.20.0.zip') as z:
+        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.24.0.zip') as z:
             z.extractall(tmp)
         sys.path.insert(0,tmp)
         run(*[Path(a).resolve() for a in sys.argv[1:]])

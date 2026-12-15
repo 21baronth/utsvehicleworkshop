@@ -352,7 +352,7 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
         for tri in tris:
             key=face_key(v[0] for v in tri)
             if key in include:
-                dest=slot if slot in (0,99) or (slot==1 and part!='Hood') else 0
+                dest=slot if slot in (0,96,97,98,99) or (slot==1 and part!='Hood') else 0
                 panel[dest].append(tuple((tuple(sub(p,hinge)),n,uv) for p,n,uv in tri))
             elif key in exclude or not outline:rest[slot].append(tri)
             else:other[slot].append(tri)
@@ -398,7 +398,7 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
                     poly,off=split(poly,plane)
                     rest[slot].extend(fan(off))
                 if poly:
-                    dest=slot if slot in (0,99) or (slot==1 and not top) else 0
+                    dest=slot if slot in (0,96,97,98,99) or (slot==1 and not top) else 0
                     local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
                     panel[dest].extend(fan(local))
         body=rest
@@ -472,6 +472,10 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
                 fixed=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[0]*3,rotate)
                 for slot,tris in fixed.items():groups['Body'].setdefault(slot,[]).extend(tris)
             continue
+        if part=='Bedbox':
+            if not separated or part not in separated:continue
+            from assembly import hinge,mesh_box
+            s['sockets'].setdefault(anchors[part],hinge(part,mesh_box(separated[part])))
         if part=='Windshield':continue
         item=spec.get(part,{})
         auto=separated and part in separated and part not in groups and not item.get('source')
@@ -494,7 +498,7 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
                 if backed is not None:backed.append(part)
         if item or factor!=[1,1,1]:
             scale=[a*b/100 for a,b in zip(item.get('size',[100]*3),[1]*3 if auto or 'outline' in item else factor)]
-            groups[part]=transform(groups.get(part,orig[part]),scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
+            groups[part]=transform(groups[part] if part in groups else orig[part],scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
     if separated and 'Windshield' in separated and 'Windshield' not in groups:
         pivot=s['sockets'][anchors['Windshield']]
         glass=transform(separated['Windshield'],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in pivot],rotate)

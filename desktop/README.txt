@@ -1,4 +1,9 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.23.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.24.0   |   Windows   |   Experimental
+
+## Version 0.24.0
+In Object Manager, assign a separate lid to Bedbox lid. The lid uses its own attachment and opens towards the cab. Assign the tailgate to Hatch / tailgate. In Move, choose Drop-down tailgate and Rear-hinged back doors. Set Side doors to both pairs to use four doors. Verify pivots after switching modes. Spawn a new vehicle to create the extra attachment.
+
+In Sockets, select socFuelCap and choose the Hamster round cap or the Pickup hinged fuel door. The marker locates the center of the opening on the left side. The editor shows the closed part, and the original game controls it after export. The Sierra model includes the Pickup filler recess. Other custom bodies need a matching opening and filler neck. Existing projects keep the Hamster cap unless you change the donor.
 
 ## Version 0.23.0 — Engine bay
 

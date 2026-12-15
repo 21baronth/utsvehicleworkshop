@@ -7,7 +7,7 @@ from workshop import bounds,orient
 
 ROLES=dict(Body='Body',DoorFrontLeft='Front left door',DoorFrontRight='Front right door',
            DoorRearLeft='Rear left door',DoorRearRight='Rear right door',Hood='Hood',
-           DoorTrunk='Hatch',Windshield='Windshield',Interior='Interior · fixed',
+           DoorTrunk='Hatch / tailgate',Bedbox='Bedbox lid',Windshield='Windshield',Interior='Interior · fixed',
            Trim='Trim · fixed',Wheel='Wheel reference',Exclude='Exclude from export')
 
 def catalog(obj,item):

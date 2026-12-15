@@ -121,7 +121,7 @@ def backing(panel,part,thickness):
             out[slot].append(tuple((p,normal,uv) for p,_,uv in face))
     return out
 
-def clearance(groups,orig,positions,anchors,rotate,disabled=(),contacts=None):
+def clearance(groups,orig,positions,anchors,rotate,disabled=(),contacts=None,spec=None):
     """Sweep a bounded sample of panel vertices and face centers against the body."""
     from motion import SWING,angle
     def dot(a,b):
@@ -154,7 +154,7 @@ def clearance(groups,orig,positions,anchors,rotate,disabled=(),contacts=None):
         return False
     mesh=tree([tuple(v[0] for v in t) for ts in groups.get('Body',orig['Body']).values() for t in ts])
     hits={}
-    for name,(_,degrees) in SWING.items():
+    for name,(_,degrees) in (spec or SWING).items():
         if name in disabled:continue
         pivot=positions[anchors[name]]
         faces=[t for ts in groups.get(name,orig.get(name,{})).values() for t in ts]
@@ -165,7 +165,7 @@ def clearance(groups,orig,positions,anchors,rotate,disabled=(),contacts=None):
         samples=sorted(points)
         samples=samples[::max(1,(len(samples)+179)//180)]
         def pose(percent):
-            r=angle(name,percent)
+            r=angle(name,percent,spec)
             return [tuple(x+y for x,y in zip(rotate(v,r),pivot)) for v in samples]
         closed=previous=pose(0)
         steps=32

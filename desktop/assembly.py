@@ -55,8 +55,11 @@ def wheel_centers(points):
             result.append(center(bounds(part)))
     return result
 
-def hinge(key,box,vertices=None):
+def hinge(key,box,vertices=None,settings=None):
     x,y,z=center(box)
+    settings=settings or {}
+    if key=='Bedbox':return [box[0][1],y,box[2][1]]
+    if key=='DoorTrunk' and settings.get('dropGate'):return [x,y,box[2][0]]
     if key=='Hood':return [box[0][0],y,box[2][1]]
     if key=='DoorTrunk':
         top=box[2][1]
@@ -68,7 +71,7 @@ def hinge(key,box,vertices=None):
     if key=='Windshield':return [x,y,z]
     # Mirrors can extend well past the door skin.
     inner=box[1][1 if key.endswith('Left') else 0]
-    return [box[0][1],inner+.42*(y-inner),z]
+    return [box[0][0 if key.startswith('DoorRear') and settings.get('rearHinges') else 1],inner+.42*(y-inner),z]
 
 def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
     if 'Body' not in parts:raise ValueError('Import a body before Auto Assemble.')
@@ -175,7 +178,7 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
         vertices=None
         if key=='DoorTrunk' and key not in parts and item.get('objects'):
             vertices=([t+(v-o)*scale for t,v,o in zip(target,orient(p,axis),origin)] for p in points[key])
-        pivot=hinge(key,box,vertices)
+        pivot=hinge(key,box,vertices,s)
         s['sockets'][socket]=pivot
         if key in parts:configure(key,source,box,pivot)
         spec.pop(key,None)

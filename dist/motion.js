@@ -41,7 +41,24 @@ function drawContacts(proj){
  }
  ctx.restore()
 }
+function motionSocket(key){return key==='Bedbox'?'socBedbox':hinges[parts.indexOf(key)]}
+function motionLabel(key){
+ if(key==='Bedbox')return 'Bedbox lid'
+ if(key==='DoorTrunk'&&state.settings.dropGate)return 'Tailgate'
+ return labels[parts.indexOf(key)]
+}
 function motionUI(){
+ for(const [key,title] of [['dropGate','Drop-down tailgate'],['rearHinges','Rear-hinged back doors']]){
+  const input=document.createElement('input')
+  input.type='checkbox';input.checked=!!state.settings[key]
+  input.onchange=()=>{
+   input.checked=!!state.settings[key]
+   if(busy)return status('Wait for the current preview to finish.')
+   pauseMotion();run(false,null,null,false,null,null,key)
+  }
+  label(' '+title).prepend(input)
+ }
+ if(!motionSpec.Bedbox)label('Assign a separate Bedbox lid in Object Manager to add a second trunk door.')
  const toggle=document.createElement('input')
  toggle.type='checkbox';toggle.checked=state.settings.autoBacking!==false
  toggle.onchange=()=>{pauseMotion();state.settings.autoBacking=toggle.checked;run()}
@@ -56,7 +73,7 @@ function motionUI(){
  if(cargoAlert)button(controls,'Review trunk lining',()=>{pauseMotion();openInterior('trunk')},'gold')
  label('Preview opening · closed meshes export')
  for(let [key,[axis,end]] of Object.entries(motionSpec)){
-  let row=label(labels[parts.indexOf(key)]),slider=document.createElement('input'),read=document.createElement('output')
+  let row=label(motionLabel(key)),slider=document.createElement('input'),read=document.createElement('output')
   row.className='swing';slider.id='swing'+key;slider.type='range';slider.min=0;slider.max=100
   slider.value=travel[key]||0
   read.textContent=Math.round(Math.abs(end)*slider.value/100)+'°'
@@ -82,7 +99,7 @@ function motionUI(){
  const items=crossings()
  if(items.length){
   const [key,degrees]=items[contactIndex]
-  button(controls,labels[parts.indexOf(key)]+' '+degrees+'° · Next ('+(contactIndex+1)+'/'+items.length+')',()=>nextCrossing(),'gold')
+  button(controls,motionLabel(key)+' '+degrees+'° · Next ('+(contactIndex+1)+'/'+items.length+')',()=>nextCrossing(),'gold')
   label('Gold rings mark sampled crossings. Red marks contact near the current angle.')
  }
  label('Preview only. Panels reload closed in game.')
@@ -91,13 +108,13 @@ let overlay=false
 function hingeTransform(key){
  if(tab!==6||!travel[key]||!motionSpec[key])return v=>v
  const [axis,end]=motionSpec[key],a=end*travel[key]*Math.PI/18000,c=Math.cos(a),s=Math.sin(a)
- const [X,Y,Z]=state.settings.sockets[hinges[parts.indexOf(key)]]
+ const [X,Y,Z]=state.settings.sockets[motionSocket(key)]
  return ([x,y,z])=>axis===1?[X+(x-X)*c-(y-Y)*s,Y+(x-X)*s+(y-Y)*c,z]:[X+(x-X)*c-(z-Z)*s,y,Z+(x-X)*s+(z-Z)*c]
 }
 function drawCollision(proj,path,poses){
  if(tab!==2&&!(tab===6&&overlay))return
  for(const [key,items] of Object.entries(customCollision)){
-  const pivot=key==='Body'?[0,0,0]:state.settings.sockets[hinges[parts.indexOf(key)]]
+  const pivot=key==='Body'?[0,0,0]:state.settings.sockets[motionSocket(key)]
   for(const [color,vertices] of items){
    const pts=vertices.map(v=>{
     const p=v.map((x,i)=>x+pivot[i])
@@ -119,7 +136,7 @@ function drawCollision(proj,path,poses){
   }
  }
  for(let [key,items] of Object.entries(automatic)){
-  let pivot=key==='Body'?[0,0,0]:state.settings.sockets[hinges[parts.indexOf(key)]]
+  let pivot=key==='Body'?[0,0,0]:state.settings.sockets[motionSocket(key)]
   for(let [v,d,r] of items){
    const points=Array.from({length:8},(_,i)=>{
     const local=boxVertex(v,d,i,r).map((x,j)=>x+pivot[j])

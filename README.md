@@ -2,9 +2,9 @@
 
 Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the chassis, cut working doors and panels, place game components, and export a playable `.pak` with its own vehicle ID and spawn shortcut.
 
-**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf)**
+**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf)**
 
-![The Move tab shows the Camaro's rear hatch raised 51 degrees, with separate controls for the doors and hood.](docs/camaro-hatch.png)
+![Sierra with the bedbox lid raised, tailgate lowered and rear access doors open.](docs/sierra-move.png)
 
 ## What you need
 
@@ -57,20 +57,30 @@ Expand an object or enable **Pick connected piece** to select a disconnected sec
 
 ## Illustrated vehicle guide
 
-The **[46-page guide](dist/Vehicle-Workshop-Guide-0.23.0.pdf)** walks through an SUV build and uses a Camaro to demonstrate advanced editing. [Download the PDF](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.23.0/Vehicle-Workshop-Guide-0.23.0.pdf) or jump to a section below.
+The **[72-page illustrated guide](dist/Vehicle-Workshop-Guide-0.24.0.pdf)** walks through an SUV build and uses the Sierra ’98 pickup to demonstrate advanced editing. Use version 0.24.0 for the independent bedbox lid, drop-down tailgate and rear-hinged doors.
 
 | Pages | Walkthrough |
 | --- | --- |
-| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
-| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
-| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
-| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=23) | Build a coupe, cut the hatch and refine collision |
-| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=27) | Arrange cabin controls, add a dash name and line the trunk |
-| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
-| [33–36](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=33) | Tour the workspace and use Object Manager to group, lock and test Camaro panels |
-| [37–39](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=37) | Fit a hood, seal cut edges and inspect door crossings at the reported angle |
-| [40–41](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=40) | Fit the trunk rim and compare rear wheel coverage before and after lining |
-| [42–46](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.23.0.pdf#page=42) | Set up the adaptive bay, enter tire dimensions and check engine clearance in the Camaro |
+| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
+| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
+| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
+| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=23) | Set up the Sierra, assign the tailgate and refine collision |
+| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=27) | Arrange cabin controls, add a dash name and inspect the pickup bed |
+| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
+| [33–36](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=33) | Tour the workspace and use Object Manager to group, lock and test Sierra panels |
+| [37–39](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=37) | Fit a hood, seal cut edges and inspect door crossings at the reported angle |
+| [40–41](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=40) | Fit a bed liner, cover the wheel wells and check the tailgate pivot |
+| [42–46](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=42) | Set up the adaptive bay, enter tire dimensions and check engine clearance in the Sierra |
+| [47–49](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=47) | Assign a separate bedbox lid and test it independently of the tailgate |
+| [50–52](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=50) | Fit rear-hinged access doors and inspect the in-game result after reloading |
+| [53–54](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=53) | Check exterior materials and fit the stock Pickup fuel door |
+| [55–59](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=55) | Diagnose missing panels, restore UVs and map stock materials |
+| [60–62](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=60) | Separate the rear access doors and set all four rear pivots |
+| [63–66](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=63) | Extract the Pickup filler recess and cut the bedside |
+| [67–69](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=67) | Assign the neck to Body and fit the hinged fuel door |
+| [70–72](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=70) | Test the export on a copied save and troubleshoot the result |
+
+Page 64 uses [pickup_recess.py](desktop/pickup_recess.py) from the extracted Windows ZIP. It reads the fixed recess from your original game PAK and writes a new OBJ. The web and desktop editors use the original Pickup fuel door when you choose **Pickup** under **Sockets → socFuelCap → Fuel cap donor**.
 
 ## Run locally
 

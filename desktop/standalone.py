@@ -16,6 +16,29 @@ GLASS='SM_Item_Windshield_Hamster'
 SKIN={'MAT_':'PolygonFarm/Materials/Mat_PolygonFarm_01_A',
       'T_':'PolygonFarm/Textures/T_PolygonFarm_01_A_clean'}
 
+# Explicit OBJ material names can reference the game's own UV atlases.
+# Virtual slots are resolved per mesh because the hood lacks a glass slot.
+NATIVE={'mat_carpaint':0,'m_glass_shattered_04':1,'mat_carheadlight':3,
+        'mat_carblinklight':4,'mat_carbackdrive':5,'mat_carbrakelight':6,
+        'mat_polygonstreetracer_01_a':96,'mat_polygonfarm_01_a':97,'mat_metal':98}
+STREET='PolygonStreetRacer/Texture/T_PolygonStreetRacer_01_A'
+EXTRA_MATERIALS={97:'/Game/'+SKIN['MAT_'],98:'/Game/_EFFECTS/Materials/Materials/MAT_Metal'}
+
+def native_color(files,slot,triangle):
+    if slot==98:return '#aab3b9'
+    # Sample DXT1 directly so the browser needs no imaging dependency for stock trim.
+    if slot not in files.atlases:return '#78878a'
+    width,height,data,offset=files.atlases[slot]
+    x,y=[int(sum(v[2][axis] for v in triangle)*size/3)%size for axis,size in enumerate((width,height))]
+    a,b,indices=unpack('HHI',data,offset+8*((y//4)*(width//4)+x//4))
+    index=(indices>>(2*(4*(y%4)+x%4)))&3
+    def rgb(n):return ((n>>11)*255//31,((n>>5)&63)*255//63,(n&31)*255//31)
+    c,d=rgb(a),rgb(b)
+    if index<2:color=(c,d)[index]
+    elif a<=b:color=tuple((u+v)//2 for u,v in zip(c,d)) if index==2 else (0,0,0)
+    else:color=tuple(((4-index)*u+(index-1)*v)//3 for u,v in zip(c,d))
+    return '#%02x%02x%02x'%color
+
 def stock_assets(path):
     """Read only the vehicle, its interactive panels and skin templates."""
     doors='_ITEMS/Doors/Hamster/'
@@ -29,9 +52,23 @@ def stock_assets(path):
     required[ROOT+SKIN['T_']+'.ubulk']=None
     from fitting import Assets,DONORS
     from engine_bay import POWER
-    extras=DONORS|set(POWER.values())
-    data=read_base_assets(path,required,select=lambda k:k.endswith(('.uasset','.uexp')) and Path(k).stem in extras)
-    result=Assets({k:v for k,v in data.items() if Path(k).stem not in POWER.values()})
+    extras=DONORS|set(POWER.values())|set(CAP_MESHES.values())
+    street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
+    data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and Path(k).stem in extras) or k in street_files)
+    result=Assets({k:v for k,v in data.items() if k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values()})
+    result.caps={}
+    for donor,label in CAP_MESHES.items():
+        result.caps[donor]=body_triangles(package(data,label)[1],label)[0]
+    result.atlases={}
+    for slot,stem in [(96,STREET),(97,SKIN['T_'])]:
+        source=ROOT+stem
+        d=data.get(source+'.uexp',b'')
+        i=d.find(b'PF_DXT1'+bytes(1))
+        if i<0 or source+'.ubulk' not in data:continue
+        _,flags,size,_,offset,w,h=unpack('IIIIQII',d,i+16)
+        blob=data[source+'.ubulk']
+        if flags!=72 and w*h==2*size and w%4==h%4==0 and offset+size<=len(blob):
+            result.atlases[slot]=(w,h,blob,offset)
     result.power={k:v for k,v in data.items() if Path(k).stem in POWER.values()}
     return result
 
@@ -101,7 +138,46 @@ def texture(p,name,delta):
         if flags==72:adjust(at+16)
         at+=36+(size if flags==72 else 0)
     replace_export(p,name,data)
+def fuel_mount(p):
+    return list(read_vector(p,export_bytes(p,'childGasTank_GEN_VARIABLE'),'RelativeLocation'))
+
+# The Pickup fuel door pivots at its front edge. Keep the editable socket
+# centered on the filler recess so changing the donor does not shift the hole.
+CAP_MESHES={'Hamster':'SM_Car_Hamster_GasCap','Pickup':'SM_Car_GasTankCap'}
+FUEL_CAPS=tuple(CAP_MESHES)
+PICKUP_CAP_SCALE=(0.60158819,0.38553312,0.68992007)
+PICKUP_CAP_OFFSET=(11.6373,-0.2604,-0.2204)
+
+def fuel_origin(center,donor):
+    if donor not in FUEL_CAPS:raise ValueError('Unknown fuel cap donor')
+    if donor=='Pickup':return tuple(c+d for c,d in zip(center,PICKUP_CAP_OFFSET))
+    return center
+
+def preview_fuel_cap(files,settings):
+    donor=settings.get('fuelCap','Hamster')
+    pivot=fuel_origin(settings['sockets']['socFuelCap'],donor)
+    scale=PICKUP_CAP_SCALE if donor=='Pickup' else (1,1,1)
+    def place(xyz):return tuple(x*s+d for x,s,d in zip(xyz,scale,pivot))
+    return [tuple((place(p),n,uv) for p,n,uv in tri) for tri in files.caps[donor]]
+
+def fit_fuel_cap(p,settings):
+    donor=settings.get('fuelCap','Hamster')
+    center=settings.get('sockets',{}).get('socFuelCap')
+    if center is None and donor=='Hamster':return
+    from Build_SIERRA import upsert_vector
+    name='childGasTank_GEN_VARIABLE'
+    d=export_bytes(p,name)
+    pivot=fuel_origin(center if center is not None else fuel_mount(p),donor)
+    upsert_vector(p,d,'RelativeLocation',pivot)
+    if donor=='Pickup':
+        # Reuse the stock Blueprint, its mesh, interaction volume and timeline.
+        # Only the cloned vehicle changes. No global tank asset is overwritten.
+        rename_asset(p,'BP_GasTank_Hamster','BP_CarGasTank')
+        upsert_vector(p,d,'RelativeScale3D',PICKUP_CAP_SCALE)
+    replace_export(p,name,d)
+
 def tune(p,settings):
+    fit_fuel_cap(p,settings)
     for label in p.names:
         if label.startswith(('meshBrakePad','meshSuspension')) and label.endswith('_GEN_VARIABLE'):
             d=export_bytes(p,label);v=read_vector(p,d,'RelativeLocation')
@@ -218,6 +294,57 @@ def fit_cabin(p,layout,mode,edit=None):
     return shift
 
 
+def panel_defaults(p,label,settings,lid=False):
+    # Keep the item parent intact. Its own timeline drives the fitted mesh.
+    if label=='ITEM_CarTrunkDoor_Hamster' and (lid or settings.get('dropGate')):
+        key='Default__'+label+'_C'
+        data=export_bytes(p,key)
+        t=property_list(p,data)[0]['OpeningAngle']
+        if t.kind!='FloatProperty':raise ValueError('Unsupported hatch animation')
+        struct.pack_into('<f',data,t.value,-78 if lid else 90)
+        if lid:
+            p.append_names(['ToSocket','CanAttachTo_Sockets','NameProperty','ArrayProperty','socBedbox'])
+            socket=p.fname('socBedbox')
+            data=property_tag(p,'ToSocket','NameProperty',socket)+property_tag(
+                p,'CanAttachTo_Sockets','ArrayProperty',pack('i',1)+socket,p.fname('NameProperty'))+data
+        replace_export(p,key,data)
+    if settings.get('rearHinges') and label in ('ITEM_CarDoor_HamsterRearLeft','ITEM_CarDoor_HamsterRearRight'):
+        key='Default__'+label+'_C'
+        data=export_bytes(p,key)
+        t=property_list(p,data)[0].get('RotationDirection')
+        sign=-1 if label.endswith('Left') else 1
+        if t:
+            if t.kind!='IntProperty':raise ValueError('Unsupported rear door animation')
+            struct.pack_into('<i',data,t.value,sign)
+        else:
+            p.append_names(['RotationDirection','IntProperty'])
+            data=property_tag(p,'RotationDirection','IntProperty',pack('i',sign))+data
+        replace_export(p,key,data)
+
+
+def spawn_lid(p,path):
+    # Reuse the stock factory block and its temporaries sequentially. Queue
+    # the normal tailgate first, so even a rejected lid cannot suppress it.
+    from CookedEdits import CORE,ENGINE
+    from PakKit import raw
+    name='ExecuteUbergraph_CAR_Hamster'
+    _,_,start=p.export_entry(name)
+    graph=Graph(p,'CAR_Hamster',start+3103)
+    cls=leaf(path)+'_C'
+    graph.imports([('Package',CORE,'/Game/'+path,None),
+                   ('BlueprintGeneratedClass',ENGINE,cls,'/Game/'+path)],[])
+    data=export_bytes(p,name)
+    push=pack('BI',0x4c,2110)
+    block=bytes(data[3103+2658:3103+3180])
+    original=pack('Bi',0x20,p.ref('ITEM_CarTrunkDoor_Hamster_C'))
+    if data[3126:3131]!=push or block.count(original)!=1 or block[-1]!=0x4d:
+        raise ValueError('Unrecognized hatch factory block')
+    data[3126:3131]=pack('BI',0x4c,graph.end)
+    replace_export(p,name,data)
+    graph.program=raw(push+block.replace(original,pack('Bi',0x20,p.ref(cls))),5+414)
+    graph.finish()
+
+
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
@@ -242,18 +369,35 @@ def compile_car(files,car,uid,groups,settings):
         if 'Hamster' not in source:raise ValueError('Unexpected vehicle asset: '+source)
         paths[source]=source.replace('Hamster',uid)
         if leaf(source)==GLASS:paths[source]=f'_CARS/{uid}/Meshes/SM_Car_{uid}_Windshield'
+    lid='Bedbox' in groups
+    if lid and 'socBedbox' not in settings.get('sockets',{}):raise ValueError('Assign the bedbox lid again to create its hinge.')
+    items=list(paths.items())
+    extra=dict(paths)
+    if lid:
+        for source,target in paths.items():
+            if leaf(source) in ('ITEM_CarTrunkDoor_Hamster','SM_Car_Hamster_DoorTrunk'):
+                extra[source]=target.replace('ITEM_CarTrunkDoor_', 'ITEM_CarBedbox_').replace('_DoorTrunk','_Bedbox')
+                items.append((source,extra[source]))
+                if leaf(source).startswith('ITEM_'):lid_path=extra[source]
     # Resolve the radio displacement before editing its cassette socket.
-    for source,target in sorted(paths.items(),key=lambda item:leaf(item[0])!='CAR_Hamster'):
+    for source,target in sorted(items,key=lambda item:leaf(item[0])!='CAR_Hamster'):
         label=leaf(source)
         _,p=package(files,label)
+        is_lid=target!=paths[source]
+        panel_defaults(p,label,settings,is_lid)
         if label=='CAR_Hamster':
             door_sequence(p,disabled)
+            if lid:spawn_lid(p,lid_path)
             cassette=fit_cabin(p,layout,settings.get('cabin','stock'),edit)
             tune(p,settings)
             identify(p,uid)
         if label.startswith('SM_'):
             part='Windshield' if label==GLASS else label.split('_',3)[-1]
+            if is_lid:part='Bedbox'
             if part=='Body':
+                if lid:
+                    from Build_SIERRA import add_shovel_socket
+                    add_shovel_socket(p,'socBedbox',settings['sockets']['socBedbox'],(0,0,0),label)
                 if disabled:
                     from Build_SIERRA import remove_mesh_sockets
                     mounts={DOOR_SOCKETS[k] for k in disabled}
@@ -272,18 +416,27 @@ def compile_car(files,car,uid,groups,settings):
                         struct.pack_into('<fff',p.exports,start+tag.value,*settings['rotations'][n])
                 if 'collision' in settings and part not in generated:replace_boxes(p,settings['collision'])
                 if settings.get('boxes'):add_collision_boxes(p,settings['boxes'])
+            if is_lid and part not in generated:
+                from motion import surface_boxes
+                generated[part]=surface_boxes(groups[part],1)
             if part in generated:
                 manual=(settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
                 fit_collision(p,generated[part],manual)
             if part in groups:
                 g=dict(groups[part]);mats=[]
                 count=len(mesh_info(p,label)[4])
-                if 99 in g:
-                    g[count]=g.pop(99)
-                    mats=[(count,'/Game/_CARS/'+uid+'/Materials/MAT_'+uid+'Skin','Material')]
+                if 96 in g:
+                    slot=1 if part=='Hood' else 2
+                    g[slot]=g.get(slot,[])+g.pop(96)
+                extra_materials={**EXTRA_MATERIALS,99:'/Game/_CARS/'+uid+'/Materials/MAT_'+uid+'Skin'}
+                for virtual,path in extra_materials.items():
+                    if virtual not in g:continue
+                    slot=count+len(mats)
+                    g[slot]=g.pop(virtual)
+                    mats.append((slot,path,'Material'))
                 if max(g)>=count+len(mats):raise ValueError('Unsupported material on '+part)
                 render(p,label,g,mats)
-        remap(p,paths)
+        remap(p,extra if is_lid else paths)
         if label.startswith('SM_') and 'BodySetup' in p.names:fix_physics_bulk_offset(p)
         put(out,ROOT+target,p)
     if settings.get('collisionParts'):

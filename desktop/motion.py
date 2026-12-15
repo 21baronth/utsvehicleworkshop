@@ -6,8 +6,16 @@ DETAIL={'Stock':(0,0),'Light':(12,2),'Balanced':(48,4),'Detailed':(80,8),'Sloped
 SWING={'DoorFrontLeft':(1,65),'DoorFrontRight':(1,-65),
        'DoorRearLeft':(1,65),'DoorRearRight':(1,-65),'Hood':(0,60),'DoorTrunk':(0,-98)}
 
-def angle(part,amount):
-    axis,end=SWING[part]
+def swings(settings,groups):
+    result=dict(SWING)
+    if settings.get('dropGate'):result['DoorTrunk']=(0,90)
+    if settings.get('rearHinges'):
+        result.update(DoorRearLeft=(1,-65),DoorRearRight=(1,65))
+    if 'Bedbox' in groups:result['Bedbox']=(0,-78)
+    return result
+
+def angle(part,amount,spec=None):
+    axis,end=(spec or SWING)[part]
     r=[0,0,0]
     r[axis]=end*amount/100
     return r
@@ -156,4 +164,4 @@ def generate(groups,level,sockets=None,fit=None,assets=None):
             box=panel_box([[pt[0] for pt in tri] for tris in v.values() for tri in tris])
             if box:return [box]
         return surface_boxes(v,body if k=='Body' else panel,doors,band)
-    return {k:fitted(k,v) for k,v in groups.items() if k=='Body' or k in SWING or (level=='Surface' and k=='Windshield')}
+    return {k:fitted(k,v) for k,v in groups.items() if k=='Body' or k in SWING or k=='Bedbox' or (level=='Surface' and k=='Windshield')}

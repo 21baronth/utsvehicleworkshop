@@ -788,6 +788,15 @@ def sockets(package):
         yield name_at(package, data, 25), start, data
 
 
+def sync_native_sockets(mesh,array,payload):
+    # UE4 also serializes the runtime socket list after the tagged properties.
+    previous=mesh[array.value:array.end]
+    if mesh.count(previous,array.end)!=1:
+        raise ValueError("Unrecognized cooked socket table")
+    start=mesh.index(previous,array.end)
+    mesh[start:start+len(previous)]=payload
+
+
 def remove_mesh_sockets(package, mesh_name, names):
     wanted = set(names)
     mesh = export_bytes(package, mesh_name)
@@ -815,15 +824,16 @@ def remove_mesh_sockets(package, mesh_name, names):
     # Unreal lists sockets from this array. Keep the orphaned exports so
     # the cooked export indices and preload dependencies stay valid.
     payload = pack(f"{len(kept)+1}i", len(kept), *kept)
+    if mesh_name=='SM_Car_Hamster_Body':sync_native_sockets(mesh,array,payload)
     mesh[array.value:array.end] = payload
     struct.pack_into("<i", mesh, array.start+16, len(payload))
     replace_export(package, mesh_name, mesh)
     return removed
 
 
-def add_shovel_socket(package, name, location, rotation):
+def add_shovel_socket(package, name, location, rotation, mesh_name=CHASSIS_MODEL):
     package.append_names([name])
-    owner, _, _ = package.export_entry(CHASSIS_MODEL)
+    owner, _, _ = package.export_entry(mesh_name)
     owner_ref = (owner-package.export_offset)//EXPORT_RECORD_SIZE+1
     template, _, _ = package.export_entry("StaticMeshSocket")
     template_ref = (template-package.export_offset)//EXPORT_RECORD_SIZE+1
@@ -839,15 +849,17 @@ def add_shovel_socket(package, name, location, rotation):
                    if package.names[unpack("i", package.header, record+16)[0]] == "StaticMeshSocket")
     clone_owned_exports(package, owner_ref, [(template_ref, ("StaticMeshSocket", number), socket)], [socket_ref])
 
-    mesh = export_bytes(package, CHASSIS_MODEL)
+    mesh = export_bytes(package, mesh_name)
     array = typed(property_list(package, mesh)[0], "Sockets", "ArrayProperty", "ObjectProperty")
     count = unpack("i", mesh, array.value)[0]
     if array.end-array.value != 4*(count+1):
         raise ValueError("Unexpected SIERRA socket array size")
+    if mesh_name=='SM_Car_Hamster_Body':
+        sync_native_sockets(mesh,array,pack("i",count+1)+mesh[array.value+4:array.end]+pack("i",socket_ref))
     mesh[array.end:array.end] = pack("i", socket_ref)
     struct.pack_into("<i", mesh, array.value, count+1)
     struct.pack_into("<i", mesh, array.start+16, array.end-array.value+4)
-    replace_export(package, CHASSIS_MODEL, mesh)
+    replace_export(package, mesh_name, mesh)
 
 
 def seat_collision_shapes():

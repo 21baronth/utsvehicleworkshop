@@ -101,12 +101,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.23.0'),fetch('./collision/workspace.html?v=0.23.0')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.24.0'),fetch('./collision/workspace.html?v=0.24.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.23.0'
+ css.href='./collision/web/style.css?v=0.24.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -154,12 +154,12 @@ function mediaId(f){
  if(!mediaIds.has(f))mediaIds.set(f,++lastMediaId)
  return mediaIds.get(f)
 }
-function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null,objectAction=null){
+function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null,objectAction=null,hingeMode=null){
  if(state.settings.sockets)checkpoint()
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.23.0')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.24.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -191,7 +191,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(data.scene){scene=data.scene;displayedScene=data.sceneId}fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()}
  finish()}
  const revisions=Object.fromEntries(mediaKeys.filter(k=>assets[k]).map(k=>[k,mediaId(assets[k])]))
- worker.postMessage({state:{...state,revisions,displayedScene,objectAction,collisionEdit,checkClearance,panelAction,assemble,detect,tracing:trace?parts[part]:false,preview:preview.value,frameTab:tab===4},assets,build})
+ worker.postMessage({state:{...state,revisions,displayedScene,hingeMode,objectAction,collisionEdit,checkClearance,panelAction,assemble,detect,tracing:trace?parts[part]:false,preview:preview.value,frameTab:tab===4},assets,build})
 }
 function pick(i){selected=i;render()}
 let cabinInfo
@@ -265,6 +265,10 @@ function render(){
  select('Mounting point',keys,selected,pick)
  numbers('Location XYZ (cm)',s.sockets[keys[selected]],()=>{draw();run()})
  let n=keys[selected]
+ if(n==='socFuelCap'){
+  select('Fuel cap donor',['Hamster · round cap','Pickup · hinged door'],s.fuelCap==='Pickup'?1:0,i=>{s.fuelCap=i?'Pickup':'Hamster';run()})
+  label('Use Full build to see the closed cap. Center it on the left-side opening. The recess must be part of the body.')
+ }
  if(bayKeys.includes(n)){
   s.rotations||={}
   numbers('Pitch / yaw / roll (degrees)',s.rotations[n]||layouts.Hamster.bay[n][1].slice(),v=>{s.rotations[n]=v;run()})
@@ -327,7 +331,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.23.0')
+ const w=new Worker('./worker.js?v=0.24.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

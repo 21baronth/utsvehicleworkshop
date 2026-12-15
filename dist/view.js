@@ -120,7 +120,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  const key=[geometry,W,H,s,panX,panY,yaw,pitch]
  if(tab===6)for(const k of Object.keys(motionSpec)){
   key.push(travel[k]||0)
-  if(travel[k])key.push(...state.settings.sockets[hinges[parts.indexOf(k)]])
+  if(travel[k])key.push(...state.settings.sockets[motionSocket(k)])
  }
  if(lastSurface&&key.length===lastSurface.length&&key.every((v,i)=>v===lastSurface[i])){
   target.drawImage(surface,0,0,w/scale,h/scale)

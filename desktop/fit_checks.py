@@ -6,6 +6,8 @@ from motion import SWING
 
 TITLES=dict(zip(SWING,('Left door','Right door','Left rear door','Right rear door','Hood','Hatch')))
 
+TITLES['Bedbox']='Bedbox lid'
+
 def grid(lo,hi,n=11):
     return [lo+(hi-lo)*(i+.5)/n for i in range(n)]
 
@@ -17,6 +19,7 @@ def skin_axis(mesh,part):
     if not any(mesh.values()):return
     box=spans(mesh)
     if part=='DoorTrunk' and box[0][1]-box[0][0]>box[2][1]-box[2][0]:part='Hood'
+    if part=='Bedbox':part='Hood'
     i,j,_,_=projection(part)
     low={}
     high=sample(mesh,part,grid(*box[i]),grid(*box[j]),low)

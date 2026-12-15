@@ -54,6 +54,7 @@ def run(state,build=False):
    if part=='Body':
     positions={k:list(read_vector(p,d,'RelativeLocation')) for k,_,d in sockets(p) if read_vector(p,d,'RelativeLocation') and not k.startswith('Wheel')}
     coll=boxes(p)
+  positions['socFuelCap']=fuel_mount(package(files,'CAR_Hamster')[1])
   session=SimpleNamespace(cache={},orig=orig,positions=positions,coll=coll,texture_on=SimpleNamespace(get=lambda:True))
  obj=session
  orig,positions,coll=obj.orig,obj.positions,obj.coll
@@ -66,6 +67,7 @@ def run(state,build=False):
  s=state['settings']
  disabled=inactive_doors(s)
  if not s.get('sockets'):s['sockets']=deepcopy(positions)
+ s['sockets'].setdefault('socFuelCap',positions['socFuelCap'][:])
  if s.get('collision') is None:s['collision']=deepcopy(coll)
  s['skin']='skin.png' if state.get('skin', False) else ''
  for part,item in state['parts'].items():
@@ -86,6 +88,14 @@ def run(state,build=False):
  if editing:
   preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
  groups,separated=prepare_geometry(obj,files,state["parts"],preview_settings)
+ if state.get('hingeMode'):
+  mode=state['hingeMode']
+  if mode not in ('dropGate','rearHinges') or editing:raise ValueError('Finish the cut before changing hinges.')
+  s[mode]=not s.get(mode,False)
+  change_hinges(groups,orig,s,separated,mode)
+  groups,separated=prepare_geometry(obj,files,state['parts'],s)
+  result=dict(parts=state['parts'],settings=s,note='Hinge layout updated')
+ motion=swings(s,groups)
  if state.get('collisionEdit'):
   part=state['collisionEdit']
   doc=vc.open_document(files,car,state['uid'],groups,s,part)
@@ -98,7 +108,7 @@ def run(state,build=False):
   obj.note=''
  if state.get('checkClearance'):
   obj.contacts={}
-  obj.note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled,obj.contacts))
+  obj.note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled,obj.contacts,motion))
  interior_settings=s.get('interior',{})
  notes=fit_checks.messages(obj.fit_report,interior_settings)
  cargo=obj.fit_report.get('cargo') and not interior_settings.get('trunk')
@@ -143,7 +153,8 @@ def run(state,build=False):
    off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
    for k,tris in mesh.items():
     for tri in tris:
-     if k==99:
+     if k in (96,97,98):col=native_color(files,k,tri)
+     elif k==99:
       u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
       col='#%02x%02x%02x'%image.getpixel((u,v))
      else:col=palette[k]
@@ -155,4 +166,4 @@ def run(state,build=False):
  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
  custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
  for key in custom:auto.pop(key,None)
- return json.dumps(dict(custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in SWING.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
