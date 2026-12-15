@@ -2,7 +2,7 @@
 
 Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the chassis, cut working doors and panels, place game components, and export a playable `.pak` with its own vehicle ID and spawn shortcut.
 
-**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf)**
+**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf)**
 
 ![The Move tab shows the Camaro's rear hatch raised 51 degrees, with separate controls for the doors and hood.](docs/camaro-hatch.png)
 
@@ -56,16 +56,17 @@ Expand an object or enable **Pick connected piece** to select a disconnected sec
 
 ## Illustrated vehicle guide
 
-The **[32-page guide](dist/Vehicle-Workshop-Guide-0.18.0.pdf)** walks through an SUV build and uses a Camaro to demonstrate advanced editing. [Download the PDF](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.18.0/Vehicle-Workshop-Guide-0.18.0.pdf) or jump to a section below.
+The **[36-page guide](dist/Vehicle-Workshop-Guide-0.20.0.pdf)** walks through an SUV build and uses a Camaro to demonstrate advanced editing. [Download the PDF](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.20.0/Vehicle-Workshop-Guide-0.20.0.pdf) or jump to a section below.
 
 | Pages | Walkthrough |
 | --- | --- |
-| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
-| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
-| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
-| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=23) | Build a coupe, cut the hatch and refine collision |
-| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=27) | Arrange cabin controls, add a dash name and line the trunk |
-| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.18.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
+| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
+| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
+| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
+| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=23) | Build a coupe, cut the hatch and refine collision |
+| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=27) | Arrange cabin controls, add a dash name and line the trunk |
+| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
+| [33–36](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.20.0.pdf#page=33) | Tour the new workspace and use Object Manager to group, lock and test Camaro panels |
 
 ## Run locally
 
