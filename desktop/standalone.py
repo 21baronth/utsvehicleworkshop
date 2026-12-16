@@ -369,6 +369,21 @@ def spawn_lid(p,path,with_gate=True):
     return entry
 
 
+def automatic_boxes(groups,settings,files):
+    """Keep the lining out of the outer shell fit and its mass calculation."""
+    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
+    trunk=settings.get('interior',{}).get('trunk')
+    if 'Body' not in generated or not trunk:return generated,[]
+    import cargo_trim
+    plan=cargo_trim.fit(groups['Body'],trunk,cargo_trim.axle(files,settings),
+                        cargo_trim.closures(groups,settings),settings.get('dropGate'))
+    return generated,cargo_trim.collision_boxes(plan,trunk)
+
+def preview_boxes(groups,settings,files):
+    generated,trim=automatic_boxes(groups,settings,files)
+    if trim:generated['Body'].extend(trim)
+    return generated
+
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
@@ -376,7 +391,7 @@ def compile_car(files,car,uid,groups,settings):
     layout=cabin_layout(groups,settings)
     groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
-    generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
+    generated,trim=automatic_boxes(groups,settings,files)
     from interior import decorate
     edit=settings.get('interior',{})
     if edit.get('name') or edit.get('trunk') or settings.get('engineBay') or any('outline' in v for v in settings.get('fit',{}).values()):
@@ -454,7 +469,7 @@ def compile_car(files,car,uid,groups,settings):
                 from motion import surface_boxes
                 generated[part]=surface_boxes(groups[part],1)
             if part in generated:
-                manual=(settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
+                manual=(trim+settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
                 fit_collision(p,generated[part],manual)
             if part in groups:
                 g=dict(groups[part]);mats=[]

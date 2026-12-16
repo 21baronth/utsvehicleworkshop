@@ -69,7 +69,6 @@ FONT=dict(zip('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- .',
      '0808080808 0000000000 0060600000').split()))
 
 def boxes(edit):
-    for center,size in lining(edit.get('trunk')):yield center,size,0,2
     text=edit.get('name','').strip().upper()
     if not text:return
     if len(text)>24 or any(ch not in FONT for ch in text):
@@ -108,36 +107,41 @@ def solid(center,size,a=0):
         for ids in ((i,k,j),(i,l,k)):
             yield tuple((pts[m],normal,(.0806,.769)) for m in ids)
 
-def decorate(groups,stock,settings,files=None):
+def decorate(groups,stock,settings,files=None,panels=None):
     edit=settings.get('interior',{})
     if not (edit.get('trunk') or edit.get('name') or settings.get('fit')):return groups
     body=dict(groups.get('Body',stock))
     for slot in (0,2):body[slot]=list(body.get(slot,[]))
     source=groups.get('Body',stock)
     for k,f in geometry(edit):body[k].append(f)
-    wheel=cargo_trim.axle(files,settings) if files and edit.get('trunk') else None
-    body[2].extend(cargo_trim.extensions(source,edit.get('trunk'),wheel))
-    body[2].extend(cargo_trim.returns(source,groups,settings))
+    trunk=edit.get('trunk')
+    plan=None
+    if trunk:
+        wheel=cargo_trim.axle(files,settings) if files else None
+        lids=cargo_trim.closures(groups if panels is None else panels,settings)
+        plan=cargo_trim.fit(source,trunk,wheel,lids,settings.get('dropGate'))
+        body[2].extend(cargo_trim.sheets(plan,trunk))
+    body[2].extend(cargo_trim.returns(source,groups,settings,plan))
     return dict(groups,Body=body)
 
-def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=True,guide=False,vehicle=None):
-    """Shared fixed-seat perspective and overhead trunk cutaway, in 920 × 560 units."""
+def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=True,guide=False,vehicle=None,groups=None,trunk_view='Overhead',refit=False,show_lid=True):
+    """Shared fixed-seat perspective and cargo cutaways, in 920 × 560 units."""
+    if mode=='trunk':
+        s=vehicle or {}
+        t=edit.setdefault('trunk',{})
+        if refit or not t:t.update(suggest(body))
+        wheel=cargo_trim.axle(files,s)
+        lids=cargo_trim.closures(groups or {},s)
+        plan=cargo_trim.fit(body,t,wheel,lids,s.get('dropGate'))
+        return dict(edit=edit,**cargo_trim.cutaway(body,t,plan,wheel,lids,trunk_view,show_lid))
     defaults=anchors(files,layout)
     mounts=edit.setdefault('mounts',{})
-    trunk=suggest(body)
     camera=[-70,0,round(173-layout['drop'],1)]
     eye=xyz(edit.get('eye',camera))
     placements={k:xyz(mounts.get(k,v)) for k,v in defaults.items()}
     if edit.get('name'):mounts[BADGE]=placements[BADGE]
-    overhead=mode=='trunk'
-    if mode=='trunk' and not edit.get('trunk'):edit['trunk']=trunk.copy()
-    x,y,z=xyz((edit.get('trunk') or trunk)['center'])
-    length,width,h=xyz((edit.get('trunk') or trunk)['size'])
-    scale=min(660/max(40,width,trunk['size'][1]),345/max(40,length,trunk['size'][0]))
-    x,y=trunk['center'][:2]
     c,s=cos(radians(35)),sin(radians(35))
     def view(p):
-        if overhead:return (460+(p[1]-y)*scale,280-(p[0]-x)*scale,z+h-p[2])
         dx,dy,dz=sub(p,eye)
         return (dy,-(dx*s+dz*c),c*dx-s*dz)
     def project(p):
@@ -147,8 +151,6 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
         for slot,fs in body.items():
             if slot==1:continue
             for f in fs:yield f,'body'
-        for f in cargo_trim.extensions(body,edit.get('trunk'),cargo_trim.axle(files,vehicle or {}) if edit.get('trunk') else None):
-            yield f,'trim'
         for slot,f in geometry(edit):
             yield f,'letter' if slot==0 else 'trim'
     rows=[]
@@ -156,20 +158,17 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
     slope=None
     for f,kind in faces():
         poly=[view(v[0]) for v in f]
-        if overhead:
-            if kind=='body' and min(v[2] for v in poly)<-1:continue
-        else:
-            # Clip triangles crossing the camera plane before dividing by depth.
-            clipped=[]
-            for a,b in zip(poly[-1:]+poly[:-1],poly):
-                if (a[2]<4)!=(b[2]<4):
-                    t=(4-a[2])/(b[2]-a[2])
-                    clipped.append(tuple(u+(v-u)*t for u,v in zip(a,b)))
-                if b[2]>=4:clipped.append(b)
-            if len(clipped)<3:continue
-            poly=[project(p) for p in clipped]
+        # Clip triangles crossing the camera plane before dividing by depth.
+        clipped=[]
+        for a,b in zip(poly[-1:]+poly[:-1],poly):
+            if (a[2]<4)!=(b[2]<4):
+                t=(4-a[2])/(b[2]-a[2])
+                clipped.append(tuple(u+(v-u)*t for u,v in zip(a,b)))
+            if b[2]>=4:clipped.append(b)
+        if len(clipped)<3:continue
+        poly=[project(p) for p in clipped]
         if any(max(p[i] for p in poly)<0 or min(p[i] for p in poly)>limit for i,limit in enumerate((920,560))):continue
-        if click and not overhead and kind=='body' and not guide:
+        if click and kind=='body' and not guide:
             u,v=click
             a=poly[0]
             for b,d in zip(poly[1:],poly[2:]):
@@ -185,18 +184,17 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
                     slope=round(degrees(atan(-nz/nx)),1) if abs(nx)>1e-5 else None
         n=f[0][1]
         light=int(42+38*abs(.35*n[0]-.32*n[1]+.75*n[2]))
-        color={'body':'#%02x%02x%02x'%(light,light+12,light+18),'letter':'#ffbd68','trim':'#297e78' if overhead else '#192126'}[kind]
-        if overhead and kind=='trim':color='#41928b' if n[2]>.8 else '#23524f'
+        color={'body':'#%02x%02x%02x'%(light,light+12,light+18),'letter':'#ffbd68','trim':'#192126'}[kind]
         # Keep the raised face legible even when the whole dash is a single large triangle.
         depth=sum(p[2] for p in poly)/len(poly)
-        if not overhead and kind!='body':depth-=600 if kind=='letter' else 300
+        if kind!='body':depth-=600 if kind=='letter' else 300
         rows.append((depth,color,[round(q,1) for p in poly for q in p[:2]]))
     rows.sort(reverse=True,key=lambda row:row[0])
     def screen(p):
         v=view(p)
         return project(v)[:2] if v[2]>4 else [-100,-100]
     note=''
-    if click and not overhead:
+    if click:
         origin=defaults[selected]
         if snap and dist(click,screen(origin))<14:
             pos=origin
@@ -221,6 +219,6 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
             result=editor(body,files,layout,edit,mode,selected)
             result['note']=note
             return result
-    pins=[] if overhead else [[k,*screen(v),k in mounts] for k,v in placements.items()]
-    return dict(edit=edit,parts=list(defaults),rows=rows,pins=pins,origin=screen(defaults[selected]) if not overhead else None,
-                pos=placements[selected],trunk=trunk,camera=camera,note=note)
+    pins=[[k,*screen(v),k in mounts] for k,v in placements.items()]
+    return dict(edit=edit,parts=list(defaults),rows=rows,pins=pins,origin=screen(defaults[selected]),
+                pos=placements[selected],camera=camera,note=note)

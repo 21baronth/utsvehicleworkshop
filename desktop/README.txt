@@ -1,4 +1,18 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.2   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.3   |   Windows   |   Experimental
+
+## Trunk lining
+
+Use Add trunk lining after fitting your wheels and panels. Choose Floor and walls,
+Floor only or Walls only. Auto leaves drop-down tailgates open. Include the
+vertical part between the taillights in the moving hatch cut. The fixed rear
+wall leaves clearance for those faces in every mode. Select Rear opening and
+clear Show closed lid to inspect the opening. Choose Open for no rear wall.
+Fit to body and closed lids adjusts the floor, rim and sides. Clear rear wheel
+wells uses the rear tire size and compression limit. Side shows that limit
+in gold and fitted lids in orange. Refit to rear body keeps the selected options.
+For an imported body, use Surface collision to support loose cargo. Automatic
+collision follows the selected floor and walls. Stock collision stays unchanged.
+Review the opening in Move and recheck any custom body in Collision Workshop.
 
 ## Wheel arches
 
@@ -67,8 +81,8 @@ collision separately. Reopen older projects to review the updated adaptive fit b
 
 ## Version 0.22.0 — Cargo trim
 
-Add trunk lining uses the fixed body to fit the rim and the rear axle
-position to build wheel covers. Floor only skips both. Review the result
+Add trunk lining fits the rim to the body. Floor only omits the walls
+and retains clearance around the rear tires. Review the result
 with the hatch raised in Move. Seal cut edges extends the lower jamb
 toward the rim. Back exposed cut faces adds inside surfaces along cuts
 without duplicating the entire body or glass. These visual options default
@@ -112,9 +126,9 @@ Load the original game PAK, then fit your body and panels first. On the web, loo
 
 ### Add trunk lining
 
-Start with the estimated rear compartment. Teal shows the floor and four walls in an overhead cutaway with the front facing up. Adjust the floor center, length, width and height in cm. X points forward, Y right and Z up. Use Floor only to close just the bottom. Preview, then Apply. Open the hatch in Move to check for gaps and wheel arch intersections. Refit after scaling a body.
+Start with the estimated rear compartment. Teal shows the fitted lining in an overhead cutaway with the front facing up. Adjust the floor center, length, width and height in cm. X points forward, Y right and Z up. Use Floor only to close just the bottom. Preview, then Apply. Open the hatch in Move to check for gaps and wheel arch intersections. Refit after scaling a body.
 
-The open tub stays on the body when the hatch moves. It adds visual geometry. Inspect cargo collision separately in Collision Workshop.
+The open tub stays on the body when the hatch moves. Inspect the cargo floor and rear opening in Collision Workshop.
 
 ### Edit interior
 

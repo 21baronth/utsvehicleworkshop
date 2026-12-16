@@ -34,13 +34,13 @@ def preview_json(args):
   return json.dumps(tire_fit.preview(tire_source,*args['tirePose']))
  if 'seatView' in args:
   if cabin_source is None:raise ValueError('Wait for the body to load.')
-  return json.dumps(placement.cabin_scene(files,*cabin_source,driver_view=args.get('driverView',False)))
+  return json.dumps(placement.cabin_scene(files,*cabin_source[:3],driver_view=args.get('driverView',False)))
  if 'engineBay' in args:
   if bay_source is None:raise ValueError('Load the body first.')
   return json.dumps(engine_bay.editor(files,*bay_source[:2],vehicle=bay_source[2],cache=bay_cache,**args['engineBay']))
  if 'interior' in args:
   if cabin_source is None:raise ValueError('Load the body first.')
-  return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],vehicle=cabin_source[2],**args['interior']))
+  return json.dumps(interior.editor(cabin_source[0],files,cabin_source[1],vehicle=cabin_source[2],groups=cabin_source[3],**args['interior']))
  if cut_body is None:raise ValueError('Wait for the body to load.')
  if 'route' in args:
   from smart_cut import build
@@ -170,7 +170,7 @@ def run(state,build=False):
  obj.tire_inputs=(groups,orig,s)
  bay_cache.clear()
  bay_source=(*engine_bay.source(groups,orig,s),s)
- cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s),s)
+ cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s),s,groups)
  cut_body=groups.get('Body') if editing or proposal else None
  if cut_body is None:route_cache.clear()
  view_key=(state.get('preview'),state.get('frameTab'),bool(editing or proposal),scene_inputs(s))
@@ -198,7 +198,7 @@ def run(state,build=False):
   scene_id+=1
  auto={};custom={}
  if not state.get('socketTab'):
-  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
+  auto=preview_boxes(groups,s,files)
   custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
   for key in custom:auto.pop(key,None)
  return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR,include_omitted=True),

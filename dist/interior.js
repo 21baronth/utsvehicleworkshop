@@ -6,7 +6,7 @@ function openInterior(mode){
  if(trace)return status('Apply or cancel your cut first.')
  if(busy||!worker||!assets.stock||!state.settings.sockets)return status('Load the original PAK and wait for the preview.')
  const trunk=mode==='trunk',edit=structuredClone(state.settings.interior||{})
- const m=modal(`<div class="cabTitle"><b>${trunk?'Trunk lining':'Edit interior'}</b> · ${trunk?'Overhead cutaway · front ↑':'Fixed view between seats'}</div>
+ const m=modal(`<div class="cabTitle"><b>${trunk?'Trunk lining':'Edit interior'}</b> · <span id="cabView">${trunk?'Overhead cutaway · front ↑':'Fixed view between seats'}</span></div>
  <div id="cabGrid"><div><canvas width="920" height="560"></canvas>
  <p id="cabNote"></p></div><div id="cabForm"></div></div>
  <div id="cabActions"><button id="cabCancel">Cancel</button><button id="cabRemove"></button>
@@ -15,11 +15,13 @@ function openInterior(mode){
  const cv=m.querySelector('canvas'),ctx=cv.getContext('2d'),form=$('#cabForm'),note=$('#cabNote')
  let selected='Radio',result,wait=false,apply=false,field={},drag=null
  edit.mounts??={}
- function request(click=null,save=false){
+ let trunk_view='Overhead',show_lid=true
+ function request(click=null,save=false,refit=false){
   if(wait)return
   apply=save;wait=true
+  if(trunk)form.inert=true
   $('#cabApply').disabled=true
-  worker.postMessage({cutId:'interior',previewCut:{interior:{mode,edit,selected,click,
+  worker.postMessage({cutId:'interior',previewCut:{interior:{mode,edit,selected,click,trunk_view,refit,show_lid,
    snap:$('#cabSnap')?.checked??true,guide:!!$('#cabGuide')?.checked}}})
  }
  function commit(){
@@ -50,6 +52,13 @@ function openInterior(mode){
    return a
   })
  }
+ function readOptions(){
+  const surface=$('#cabSurface').value
+  trunk_view=$('#cabProjection').value
+  show_lid=$('#cabShowLid').checked
+  Object.assign(edit.trunk,{floorOnly:surface==='Floor only',omitFloor:surface==='Walls only',
+   rearWall:$('#cabRear').value,adaptive:$('#cabAdaptive').checked,wells:$('#cabWells').checked})
+ }
  function read(){
   try{
    for(const [key,inputs] of Object.entries(field)){
@@ -60,7 +69,7 @@ function openInterior(mode){
     else if(trunk)edit.trunk[key]=v
     else edit[key]=v
    }
-   if(trunk)Object.assign(edit.trunk,{floorOnly:$('#cabFloor').checked,adaptive:$('#cabAdaptive').checked,wells:$('#cabWells').checked})
+   if(trunk)readOptions()
    else edit.name=$('#cabName').value.trim().toUpperCase()
    return true
   }catch(e){note.textContent=e.message;return false}
@@ -73,13 +82,27 @@ function openInterior(mode){
    box.type='checkbox';box.id=id;box.checked=on;label(title,form).prepend(box)
   }
   if(trunk){
-   label('Fit the open tub under the hatch. The cutaway hides geometry above the rim. Check the height in Move.',form)
+   const t=edit.trunk
+   $('#cabView').textContent=trunk_view+' · '+r.count+' triangles'
+   const refresh=()=>{if(!wait&&read())request()}
+   function menu(id,title,items,value){
+    const el=document.createElement('select');el.id=id
+    for(const name of items)el.add(new Option(name))
+    el.value=value;el.onchange=refresh;label(title,form).append(el)
+   }
+   menu('cabProjection','View',['Overhead','Side','Rear opening'],trunk_view)
+   check('cabShowLid','Show closed lid',show_lid)
+   $('#cabShowLid').disabled=trunk_view==='Overhead'
    triple('center','Floor center · X / Y / Z (cm)',edit.trunk.center)
    triple('size','Length / width / height (cm)',edit.trunk.size)
-   check('cabFloor','Floor only',edit.trunk.floorOnly)
-   check('cabAdaptive','Fit rim to body',edit.trunk.adaptive!==false)
-   check('cabWells','Enclose rear wheel wells',edit.trunk.wells!==false)
-   button(form,'Refit to rear body',()=>{delete edit.trunk;request()})
+   menu('cabSurface','Lining',['Floor and walls','Floor only','Walls only'],t.floorOnly?'Floor only':t.omitFloor?'Walls only':'Floor and walls')
+   menu('cabRear','Rear wall',['Auto','Full','Low sill','Open'],t.rearWall||'Auto')
+   $('#cabRear').disabled=!!t.floorOnly
+   check('cabAdaptive','Fit to body and closed lids',t.adaptive!==false)
+   check('cabWells','Clear rear wheel wells',t.wells!==false)
+   for(const input of form.querySelectorAll('input[type=checkbox]'))input.onchange=refresh
+   button(form,'Refit to rear body',()=>{readOptions();request(null,false,true)})
+   form.scrollTop=scroll
    return
   }
   const grid=document.createElement('div')
@@ -103,7 +126,7 @@ function openInterior(mode){
   form.scrollTop=scroll
  }
  receiveInterior=({highlight:r,error})=>{
-  wait=false;$('#cabApply').disabled=false
+  wait=false;form.inert=false;$('#cabApply').disabled=false
   if(error){note.textContent=error;return}
   Object.assign(edit,r.edit)
   if(apply)return commit()
@@ -114,6 +137,11 @@ function openInterior(mode){
    for(let i=0;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1])
    ctx.closePath();ctx.fillStyle=col;ctx.fill()
    ctx.strokeStyle=trunk&&col==='#41928b'?'#74dfca':'#10171c33';ctx.lineWidth=.65;ctx.stroke()
+  }
+  for(const [col,pts] of r.lines||[]){
+   ctx.beginPath()
+   for(let i=0;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1])
+   ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke()
   }
   if(!trunk){
    if(selected!=='Dash name'||!edit.name){ctx.strokeStyle='#ffc371';ctx.lineWidth=2;ctx.beginPath();ctx.arc(...r.origin,13,0,2*Math.PI);ctx.stroke()}

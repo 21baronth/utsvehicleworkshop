@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fitting import BASES,BAY,split,fan,transform
 from workshop import bounds,fit,package,mesh_info,body_triangles,unit
 from formats import objread
-from interior import xyz,geometry,solid
+from interior import xyz,lining,solid
 from panels import sample
 import front_trim
 
@@ -125,7 +125,7 @@ def mesh(files,edit,mounts=None,body=None,hood=None,vehicle=None):
     if mode=='Generated' or edit.get('lining'):
         tub=dict(center=edit['center'],size=edit['size'])
         if not edit.get('bayFloor',True):tub['omitFloor']=True
-        faces.extend(f for _,f in geometry(dict(trunk=tub)))
+        for center,size in lining(tub):faces.extend(solid(center,size))
     if mode=='Generated':
         # Raised inner wheel housings and a lower radiator ledge, open above.
         x,y,z=edit['center'];a,b,h=edit['size']

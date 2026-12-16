@@ -104,7 +104,7 @@ def prepare_geometry(obj,files,parts,s):
 
 
 def scene_inputs(s):
-    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','interior','engineBay','fuelCap']
+    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','tireStop','dropGate','interior','engineBay','fuelCap']
     if s.get('engineBay'):keys+=['rotations']
     return {**{k:s.get(k) for k in keys},'mounts':{k:v for k,v in s.get('sockets',{}).items() if k in ANCHOR.values() or k=='socFuelCap' or k in BAY and s.get('engineBay')}}
 
@@ -113,7 +113,7 @@ def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracin
     visible,frame=raw_parts(obj,files,parts,groups,s,separated,view,frame_tab,tracing)
     if not tracing and view!='Chassis only' and ('Body' in visible or 'Body' not in parts and view=='Auto'):
         plain=visible
-        visible=interior.decorate(visible,obj.orig['Body'],s,files)
+        visible=interior.decorate(visible,obj.orig['Body'],s,files,panels=groups)
         visible=engine_bay.decorate(files,visible,obj.orig['Body'],s,plain)
         # Preview the closed child actor without baking it into cuts or collision.
         show_stock = view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab)
@@ -185,7 +185,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.2")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.3")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -1593,7 +1593,7 @@ class Studio(App):
         import workspace
         workspace.sync(self,disabled)
         if self.tabs.index('current')!=1 or not hasattr(self,'generated'):
-            self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit,self.files)
+            self.generated=preview_boxes(self.groups,settings,self.files)
             self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
             for key in self.collisionParts:self.generated.pop(key,None)
         self.collision_status()

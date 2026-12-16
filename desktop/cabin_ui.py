@@ -25,7 +25,10 @@ class CabinEditor:
         self.fields={}
         self.snap=tk.BooleanVar(value=True)
         self.guide=tk.BooleanVar()
-        self.floor=tk.BooleanVar()
+        self.surface=tk.StringVar(value='Floor and walls')
+        self.wall=tk.StringVar(value='Auto')
+        self.trunk_view=tk.StringVar(value='Overhead')
+        self.show_lid=tk.BooleanVar(value=True)
         self.adaptive=tk.BooleanVar()
         self.wells=tk.BooleanVar()
         self.name=tk.StringVar(value=self.draft.get('name',''))
@@ -41,12 +44,26 @@ class CabinEditor:
         def button(parent,title,fn):
             return ttk.Button(parent,text=title,command=lambda:app.guard(fn))
         if self.trunk:
-            ttk.Label(side,text='Overhead cutaway · front ↑',foreground='#ffbd73').pack()
+            self.view_title=ttk.Label(side,foreground='#ffbd73')
+            self.view_title.pack()
+            views=ttk.Frame(side);views.pack(fill='x',pady=6)
+            for view in ('Overhead','Side','Rear opening'):
+                ttk.Radiobutton(views,text=view,variable=self.trunk_view,value=view,
+                                command=lambda:app.guard(self.preview)).pack(side='left',padx=3)
+            self.lid_toggle=ttk.Checkbutton(side,text='Show closed lid',variable=self.show_lid,
+                                             command=lambda:app.guard(self.preview))
+            self.lid_toggle.pack(anchor='w')
             triple('center','Floor center · X Y Z (cm)')
             triple('size','Length / width / height (cm)')
-            ttk.Checkbutton(side,text='Floor only',variable=self.floor).pack(anchor='w')
-            ttk.Checkbutton(side,text='Fit rim to body',variable=self.adaptive).pack(anchor='w')
-            ttk.Checkbutton(side,text='Enclose rear wheel wells',variable=self.wells).pack(anchor='w')
+            for title,var,items in [('Lining',self.surface,('Floor and walls','Floor only','Walls only')),
+                                    ('Rear wall',self.wall,('Auto','Full','Low sill','Open'))]:
+                ttk.Label(side,text=title).pack(anchor='w',pady=(7,1))
+                menu=ttk.Combobox(side,state='readonly',textvariable=var,values=items)
+                menu.pack(fill='x')
+                menu.bind('<<ComboboxSelected>>',lambda e:app.guard(self.preview))
+                if var is self.wall:self.rear_menu=menu
+            for title,var in [('Fit to body and closed lids',self.adaptive),('Clear rear wheel wells',self.wells)]:
+                ttk.Checkbutton(side,text=title,variable=var,command=lambda:app.guard(self.preview)).pack(anchor='w',pady=3)
             button(side,'Refit to rear body',self.refit).pack(fill='x')
         else:
             grid=ttk.Frame(side);grid.pack(fill='x')
@@ -74,8 +91,8 @@ class CabinEditor:
         w.grab_set()
 
     def refit(self):
-        self.draft.pop('trunk',None)
-        self.refresh()
+        self.read_options()
+        self.refresh(refit=True)
 
     def remove(self):
         if self.trunk:
@@ -87,9 +104,13 @@ class CabinEditor:
             if self.selected==BADGE:self.draft.pop('name',None);self.name.set('')
             self.refresh()
 
+    def read_options(self):
+        self.draft['trunk'].update(floorOnly=self.surface.get()=='Floor only',omitFloor=self.surface.get()=='Walls only',
+                                   rearWall=self.wall.get(),adaptive=self.adaptive.get(),wells=self.wells.get())
+
     def read(self):
         from studio import vec
-        if self.trunk:self.draft['trunk'].update(floorOnly=self.floor.get(),adaptive=self.adaptive.get(),wells=self.wells.get())
+        if self.trunk:self.read_options()
         else:self.draft['name']=self.name.get().strip().upper()
         for key,var in self.fields.items():
             value=vec(var.get(),3)
@@ -104,7 +125,12 @@ class CabinEditor:
         if self.trunk:
             self.adaptive.set(self.draft['trunk'].get('adaptive',True))
             self.wells.set(self.draft['trunk'].get('wells',True))
-            self.floor.set(self.draft['trunk'].get('floorOnly',False))
+            t=self.draft['trunk']
+            self.view_title.configure(text=self.trunk_view.get()+' · '+str(r['count'])+' triangles')
+            self.lid_toggle.configure(state='disabled' if self.trunk_view.get()=='Overhead' else 'normal')
+            self.surface.set('Floor only' if t.get('floorOnly') else 'Walls only' if t.get('omitFloor') else 'Floor and walls')
+            self.wall.set(t.get('rearWall','Auto'))
+            self.rear_menu.configure(state='disabled' if t.get('floorOnly') else 'readonly')
             for key,var in self.fields.items():var.set(fmt(self.draft['trunk'][key]))
         else:
             self.title.set(self.selected+' · X Y Z (cm)')
@@ -124,11 +150,12 @@ class CabinEditor:
             point=[(x-self.left)/self.scale,(y-self.top)/self.scale]
         self.refresh(point,key)
 
-    def refresh(self,click=None,key=None):
+    def refresh(self,click=None,key=None,refit=False):
         key=key or self.selected
-        self.data=editor(self.body,self.app.files,self.layout,self.draft,self.mode,key,click,self.snap.get(),self.guide.get(),self.app.settings())
+        self.data=editor(self.body,self.app.files,self.layout,self.draft,self.mode,key,click,self.snap.get(),self.guide.get(),self.app.settings(),
+                         groups=self.app.groups,trunk_view=self.trunk_view.get(),refit=refit,show_lid=self.show_lid.get())
         self.selected=key
-        self.note.set(self.data['note'] or ('Teal shows the fixed lining. Geometry above the rim is hidden. Check in Move. Collision is separate.' if self.trunk else
+        self.note.set(self.data['note'] or ('Teal shows the fixed lining. Geometry above the rim is hidden. Check in Move. Use Surface collision for cargo support.' if self.trunk else
             'Drag a part or select and click. Markers show pivots. Gold ring = factory mount. Teal = placed.'))
         if self.fields:self.populate()
         self.draw()
@@ -143,7 +170,10 @@ class CabinEditor:
         for _,col,pts in self.data['rows']:
             c.create_polygon(*[v*k+(b if i%2 else a) for i,v in enumerate(pts)],fill=col,
                              outline='#74dfca' if self.trunk and col=='#41928b' else '')
-        if self.trunk:return
+        if self.trunk:
+            for color,pts in self.data['lines']:
+                c.create_line(*[v*k+(b if i%2 else a) for i,v in enumerate(pts)],fill=color,width=2)
+            return
         x,y=self.data['origin'];x=a+x*k;y=b+y*k
         if self.selected!=BADGE or not self.draft.get('name'):c.create_oval(x-13*k,y-13*k,x+13*k,y+13*k,outline='#ffbe75',width=2)
         for key,x,y,placed in self.data['pins']:
