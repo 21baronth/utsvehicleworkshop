@@ -19,7 +19,9 @@ class CabinEditor:
         w.transient(app.root)
         w.geometry('%dx%d'%(min(1260,w.winfo_screenwidth()-45),min(730,w.winfo_screenheight()-75)))
         side=ttk.Frame(w,padding=10);side.pack(side='right',fill='y')
-        self.cv=tk.Canvas(w,bg='#10171c',highlightthickness=0)
+        stage=ttk.Frame(w)
+        stage.pack(side='left',fill='both',expand=True)
+        self.cv=tk.Canvas(stage,bg='#10171c',highlightthickness=0,height=1,width=1)
         self.cv.pack(fill='both',expand=True)
         self.cv.bind('<Configure>',lambda e:self.draw())
         self.fields={}
@@ -31,6 +33,9 @@ class CabinEditor:
         self.show_lid=tk.BooleanVar(value=True)
         self.adaptive=tk.BooleanVar()
         self.wells=tk.BooleanVar()
+        self.reuse=tk.BooleanVar()
+        self.area=tk.StringVar()
+        self.offset=tk.StringVar()
         self.name=tk.StringVar(value=self.draft.get('name',''))
         self.title=tk.StringVar()
         self.note=tk.StringVar()
@@ -62,9 +67,26 @@ class CabinEditor:
                 menu.pack(fill='x')
                 menu.bind('<<ComboboxSelected>>',lambda e:app.guard(self.preview))
                 if var is self.wall:self.rear_menu=menu
-            for title,var in [('Fit to body and closed lids',self.adaptive),('Clear rear wheel wells',self.wells)]:
+            for title,var in [('Fit to body and closed lids',self.adaptive),('Clear rear wheel wells',self.wells),
+                              ('Reuse existing floor when detected',self.reuse)]:
                 ttk.Checkbutton(side,text=title,variable=var,command=lambda:app.guard(self.preview)).pack(anchor='w',pady=3)
             button(side,'Refit to rear body',self.refit).pack(fill='x')
+            test=ttk.Frame(stage,padding=8)
+            test.pack(side='bottom',fill='x',before=self.cv)
+            ttk.Label(test,text='Test cargo · preview only').grid(row=0,column=0,sticky='w')
+            area=ttk.Combobox(test,state='readonly',textvariable=self.area,values=('Main bed','Bedbox'),width=14)
+            area.grid(row=1,column=0,sticky='ew',padx=(0,6))
+            area.bind('<<ComboboxSelected>>',lambda e:app.guard(self.preview))
+            self.fields['cargoSize']=tk.StringVar()
+            for i,(title,var,width) in enumerate([('Length / width / height (cm)',self.fields['cargoSize'],23),
+                                                   ('X / Y offset (cm)',self.offset,14)],1):
+                ttk.Label(test,text=title).grid(row=0,column=i,sticky='w')
+                entry=ttk.Entry(test,textvariable=var,width=width)
+                entry.grid(row=1,column=i,sticky='ew',padx=(0,6))
+                entry.bind('<Return>',lambda e:app.guard(self.preview))
+            button(test,'Swap length and height',self.turn_cargo).grid(row=1,column=3)
+            self.clearance=ttk.Label(test,wraplength=570)
+            self.clearance.grid(row=2,column=0,columnspan=4,sticky='w',pady=(6,0))
         else:
             grid=ttk.Frame(side);grid.pack(fill='x')
             self.parts={}
@@ -82,13 +104,19 @@ class CabinEditor:
             triple('letter','Height / relief (cm) / tilt (°)')
             triple('eye','Editor camera · X Y Z (cm)')
         self.populate()
-        ttk.Label(side,textvariable=self.note,wraplength=290,foreground='#8bdaca').pack(anchor='w',pady=8)
-        actions=ttk.Frame(side);actions.pack(fill='x')
+        actions=ttk.Frame(side);actions.pack(side='bottom',fill='x')
+        ttk.Label(side,textvariable=self.note,wraplength=290,foreground='#8bdaca').pack(anchor='w',pady=6)
         for i,(title,fn) in enumerate([('Remove lining' if self.trunk else 'Reset part',self.remove),
                                       ('Preview',self.preview),('Cancel',w.destroy),('Apply',self.apply)]):
             actions.columnconfigure(i%2,weight=1)
             button(actions,title,fn).grid(row=i//2,column=i%2,padx=2,pady=3,sticky='ew')
         w.grab_set()
+
+    def turn_cargo(self):
+        from studio import fmt,vec
+        length,width,height=vec(self.fields['cargoSize'].get(),3)
+        self.fields['cargoSize'].set(fmt([height,width,length]))
+        self.preview()
 
     def refit(self):
         self.read_options()
@@ -105,14 +133,18 @@ class CabinEditor:
             self.refresh()
 
     def read_options(self):
+        from studio import vec
+        x,y=vec(self.offset.get(),2)
         self.draft['trunk'].update(floorOnly=self.surface.get()=='Floor only',omitFloor=self.surface.get()=='Walls only',
-                                   rearWall=self.wall.get(),adaptive=self.adaptive.get(),wells=self.wells.get())
+                                   reuseFloor=self.reuse.get(),cargoArea=self.area.get(),cargoX=x,cargoY=y,
+                                   cargoSize=vec(self.fields['cargoSize'].get(),3),rearWall=self.wall.get(),adaptive=self.adaptive.get(),wells=self.wells.get())
 
     def read(self):
         from studio import vec
         if self.trunk:self.read_options()
         else:self.draft['name']=self.name.get().strip().upper()
         for key,var in self.fields.items():
+            if key=='cargoSize':continue
             value=vec(var.get(),3)
             if key=='pos':
                 if value!=self.data['pos']:self.draft['mounts'][self.selected]=value
@@ -131,7 +163,12 @@ class CabinEditor:
             self.surface.set('Floor only' if t.get('floorOnly') else 'Walls only' if t.get('omitFloor') else 'Floor and walls')
             self.wall.set(t.get('rearWall','Auto'))
             self.rear_menu.configure(state='disabled' if t.get('floorOnly') else 'readonly')
-            for key,var in self.fields.items():var.set(fmt(self.draft['trunk'][key]))
+            self.reuse.set(t.get('reuseFloor',self.adaptive.get()))
+            result=r['cargo']
+            self.area.set(result['area'])
+            self.offset.set(fmt([t.get('cargoX',0),t.get('cargoY',0)]))
+            self.clearance.configure(text=result['message'],foreground='#ffb878' if result['warning'] else '#8deda2')
+            for key,var in self.fields.items():var.set(fmt(t.get(key,result['size'])))
         else:
             self.title.set(self.selected+' · X Y Z (cm)')
             self.fields['pos'].set(fmt(r['pos']))
@@ -189,7 +226,11 @@ class CabinEditor:
         self.refresh()
 
     def apply(self):
+        previous=self.data.get('cargo')
         self.preview()
+        if self.trunk and self.data['cargo']['warning'] and previous!=self.data['cargo']:
+            self.clearance.configure(text=self.data['cargo']['message']+' Apply again to keep this setup.')
+            return
         self.commit()
 
     def commit(self):

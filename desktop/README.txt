@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.3   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.4   |   Windows   |   Experimental
 
 ## Trunk lining
 
@@ -13,6 +13,19 @@ in gold and fitted lids in orange. Refit to rear body keeps the selected options
 For an imported body, use Surface collision to support loose cargo. Automatic
 collision follows the selected floor and walls. Stock collision stays unchanged.
 Review the opening in Move and recheck any custom body in Collision Workshop.
+
+Reuse existing floor when detected keeps a continuous deck and fills gaps
+in flat collision coverage. Clear it to set a separate raised floor. Walls only
+leaves the original floor collision alone.
+
+Under Test cargo, select the main bed or a separately assigned bedbox. Enter
+length, width and height in cm and an X Y offset from the compartment center.
+Positive X moves forward and positive Y moves right. Preview to see the load
+outline and the lowest lid clearance in Side view. Swap length and height to
+check a different orientation. Red highlights risks, including gaps under 1 cm.
+The test uses a rectangular load and samples lid travel every 2 degrees or less.
+Verify mesh estimates in game, especially with stock or custom collision.
+Test dimensions are saved with the lining. No test object is added to the PAK.
 
 ## Wheel arches
 

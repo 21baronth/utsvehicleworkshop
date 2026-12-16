@@ -369,15 +369,20 @@ def spawn_lid(p,path,with_gate=True):
     return entry
 
 
-def automatic_boxes(groups,settings,files):
+def automatic_boxes(groups,settings,files,plan=None):
     """Keep the lining out of the outer shell fit and its mass calculation."""
     generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
     trunk=settings.get('interior',{}).get('trunk')
     if 'Body' not in generated or not trunk:return generated,[]
     import cargo_trim
-    plan=cargo_trim.fit(groups['Body'],trunk,cargo_trim.axle(files,settings),
-                        cargo_trim.closures(groups,settings),settings.get('dropGate'))
-    return generated,cargo_trim.collision_boxes(plan,trunk)
+    if plan is None:
+        plan=cargo_trim.fit(groups['Body'],trunk,cargo_trim.axle(files,settings),
+                            cargo_trim.closures(groups,settings),settings.get('dropGate'))
+    if trunk.get('omitFloor') and not trunk.get('floorOnly'):
+        return generated,cargo_trim.collision_boxes(plan,trunk)
+    from cargo_clearance import supports
+    covered=supports(plan,generated['Body'],settings.get('collision',[])+settings.get('boxes',[]))
+    return generated,cargo_trim.collision_boxes(plan,trunk,covered)
 
 def preview_boxes(groups,settings,files):
     generated,trim=automatic_boxes(groups,settings,files)

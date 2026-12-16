@@ -1,6 +1,7 @@
 """Stationary cargo trim and panel returns. All positions in vehicle cm."""
 from collections import defaultdict
 from math import dist, sqrt
+import cargo_clearance
 from panels import sample, projection
 from workshop import cross, sub, unit
 
@@ -105,6 +106,9 @@ def fit(body,t,wheel,lids=None,drop=False):
     wall=t.get('rearWall','Auto')
     if wall not in ('Auto','Full','Low sill','Open'):raise ValueError('Unknown trunk rear wall.')
     ys=[y+width*j/16 for j in range(-7,8)]
+    existing=cargo_clearance.deck_height(body,(x,y,z),(length,width,h))
+    reuse=existing is not None and existing<=rim-3 and t.get('reuseFloor',auto)
+    if reuse and not auto:z=existing
     aperture=opening(lids.get('DoorTrunk'),rear,length,y,width,z,rim)
     if wall=='Auto':wall='Open' if drop else 'Full'
     if auto:
@@ -123,6 +127,7 @@ def fit(body,t,wheel,lids=None,drop=False):
             base=sorted(v for v in bottom.values() if v<z)
             if len(base)>=40:z=min(z,max(aperture[2],base[int(.9*len(base))]+1))
         z=max(z,min(rim-3,max(support(bottom),support(top))))
+        if reuse:z=existing
         # Keep the floor just inside a closed upright tailgate. On a sloping
         # liftback use the deepest panel surface within the tub's height.
         levels=[z+(rim-z)*j/12 for j in range(13)]
@@ -201,10 +206,10 @@ def fit(body,t,wheel,lids=None,drop=False):
             rows.append((point(inner,z),point(inner,peak),point(outer,peak),
                          point(outer,top),point(lip,top)))
         sides[side]=rows
-    return dict(left=sides[-1],right=sides[1],wall=wall,floor=z,rims=rims,opening=aperture)
+    return dict(left=sides[-1],right=sides[1],wall=wall,floor=z,rims=rims,opening=aperture,existing=existing,reuse=reuse)
 
 
-def collision_boxes(plan,t):
+def collision_boxes(plan,t,covered=()):
     """Thin, non-mass-bearing supports, in the same coordinates as the lining."""
     left,right=plan['left'],plan['right']
     floor=plan['floor']
@@ -228,7 +233,11 @@ def collision_boxes(plan,t):
             j+=1
         i=j-1
         u=stations[i][0]
-        if only or not t.get('omitFloor'):add(x,u,lo,hi,floor-3,floor)
+        if only or not t.get('omitFloor'):
+            strips=[(x,u,lo,hi)]
+            for cover in covered:
+                strips=[piece for rect in strips for piece in cargo_clearance.subtract(rect,cover)]
+            for rect in strips:add(*rect,floor-3,floor)
         if only:continue
         depth=min(3,(hi-lo)/4)
         a,b=lo+depth,hi-depth
@@ -251,7 +260,7 @@ def sheets(plan,t):
     left,right=plan['left'],plan['right']
     only=t.get('floorOnly',False)
     for i in range(1,len(left)):
-        if only or not t.get('omitFloor'):
+        if not plan['reuse'] and (only or not t.get('omitFloor')):
             yield from strip(left[i-1][0],left[i][0],right[i][0],right[i-1][0])
         if only:continue
         for rows in (left,right):
@@ -283,7 +292,7 @@ def rim_at(plan,u):
     a,b=edge(left),edge(right)
     return u,a[1],b[1],a[2]
 
-def cutaway(body,t,plan,wheel,lids,view,show_lid=True):
+def cutaway(body,t,plan,wheel,lids,view,show_lid=True,check=None):
     """Project the actual lining and closed panels, without adding preview meshes."""
     from math import cos,sin,pi
     side=view=='Side'
@@ -295,6 +304,16 @@ def cutaway(body,t,plan,wheel,lids,view,show_lid=True):
     length=left[-1][0][0]-left[0][0][0]
     width=max(b[-1][1]-a[-1][1] for a,b in zip(left,right))
     low,high=plan['floor'],max(plan['rims'])
+    bounds=(check or {}).get('bounds')
+    if bounds:
+        a,b,c,d,base_z,load_z=bounds
+        limits=[start,start+length,a,b]
+        if check['area']=='Bedbox':
+            limits.extend(v[0][0] for f in lids['Bedbox'] for v in f)
+        x=(max(limits)+min(limits))/2
+        length=max(limits)-min(limits)
+        width=max(width,2*(y-c),2*(d-y))
+        high=max(high,load_z)
     radius=wheel_size(wheel)[0] if wheel else 0
     if rear:
         lid_top=max((v[0][2] for f in lids.get('DoorTrunk',()) for v in f),default=high)
@@ -373,10 +392,22 @@ def cutaway(body,t,plan,wheel,lids,view,show_lid=True):
             if not t.get('floorOnly'):line([r[3] for r in path],'#58c6b4')
         if not t.get('floorOnly'):
             for lo,hi,top in cap_ranges(plan):line([(start,lo,top),(start,hi,top)],'#ffd075')
+    if bounds:
+        corners=[(a,c,base_z),(b,c,base_z),(b,d,base_z),(a,d,base_z)]
+        if side or rear:
+            edge=(b,c) if side else (a,d)
+            corners=[(a,c,base_z),(*edge,base_z),(*edge,load_z),(a,c,load_z)]
+            if 'usable' in check:
+                z=base_z+check['usable']
+                line([(a,c,z),(*edge,z)],'#f3d899')
+        line(corners+corners[:1],'#ff7868' if check['warning'] else '#8deda2')
     narrow=min(b[0][1]-a[0][1] for a,b in zip(left,right))
     wall='Open' if t.get('floorOnly') else plan['wall']
     if plan['opening'] and wall!='Open':wall='cut to lid'
     note=f'Floor Z {low:.1f} cm · narrowest width {narrow:.1f} cm · rear {wall.lower()}. '
+    if t.get('omitFloor'):note+='Walls only. '
+    elif plan['reuse']:note+='Reusing existing floor. '
+    else:note+='Generated floor. '
     if side:note+='Gold shows the compressed tire envelope. '
     else:note+='Teal shows the fixed lining. '
     if rear or side:

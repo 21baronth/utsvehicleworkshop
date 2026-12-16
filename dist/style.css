@@ -132,6 +132,11 @@ dialog.cabDialog{width:min(1320px,96vw);padding:20px}
 #cabActions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 #cabActions button:not(.close){width:auto;margin:0}
 #cabNote{color:#acd4ce}
+#cabCargo{color:#8deda2;background:#112621;padding:9px 12px;border-left:3px solid currentColor;border-radius:4px;margin:10px 0 6px}
+#cabCargo.warning{color:#ffc279;background:#32261a}
+#cabForm .cargoOffsets{display:flex;gap:6px}
+#cabForm .cargoTitle{display:block;border-top:1px solid #38444c;padding-top:14px;margin-top:14px;color:#ffbd73}
+@media(min-width:801px){#cabGrid:has(#cabCargo) canvas{max-height:calc(80vh - 168px);object-fit:contain;background:#10171c;cursor:default}}
 @media(max-width:800px){#cabGrid{grid-template-columns:1fr}#cabForm{max-height:none}}
 
 

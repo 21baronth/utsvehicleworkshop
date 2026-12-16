@@ -8,7 +8,7 @@ function openInterior(mode){
  const trunk=mode==='trunk',edit=structuredClone(state.settings.interior||{})
  const m=modal(`<div class="cabTitle"><b>${trunk?'Trunk lining':'Edit interior'}</b> · <span id="cabView">${trunk?'Overhead cutaway · front ↑':'Fixed view between seats'}</span></div>
  <div id="cabGrid"><div><canvas width="920" height="560"></canvas>
- <p id="cabNote"></p></div><div id="cabForm"></div></div>
+ ${trunk?'<p id="cabCargo" role="status"></p>':''}<p id="cabNote"></p></div><div id="cabForm"></div></div>
  <div id="cabActions"><button id="cabCancel">Cancel</button><button id="cabRemove"></button>
  <button id="cabPreview">Preview</button><button class="gold" id="cabApply">Apply</button></div>`)
  dialog.classList.add('cabDialog')
@@ -56,7 +56,10 @@ function openInterior(mode){
   const surface=$('#cabSurface').value
   trunk_view=$('#cabProjection').value
   show_lid=$('#cabShowLid').checked
-  Object.assign(edit.trunk,{floorOnly:surface==='Floor only',omitFloor:surface==='Walls only',
+  const cargoX=$('#cabCargoX').valueAsNumber,cargoY=$('#cabCargoY').valueAsNumber
+  if(![cargoX,cargoY].every(Number.isFinite))throw Error('Enter X and Y offsets in cm.')
+  Object.assign(edit.trunk,{cargoArea:$('#cabArea').value,cargoX,cargoY,reuseFloor:$('#cabReuse').checked,
+   floorOnly:surface==='Floor only',omitFloor:surface==='Walls only',
    rearWall:$('#cabRear').value,adaptive:$('#cabAdaptive').checked,wells:$('#cabWells').checked})
  }
  function read(){
@@ -100,8 +103,35 @@ function openInterior(mode){
    $('#cabRear').disabled=!!t.floorOnly
    check('cabAdaptive','Fit to body and closed lids',t.adaptive!==false)
    check('cabWells','Clear rear wheel wells',t.wells!==false)
+   check('cabReuse','Reuse existing floor when detected',t.reuseFloor??(t.adaptive!==false))
    for(const input of form.querySelectorAll('input[type=checkbox]'))input.onchange=refresh
-   button(form,'Refit to rear body',()=>{readOptions();request(null,false,true)})
+   button(form,'Refit to rear body',()=>{if(!wait&&read())request(null,false,true)})
+   const headline=document.createElement('strong')
+   headline.textContent='Test cargo · preview only'
+   headline.className='cargoTitle';form.append(headline)
+   menu('cabArea','Compartment',['Main bed','Bedbox'],r.cargo.area)
+   triple('cargoSize','Length / width / height (cm)',r.cargo.size)
+   const offsets=document.createElement('div')
+   offsets.className='cargoOffsets'
+   label('Offset from center · X forward / Y right (cm)',form).append(offsets)
+   for(const axis of ['X','Y']){
+    const input=document.createElement('input')
+    input.type='number';input.step='any';input.id='cabCargo'+axis;input.value=t['cargo'+axis]??0
+    input.setAttribute('aria-label','Cargo '+axis+' offset')
+    offsets.append(input)
+   }
+   for(const input of [...field.cargoSize,...offsets.children])input.onkeydown=e=>{
+    if(e.key==='Enter'){e.preventDefault();refresh()}
+   }
+   const turn=button(form,'Swap length and height',()=>{
+    if(wait||!read())return
+    const [l,w,h]=edit.trunk.cargoSize||r.cargo.size
+    edit.trunk.cargoSize=[h,w,l];request()
+   })
+   turn.id='cabTurn'
+   const status=$('#cabCargo')
+   status.textContent=r.cargo.message
+   status.classList.toggle('warning',r.cargo.warning)
    form.scrollTop=scroll
    return
   }
@@ -129,8 +159,10 @@ function openInterior(mode){
   wait=false;form.inert=false;$('#cabApply').disabled=false
   if(error){note.textContent=error;return}
   Object.assign(edit,r.edit)
-  if(apply)return commit()
+  const newRisk=trunk&&r.cargo.warning&&JSON.stringify(result?.cargo)!==JSON.stringify(r.cargo)
+  if(apply&&!newRisk)return commit()
   result=r;r.key=selected;formUI(r)
+  if(apply&&newRisk)$('#cabCargo').textContent+=' Apply again to keep this setup.'
   ctx.fillStyle='#10171c';ctx.fillRect(0,0,920,560)
   for(const [,col,pts] of r.rows){
    ctx.beginPath()

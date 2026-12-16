@@ -133,7 +133,9 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
         wheel=cargo_trim.axle(files,s)
         lids=cargo_trim.closures(groups or {},s)
         plan=cargo_trim.fit(body,t,wheel,lids,s.get('dropGate'))
-        return dict(edit=edit,**cargo_trim.cutaway(body,t,plan,wheel,lids,trunk_view,show_lid))
+        import cargo_clearance
+        check=cargo_clearance.inspect(body,groups or {},files,s,t,plan,lids)
+        return dict(edit=edit,cargo=check,**cargo_trim.cutaway(body,t,plan,wheel,lids,trunk_view,show_lid,check))
     defaults=anchors(files,layout)
     mounts=edit.setdefault('mounts',{})
     camera=[-70,0,round(173-layout['drop'],1)]
