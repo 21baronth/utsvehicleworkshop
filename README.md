@@ -2,7 +2,7 @@
 
 A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
 
-[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf)
+[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.3.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.3.pdf)
 
 ![The Sierra in the Workshop with its doors, tailgate and bedbox lid open](docs/sierra-move.png)
 
@@ -19,9 +19,11 @@ Open projects in the edition that saved them. Both export the same game format.
 
 For a textured model, use **Parts → Add UV texture** and choose a shared PNG or JPEG. Binary FBX uses the UV set linked to layer 0, falling back to UV set 0 or the first available set if the link is missing. Put the paint layout on the primary layer and keep lightmaps on a secondary layer. In Blender, export a GLB or binary FBX before importing. Reopen older FBX projects and rebuild the PAK to update their mapping.
 
-[Download version 0.26.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.3) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+[Download version 0.26.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.3) for the Windows editor or the self-hosted web edition. The 66-page product manual covers both editions. The 86-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
 
-For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=74) before changing offsets.
+For trunk lining, see [manual pages 61-65](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.3.pdf#page=61) for a lid that folds down between the taillights, rear wall options and cargo collision. [Sierra guide pages 81-86](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.3.pdf#page=81) show how to fit a pickup bed, isolate the floor box and check a load after driving and reloading.
+
+For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.3.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.3.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.3.pdf#page=74) before changing offsets.
 
 ## Workspace
 
