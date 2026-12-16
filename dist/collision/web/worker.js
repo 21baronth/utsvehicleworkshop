@@ -4,7 +4,7 @@ let ready, serial = 0;
 async function init() {
   importScripts(runtime + 'pyodide.js');
   const py = await loadPyodide({indexURL:runtime});
-  const response=await fetch('../../Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.26.0.zip');
+  const response=await fetch('../../Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.26.1.zip');
   if(!response.ok)throw Error('Cannot load the vehicle editor package');
   py.unpackArchive(await response.arrayBuffer(),'zip');
   py.runPython('from cw.reader import run, json');

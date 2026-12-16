@@ -188,7 +188,7 @@ function work(action,data,message){
   }
   if(working)return Promise.reject(Error('A file operation is already running.'));
   working=true;$('activity').textContent=message;$('busy').hidden=false;
-  worker??=new Worker(new URL('./worker.js?v=0.26.0',import.meta.url));
+  worker??=new Worker(new URL('./worker.js?v=0.26.1',import.meta.url));
   return new Promise((resolve,reject)=>{
     worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.result);
     worker.onerror=e=>reject(Error(e.message||'Could not start the local PAK reader. Check your internet connection.'));

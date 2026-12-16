@@ -185,7 +185,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.1")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -260,9 +260,20 @@ class Studio(App):
         label(c,'Gold = manual   /   Teal = automatic')
         self.drive=combo(d,['Default','AWD','FWD','RWD'],lambda:None)
         self.tune={}
-        for k,t in zip(['Wheelbase','Track','Height','AxleShift','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Axle shift X (cm)','Spring strength (%)','Damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
+        for k,t in zip(['Wheelbase','Track','Height','AxleShift','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Axle shift X (cm)','Spring strength (%)','Front damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
             row=ttk.Frame(d);row.pack(fill='x',pady=2);ttk.Label(row,text=t).pack(side='left')
             w=ttk.Entry(row,width=8);w.pack(side='right');self.set(w,'0' if len(self.tune)<4 else '100');self.tune[k]=w
+        self.link_damping=tk.BooleanVar(value=True)
+        row=ttk.Frame(d);row.pack(fill='x')
+        ttk.Checkbutton(row,text='Link rear damping',variable=self.link_damping,
+                        command=lambda:self.guard(self.link_shocks)).pack(side='left')
+        self.rear_damping=ttk.Entry(row,width=8)
+        self.rear_damping.pack(side='right')
+        ttk.Label(row,text='Rear % ').pack(side='right')
+        row=ttk.Frame(d);row.pack(fill='x',pady=4)
+        for title,values in [('Extra damping',tire_fit.EXTRA_DAMPING),('Firm springs',tire_fit.FIRM_SPRINGS),('Stock',{})]:
+            ttk.Button(row,text=title,command=lambda v=values:self.guard(lambda:self.set_suspension(v))).pack(side='left',expand=True,fill='x')
+        ttk.Label(d,text='Spring / damping presets (%) · Extra 100/135 · Firm 120/80 · Stock 100/100. Each links both axles.',wraplength=280).pack(anchor='w')
         button(d,'Update wheel markers',self.refresh)
         label(d,'Standard UTS engine attachment.')
         label(e,'Permanent vehicle ID');self.uid=entry(e,'VW'+uuid.uuid4().hex[:10].upper())
@@ -363,7 +374,7 @@ class Studio(App):
         self.project_past=[];self.project_future=[];self.current_edit=None;self.replaying=False
         bar=ttk.Frame(r);bar.pack(fill='x')
         self.root.bind('<KeyPress>',self.project_key,add='+')
-        for field in [*self.tune.values(),self.uid]:
+        for field in [*self.tune.values(),self.rear_damping,self.uid]:
             field.bind('<FocusOut>',lambda e:self.checkpoint(),add='+')
         for combo_field in (self.drive,self.profile,self.key):
             combo_field.bind('<<ComboboxSelected>>',lambda e:self.checkpoint(),add='+')
@@ -411,19 +422,37 @@ class Studio(App):
         box=self.tire_box=ttk.Frame(self.c,padding=9)
         self.tire_readout=ttk.Label(box,wraplength=300)
         self.tire_readout.pack(anchor='w')
-        for text,var,start in [('Steering',self.tire_steer,-100),('Compression',self.tire_bump,0)]:
+        for text,var,start in [('Steering',self.tire_steer,-100),('Droop / bump',self.tire_bump,-100)]:
             row=ttk.Frame(box);row.pack(fill='x')
             ttk.Label(row,text=text,width=14).pack(side='left')
             ttk.Scale(row,from_=start,to=100,variable=var,length=175,
                       command=self.move_tires).pack(side='left',fill='x',expand=True)
         row=ttk.Frame(box);row.pack(fill='x')
-        for title,turn,load in [('Left',-100,100),('Reset',0,0),('Right',100,100)]:
+        for title,turn,load in [('Left',-100,100),('Droop',0,-100),('Reset',0,0),('Right',100,100)]:
             ttk.Button(row,text=title,command=lambda a=turn,b=load:self.tire_preset(a,b)).pack(side='left',expand=True,fill='x')
         self.tire_result=ttk.Label(box)
         self.tire_result.pack(anchor='w')
 
+    def rear_value(self,value):
+        self.link_damping.set(value is None)
+        self.rear_damping.config(state='normal')
+        self.set(self.rear_damping,'' if value is None else value)
+        if value is None:self.rear_damping.config(state='disabled')
+
+    def link_shocks(self):
+        self.rear_value(None if self.link_damping.get() else self.tune['ShockAbsorption'].get())
+        self.update()
+
+    def set_suspension(self,values):
+        self.checkpoint()
+        for key in ('SpringStrength','ShockAbsorption'):
+            self.set(self.tune[key],values.get(key,100))
+        self.rear_value(values.get('rearDamping'))
+        self.update()
+
     def stock_tires(self):
         self.tire_fit=None
+        self.tire_stop=None
         self.update()
 
     def tire_preset(self,turn,load):
@@ -439,8 +468,9 @@ class Studio(App):
         self.tire_job=None
         if self.tire_source is None:return
         pose=self.tire_pose=tire_fit.preview(self.tire_source,self.tire_steer.get(),self.tire_bump.get())
-        self.tire_readout.config(text='%.1f° steering  ·  %.0f%% compression  ·  Z %.1f cm'%(
-            pose['angle'],self.tire_bump.get(),pose['z']))
+        load=self.tire_bump.get()
+        self.tire_readout.config(text='%.1f° steering  ·  %.0f%% %s  ·  Z %.1f cm'%(
+            pose['angle'],abs(load),'droop' if load<0 else 'compression',pose['z']))
         hits=pose['hits']
         self.tire_result.config(text=('Check clearance · '+'  '.join(hits)) if hits else 'No fixed body contact at this pose',
                                 foreground='#ff8668' if hits else '#71e6cb')
@@ -636,6 +666,7 @@ class Studio(App):
         self.clear_assembly()
         self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision') if k in s}
         self.tire_fit=s.get("tireFit")
+        self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
         self.collisionParts=s.get('collisionParts',{})
         self.detail.set('Surface')
@@ -687,6 +718,7 @@ class Studio(App):
         self.summary.configure(text='Auto Assemble uses wheel groups or matching arches. Use Frame to refit the current shell.')
     def install_fit(self,parts,s):
         self.tire_fit=s.get("tireFit")
+        self.tire_stop=s.get("tireStop")
         for k,v in self.hinge_modes.items():v.set(s.get(k,False))
         self.parts=parts;self.positions=s['sockets'];self.rotations=s['rotations'];self.fit=s['fit']
         self.named.set(s['named']);self.align.set(s['align']);self.detail.set(s['autoCollision'])
@@ -1171,9 +1203,12 @@ class Studio(App):
         self.vehicle_base.set('Hamster')
         self.placement_settings={}
         self.tire_fit=None
+        self.tire_stop=None
         self.show_tires.set(False);self.tire_steer.set(0);self.tire_bump.set(0)
         self.cabin_view=False
         self.set(self.tune['AxleShift'],0)
+        self.rear_value(None)
+        for key in ('SpringStrength','ShockAbsorption'):self.set(self.tune[key],100)
         for v in self.enabled_panels.values():v.set(True)
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
@@ -1393,8 +1428,11 @@ class Studio(App):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
         if any(not 1<=s[k]<=400 for k in list(s)[4:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:4]):raise ValueError('Wheel adjustments limited to 150 cm')
+        if not self.link_damping.get():
+            s['rearDamping']=vec(self.rear_damping.get(),1)[0]
+            if not 1<=s['rearDamping']<=400:raise ValueError('Use 1 to 400 percent for rear damping')
         s.update({k:v.get() for k,v in self.hinge_modes.items()})
-        return dict(s,**self.placement_settings,tireFit=self.tire_fit,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,**self.placement_settings,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1712,6 +1750,10 @@ class Studio(App):
     def load_state(self,obj):
         s=obj['settings']
         self.tire_fit=s.get("tireFit")
+        self.tire_stop=s.get("tireStop")
+        if self.tire_fit and self.tire_stop is None and self.files.tires:
+            self.tire_stop=tire_fit.specification(self.files,s)['limit']
+        self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
         self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory') if k in s}

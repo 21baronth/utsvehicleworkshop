@@ -134,6 +134,7 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True,arch_clearance=
     if wheels and not suspect:
         s['AxleShift']=0
         s.pop('tireFit',None)
+        s.pop('tireStop',None)
         for key,value,base in [('Wheelbase',wb,'wheelbase'),('Track',track,'track')]:
             delta=value-stock[base]
             s[key]=round(max(-150,min(150,delta)),5)
@@ -153,7 +154,8 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True,arch_clearance=
                 target[2]=old_z
                 notes.append('Check tire clearance or use Fit wheel arches in Frame')
             else:
-                s.update(tireFit=tire_scale,Height=fit_height)
+                s.update(tireFit=tire_scale,Height=fit_height,
+                         tireStop=tire_fit.fitted_stop(files,s,fit_height))
                 notes.append('Tire radius %.1f cm · suspension fitted'%(tire_scale*files.tires['radius']))
     else:
         # Do not bake a previous wheel height into the body again.

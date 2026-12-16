@@ -113,6 +113,31 @@ class ArchTests(unittest.TestCase):
         self.assertEqual(tire_fit.interval(tri, 0, 40, 1, 0, 30, 10)[0], float("inf"))
         self.assertEqual(tire_fit.interval(tri, 0, 0, 0, 1, 30, 1), (30, 90))
 
+    def test_fitted_ceiling_survives_tuning_and_droop(self):
+        self.files.tires = dict(radius=49, half=15.2, scale=.95, limit=55, angle=25, travel=10)
+        settings = dict(self.settings, ShockAbsorption=91, rearDamping=67)
+        fit(shell(), self.files, settings)
+        self.assertEqual((settings['ShockAbsorption'], settings['rearDamping']), (91, 67))
+        stop = settings['tireStop']
+        long = tire_fit.specification(self.files, dict(settings, WheelTravel=140))
+        self.assertAlmostEqual(long['limit'], stop)
+        self.assertAlmostEqual(long['droop'], long['centers']['FL'][2]-14)
+        src = long, tire_fit.nearby(shell(), long)
+        for value, height in ((-110, long['droop']), (0, long['rest']), (110, stop)):
+            pose = tire_fit.preview(src, 0, value)
+            self.assertAlmostEqual(pose['z'], height)
+        self.assertAlmostEqual(tire_fit.preview(src, 0, -50)['z'], (long['droop']+long['rest'])/2)
+        self.assertLess(tire_fit.specification(self.files, dict(settings, WheelTravel=75))['limit'], stop)
+        with self.assertRaises(ValueError):
+            tire_fit.specification(self.files, dict(settings, Height=settings['Height']+12))
+        for invalid in (float('nan'), True, 65, '1'):
+            with self.assertRaises(ValueError):
+                tire_fit.specification(self.files, dict(settings, tireStop=invalid))
+        legacy = dict(settings)
+        del legacy['tireStop']
+        self.assertAlmostEqual(tire_fit.specification(self.files, legacy)['limit'], stop, places=3)
+        self.assertEqual(tire_fit.specification(self.files, dict(settings, tireFit=None))['limit'], 55)
+
     def test_stock_size_live_contact_and_suspension_fit(self):
         self.files.tires = dict(radius=49, half=15.2, scale=.95, limit=55, angle=25, travel=10)
         settings = self.settings

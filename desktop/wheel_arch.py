@@ -176,7 +176,8 @@ def fit(tris, files, settings, clearance=True):
         if getattr(files,'tires',None):
             import tire_fit
             scale,track,height=tire_fit.solve(tris,pair,files,{**settings,**changes})
-            changes.update(tireFit=scale,Track=track,Height=height)
+            changes.update(tireFit=scale,Track=track,Height=height,
+                           tireStop=tire_fit.fitted_stop(files,settings,height))
             note+=' · %.1f cm tire radius · suspension fitted'%(scale*files.tires['radius'])
         else:
             radius=((settings.get('engineBay') or {}).get('tire') or [39])[0]

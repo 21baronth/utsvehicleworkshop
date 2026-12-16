@@ -17,7 +17,7 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-[Download version 0.26.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.0) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+[Download version 0.26.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.1) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
 
 For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=74) before changing offsets.
 
@@ -47,7 +47,9 @@ The **workshops** below the component list handle larger edits. Object Manager g
 
 **Check tire clearance.** The workshop measures the largest radius and width across the original game’s tire meshes. With **Estimate track and height** enabled, fitting tries different track widths and tire scales through the steering range. It sets the upper hub limit on the exported vehicle. Existing builds keep their old settings until you refit them. **Tune → Restore stock tire size and limit** clears the custom tire scale and compression limit.
 
-Enable **Live tire clearance** in Frame or Tune. Drag Steering and Compression independently, or use the lock buttons to test full compression. Teal outlines show the estimated tire volume. Red outlines and highlighted faces flag possible contact with the fixed body, including hidden surfaces. The preview uses cylinders and estimates ride height. It cannot know which tire is mounted in a save, predict ground penetration under heavy loads, or check movable panels. Test the final vehicle in game.
+Enable **Live tire clearance** in Frame or Tune. Drag the suspension slider below zero for droop or above zero for compression. Use the lock buttons to test steering at full compression. Increasing travel preserves the fitted upper limit. Refit the arches after moving the wheel mounts or changing the body. Teal outlines show the estimated tire volume. Red outlines and highlighted faces flag possible contact with the fixed body, including hidden surfaces. The preview uses cylinders and estimates ride height. It cannot know which tire is mounted in a save, predict ground penetration under heavy loads, or check movable panels. Test the final vehicle in game.
+
+**Tune the suspension.** In **Tune**, clear **Link rear damping** to adjust the rear axle separately. **Extra damping** keeps stock springs and sets damping to 135%. **Firm springs** sets spring strength to 120% and damping to 80%. Both presets link the axles. The stock reset returns springs and damping to 100%. Use Undo to recover a custom setting. Compare each setup empty and loaded on the same route. A setup that reduces wheel lift can still increase tread overlap.
 
 If detection fails, check the body orientation and separate the tires in Object Manager. A fused wheel, covered arch or extra axle can obscure the openings. Adjust wheelbase and track manually in Frame if needed. Check actual tire clearance in game.
 

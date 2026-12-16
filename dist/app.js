@@ -103,12 +103,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.26.0'),fetch('./collision/workspace.html?v=0.26.0')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.26.1'),fetch('./collision/workspace.html?v=0.26.1')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.26.0'
+ css.href='./collision/web/style.css?v=0.26.1'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -162,7 +162,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.26.0')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.26.1')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -185,6 +185,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(data.proposal)startOutline(data.proposal)
  if(data.approved){state.settings.fit[panelAction.part]=data.approved;trace=null}
  tireSpec=data.tires
+ if(!data.assembly&&tireSpec&&state.settings.tireFit)state.settings.tireStop??=tireSpec.limit
  if(data.assembly){
   if(objectAction)dialog.close()
   beforeFit=extra.frameChange||hingeMode?null:structuredClone({parts:state.parts,settings:state.settings})
@@ -314,7 +315,41 @@ function render(){
   if(Math.abs(x)>150){render();return status('Axle shift limited to 150 cm.')}
   s.AxleShift=x;run()
  })
- ;['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>{s[k]=v[0];if(i<3||k==='WheelTravel'||k==='MaxSteeringAngle')run()}))
+ const linked=document.createElement('input')
+ linked.type='checkbox';linked.checked=s.rearDamping==null
+ linked.onchange=()=>{
+  if(linked.checked)delete s.rearDamping
+  else s.rearDamping=s.ShockAbsorption??100
+  run()
+ }
+ function percent(k,t){
+  numbers(t+' (%)',[s[k]??100],([v])=>{
+   if(v<1||v>400){render();return status('Use 1 to 400 percent for '+t)}
+   s[k]=v;run()
+  })
+ }
+ function suspension(preset){
+  checkpoint()
+  s.SpringStrength=preset.SpringStrength??100
+  s.ShockAbsorption=preset.ShockAbsorption??100
+  if(preset.rearDamping==null)delete s.rearDamping
+  else s.rearDamping=preset.rearDamping
+  run()
+ }
+ if(tireSpec?.extraDamping){
+  label('Spring / damping presets (%) · Each links both axles.')
+  button(controls,'Extra damping · 100/135',()=>suspension(tireSpec.extraDamping))
+  button(controls,'Firm springs · 120/80',()=>suspension(tireSpec.firmSprings))
+ }
+ button(controls,'Stock springs + damping',()=>suspension({}))
+ percent('SpringStrength','Spring strength')
+ percent('ShockAbsorption','Front damping')
+ label('Link rear damping').prepend(linked)
+ if(!linked.checked)percent('rearDamping','Rear damping')
+ ;['Wheelbase','Track','Height','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>{
+  if(k==='WheelTravel'&&(v[0]<1||v[0]>400)){render();return status('Use 1 to 400 percent for wheel travel')}
+  s[k]=v[0];if(i<3||k==='WheelTravel'||k==='MaxSteeringAngle')run()
+ }))
  }
  if(assets.stock)controls.append(stockButton)
  if(!assets.stock||state.settings.sockets)checkpoint()
@@ -341,7 +376,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.26.0')
+ const w=new Worker('./worker.js?v=0.26.1')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

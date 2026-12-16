@@ -61,6 +61,38 @@ def test_workspace(stock,model=None):
             a=Studio(root,files,stock.parent)
             root.update()
             test_dispatch(files,a.orig['DoorTrunk'])
+            from standalone import tune
+            from Handling import wheel_templates, property_list
+            from mesh import export_bytes, unpack
+            from tire_fit import FIRM_SPRINGS, EXTRA_DAMPING
+            def suspension():
+                car = package(files, 'CAR_Hamster')[1]
+                tune(car, a.settings())
+                values = {}
+                for corner, label in wheel_templates(car).items():
+                    data = export_bytes(car, label)
+                    fields = property_list(car, data)[0]
+                    values[corner] = tuple(round(unpack('f', data, fields[k].value)[0], 3)
+                                           for k in ('SpringStrength', 'ShockAbsorption'))
+                return values
+            original = suspension()
+            a.set_suspension(EXTRA_DAMPING)
+            assert set(suspension().values()) == {(150., 9.45)}
+            a.set_suspension(FIRM_SPRINGS)
+            assert set(suspension().values()) == {(180., 5.6)}
+            a.link_damping.set(False)
+            a.link_shocks()
+            a.set(a.rear_damping, 50)
+            a.update()
+            split = suspension()
+            assert split['FL'] == split['FR'] == (180., 5.6)
+            assert split['RL'] == split['RR'] == (180., 3.5)
+            a.set_suspension({})
+            assert suspension() == original
+            a.project_step(False)
+            assert suspension() == split
+            a.project_step(True)
+            assert suspension() == original
             for base in BASES:
                 a.vehicle_base.set(base);a.change_vehicle_base()
                 assert a.settings()['vehicleBase']==base and a.generated['Body']

@@ -371,7 +371,7 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
         edit['tire']=[round(tires['radius'],2),round(tires['half']*2,2),2]
     edit.setdefault('tire',[39,24,2])
     actual=box(edit)
-    tune=tuple((vehicle or {}).get(k,0) for k in ('Wheelbase','Track','Height','AxleShift','tireFit','MaxSteeringAngle','WheelTravel'))
+    tune=tuple((vehicle or {}).get(k,0) for k in ('Wheelbase','Track','Height','AxleShift','tireFit','tireStop','MaxSteeringAngle','WheelTravel'))
     if cache.get('template')!=(edit,engine):
         cache['factory']=fit_clearance(files,edit,hood,body,engine)
         cache['template']=(deepcopy(edit),engine)

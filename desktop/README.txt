@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.1   |   Windows   |   Experimental
 
 ## Wheel arches
 
@@ -12,11 +12,30 @@ With estimates enabled, the fitter adjusts the vehicle's tire scale and
 compression limit. It does not change the shared tire items. Under Tune,
 Restore stock tire size and limit clears both overrides.
 
-Enable Live tire clearance in Frame or Tune. Drag Steering and Compression
-or use Left and Right for both steering locks at full compression. Red marks
+Enable Live tire clearance in Frame or Tune. Drag Steering and move the
+suspension slider below zero to inspect droop or above zero for compression.
+Use Left and Right for both steering locks at full compression. Red marks
 indicate possible contact with the fixed body. The preview uses the largest
 stock tire dimensions, a cylinder and an estimated resting height. It excludes
 moving panels and cannot read tires installed in a save. Check the fit in game.
+
+## Suspension tuning
+
+In Tune, clear Link rear damping to set a separate rear percentage. Linking
+again uses Front damping for all four wheels. Choose Extra damping for
+stock springs and 135% damping or Firm springs for 120% springs and 80%
+damping. Stock resets springs and dampers to 100%. All three presets link
+the axles. They preserve wheel travel, axle positions and tire dimensions.
+Use Undo to recover custom settings after trying a preset.
+
+Both presets are optional. Firm springs reduced lift on the test sedan but increased
+tread overlap on ramp entry. Compare your vehicle empty and loaded on the
+same route. The live preview checks geometry and cannot predict traction.
+
+The editor stores the upper hub limit when you fit an arch. Increasing wheel
+travel no longer raises that ceiling. Refit after changing the wheel mounts,
+shell or steering range. Older fitted projects use their current limit until
+you fit again.
 
 ## Version 0.25.0
 Product manual (PDF)

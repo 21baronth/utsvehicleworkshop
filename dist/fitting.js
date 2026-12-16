@@ -11,7 +11,7 @@ function wheelMarkers(s){
  box.type='checkbox';box.checked=liveTires
  box.onchange=()=>{liveTires=box.checked;render()}
  label('Live tire clearance').prepend(box)
- label((s.tireFit?'Fitted':'Stock')+' · R '+fmt(spec.radius)+' × '+fmt(spec.half*2)+' cm wide · hub Z '+fmt(spec.rest)+'–'+fmt(spec.limit)+' cm')
+ label((s.tireFit?'Fitted':'Stock')+' · R '+fmt(spec.radius)+' × '+fmt(spec.half*2)+' cm wide · hub Z '+[spec.droop,spec.rest,spec.limit].map(fmt).join(' / ')+' cm (droop / rest / stop)')
  function guides(pose){
   markers=markers.filter(m=>!m[4])
   for(const k of ['FL','FR','RL','RR']){
@@ -30,18 +30,20 @@ function wheelMarkers(s){
    return w
   }
   const steer=slide('Steering',-100,tireTurn,v=>tireTurn=v)
-  const bump=slide('Compression',0,tireLoad,v=>tireLoad=v)
+  const bump=slide('Droop / compression',-100,tireLoad,v=>tireLoad=v)
   const row=document.createElement('div')
   row.style.display='flex';row.style.gap='6px'
   controls.append(row)
   for(const [name,value] of [['Left lock',-100],['Reset',0],['Right lock',100]]){
    button(row,name,()=>{steer.value=tireTurn=value;bump.value=tireLoad=value?100:0;request()})
   }
+  button(row,'Droop',()=>{steer.value=tireTurn=0;bump.value=tireLoad=-100;request()})
+  const loadLabel=()=>Math.abs(tireLoad)+'% '+(tireLoad<0?'droop':'compression')
   const out=label('');out.id='tireReadout'
   function request(){
    const id=++poseRequest
    clearTimeout(poseTimer)
-   out.textContent=fmt(spec.angle*tireTurn/100)+'° · '+tireLoad+'% compression · checking…'
+   out.textContent=fmt(spec.angle*tireTurn/100)+'° · '+loadLabel()+' · checking…'
    poseTimer=setTimeout(()=>{
     if(worker&&id===poseRequest&&out.isConnected)worker.postMessage({cutId:'tires-'+id,previewCut:{tirePose:[tireTurn,tireLoad]}})
    },36)
@@ -50,13 +52,13 @@ function wheelMarkers(s){
    if(data.error){out.textContent=data.error;return}
    const p=data.highlight
    guides(p)
-   out.textContent=fmt(p.angle)+'° · '+tireLoad+'% compression · Z '+fmt(p.z)+' cm · '+(p.hits.length?'Check clearance · '+p.hits.join(' '):'No fixed body contact at this pose')
+   out.textContent=fmt(p.angle)+'° · '+loadLabel()+' · Z '+fmt(p.z)+' cm · '+(p.hits.length?'Check clearance · '+p.hits.join(' '):'No fixed body contact at this pose')
    out.style.color=p.hits.length?'#ff8668':'#71e6cb'
    draw()
   }
   request()
  }
- if(tab===3&&s.tireFit)button(controls,'Restore stock tire size and limit',()=>{delete s.tireFit;run()})
+ if(tab===3&&s.tireFit)button(controls,'Restore stock tire size and limit',()=>{delete s.tireFit;delete s.tireStop;run()})
 }
 function receiveTires(data){
  if(data.cutId==='tires-'+poseRequest)$('#tireReadout')?.receive(data)

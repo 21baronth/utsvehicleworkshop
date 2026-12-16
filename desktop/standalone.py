@@ -211,7 +211,12 @@ def tune(p,settings):
     for corner,name in wheel_templates(p).items():
         d=export_bytes(p,name);tags=property_list(p,d)[0]
         for k in ('SpringStrength','ShockAbsorption','BrakePressure','MaxSteeringAngle','WheelTravel'):
-            factor=settings.get(k,100)/100
+            setting=settings.get(k,100)
+            if k=='ShockAbsorption' and corner.startswith('R') and settings.get('rearDamping') is not None:
+                setting=settings['rearDamping']
+            if type(setting) not in (int,float) or not 1<=setting<=400:
+                raise ValueError('Use 1 to 400 percent for '+k)
+            factor=setting/100
             if factor==1 or k not in tags:continue
             t=tags[k];assert t.kind=='FloatProperty'
             struct.pack_into('<f',d,t.value,unpack('f',d,t.value)[0]*factor)

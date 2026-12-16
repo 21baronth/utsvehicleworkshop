@@ -30,6 +30,12 @@ def measure(assets, car):
                 scale=round(scale,6),limit=limit,angle=angle,travel=travel)
 
 
+# Percentages of the stock templates. Applying a preset is explicit so
+# loading or refitting an existing project cannot overwrite manual tuning.
+FIRM_SPRINGS=dict(SpringStrength=120,ShockAbsorption=80)
+EXTRA_DAMPING=dict(SpringStrength=100,ShockAbsorption=135)
+
+
 def specification(files,s):
     """One source of dimensions for preview, housing generation and export."""
     from wheel_arch import stock_mounts
@@ -45,11 +51,27 @@ def specification(files,s):
     rest=centers['FL'][2]+SAG
     travel=stock['travel']*s.get('WheelTravel',100)/100
     limit=min(stock['limit'],rest+travel) if s.get('tireFit') else stock['limit']
+    # The fit checked an absolute arch ceiling. Moving the mounts or
+    # lengthening travel later must never raise that ceiling.
+    saved=s.get('tireStop')
+    if s.get('tireFit') and saved is not None:
+        if type(saved) not in (float,int) or not 0<saved<=stock['limit']+.001:
+            raise ValueError('Invalid fitted wheel stop. Restore stock tires or refit the arches.')
+        limit=min(limit,saved)
     if s.get('tireFit') and limit<=rest:
         raise ValueError('Wheel height leaves no suspension travel. Lower the wheels or refit the arches.')
-    return dict(centers=centers,radius=stock['radius']*scale,half=stock['half']*scale,
-                scale=scale,stock=stock['scale'],rest=min(rest,limit),limit=limit,
+    return dict(centers=centers,firmSprings=FIRM_SPRINGS.copy(),extraDamping=EXTRA_DAMPING.copy(),
+                radius=stock['radius']*scale,half=stock['half']*scale,
+                scale=scale,stock=stock['scale'],droop=centers['FL'][2]-travel,
+                rest=min(rest,limit),limit=limit,
                 angle=min(100,stock['angle']*s.get('MaxSteeringAngle',100)/100),travel=travel)
+
+
+def fitted_stop(files,settings,height):
+    """Remember the body-space ceiling from this fit, ignoring a previous fit."""
+    from wheel_arch import stock_mounts
+    travel=files.tires['travel']*settings.get('WheelTravel',100)/100
+    return round(min(files.tires['limit'],stock_mounts(files)['FL'][2]+height+SAG+travel),4)
 
 
 def apply(car,settings,files):
@@ -158,7 +180,7 @@ def solve(tris,pair,files,s,keep_track=False):
                     for tri in candidates[k]:
                         if min(tri[0][2],tri[1][2],tri[2][2])>stop+r+2:continue
                         lo,hi=interval(tri,x,y,c,sn,r+1.5,half+1.5)
-                        if hi<floor-spec['travel']-10:continue
+                        if hi<floor-2*spec['travel']-SAG:continue
                         stop=min(stop,lo)
                         if stop<floor:break
                     if stop<floor:break
@@ -183,7 +205,8 @@ def preview(source,steering,compression):
     """Only the small per-corner triangle sets are touched while dragging."""
     spec,by_corner=source
     angle=max(-1,min(1,steering/100))*spec['angle']
-    z=spec['rest']+(spec['limit']-spec['rest'])*max(0,min(1,compression/100))
+    target=spec['droop'] if compression<0 else spec['limit']
+    z=spec['rest']+(target-spec['rest'])*min(1,abs(compression)/100)
     tires=[]
     hits=[]
     for k in CORNERS:
@@ -204,5 +227,5 @@ def preview(source,steering,compression):
 
 
 def summary(spec):
-    return 'Tire R %.1f × %.1f cm wide · hub Z %.1f–%.1f cm'%(
-        spec['radius'],2*spec['half'],spec['rest'],spec['limit'])
+    return 'Tire R %.1f × %.1f cm wide · hub Z %.1f / %.1f / %.1f cm (droop / rest / stop)'%(
+        spec['radius'],2*spec['half'],spec['droop'],spec['rest'],spec['limit'])
