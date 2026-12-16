@@ -2,7 +2,7 @@
 
 A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
 
-[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf)
+[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf)
 
 ![The Sierra in the Workshop with its doors, tailgate and bedbox lid open](docs/sierra-move.png)
 
@@ -35,13 +35,19 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.0) for the Windows editor or the self-hosted web edition. The illustrated PDFs cover version 0.26.4. The 70-page product manual explains the controls in both editions. The 91-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+[Download version 0.27.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.0) for the Windows editor or the self-hosted web edition. The 79-page product manual explains the controls in both editions. The 102-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
 
-For trunk lining and cargo, see [manual pages 61-69](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=61) for floor reuse, rear wall options and support boxes. [Test cargo on page 65](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=65) explains the dimensions and offsets. [Page 67](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=67) covers the warning messages.
+| 0.27.0 topic | Product manual | Illustrated guide |
+| --- | --- | --- |
+| Material Manager | [Import maps, assign finishes and check UVs, pp. 70–73](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=70) | [Give the Sierra a two-tone finish, pp. 92–96](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=92) |
+| Automatic collision | [Check orientation and rebuild a profile, pp. 74–76](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=74) | [Inspect the body and moving panels, pp. 97–98](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=97) |
+| Rear engine covers | [Choose the surface and check hinge travel, pp. 77–78](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=77) | [Cut a bus cover and test it after reloading, pp. 99–102](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=99) |
 
-Follow [the Sierra bed and tailgate walkthrough on pages 81-85](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf#page=81), then [try the same can upright and on its side on pages 86-88](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf#page=86). [Pages 89-91](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf#page=89) show the in-game drive, reload and upright can test.
+For trunk lining and cargo, see [manual pages 61-69](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=61) for floor reuse, rear wall options and support boxes. [Test cargo on page 65](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=65) explains the dimensions and offsets. [Page 67](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=67) covers the warning messages.
 
-For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.4.pdf#page=74) before changing offsets.
+Follow [the Sierra bed and tailgate walkthrough on pages 81-85](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=81), then [try the same can upright and on its side on pages 86-88](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=86). [Pages 89-91](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=89) show the in-game drive, reload and upright can test.
+
+For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=74) before changing offsets.
 
 ## Workspace
 
