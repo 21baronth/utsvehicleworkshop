@@ -2,7 +2,7 @@
 
 A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
 
-[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Illustrated guide](dist/Vehicle-Workshop-Guide-0.24.0.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.25.0.pdf)
+[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf)
 
 ![The Sierra in the Workshop with its doors, tailgate and bedbox lid open](docs/sierra-move.png)
 
@@ -17,7 +17,9 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-[Download version 0.26.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.0) for the Windows editor or the self-hosted web edition. The product manual covers both editions. The illustrated 0.24.0 guide follows a complete Sierra pickup build.
+[Download version 0.26.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.0) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+
+For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=74) before changing offsets.
 
 ## Workspace
 
