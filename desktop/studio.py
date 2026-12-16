@@ -202,9 +202,13 @@ class Studio(App):
     def __init__(self,r,files,paks=PAKS):
         self.paks=paks
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
+        self.socket_center=None
+        self.socket_focus=None
+        self.right_orbit=False
+        self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.1")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -250,8 +254,13 @@ class Studio(App):
         self.omit_point=ttk.Button(b,text='Omit this point',command=lambda:self.guard(
             lambda:self.include_points([self.socket.get()],False)))
         self.omit_point.pack(fill='x')
-        self.socket_view=ttk.Button(b,text='Cabin view',command=self.toggle_socket_view)
-        self.socket_view.pack(fill='x')
+        row=ttk.Frame(b);row.pack(fill='x')
+        self.socket_views={}
+        for mode,title in [('seat','Cabin view'),('exterior','Exterior view'),('orbit','Orbit point')]:
+            parent=b if mode=='orbit' else row
+            control=ttk.Button(parent,text=title,command=lambda key=mode:self.socket_camera(key))
+            control.pack(side='top' if parent is b else 'left',fill='x',expand=True)
+            self.socket_views[mode]=control
         button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
         button(b,'Auto-place all enabled points',lambda:self.auto_place(True))
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
@@ -439,9 +448,9 @@ class Studio(App):
         cv.bind('<Leave>',self.clear_hover)
         cv.bind('<Button-1>',self.trace_click)
         cv.bind('<B1-Motion>',self.trace_move)
-        cv.bind('<Button-3>',lambda e:self.pan_start(e) if self.trace is not None else self.pick(e))
-        cv.bind('<B3-Motion>',lambda e:self.drag(e) if self.trace is not None else self.move_marker(e))
-        cv.bind('<ButtonRelease-3>',lambda event:self.draw() if self.trace is not None else self.finish_socket() if self.tabs.index('current')==1 else self.refresh())
+        cv.bind('<Button-3>',self.right_press)
+        cv.bind('<B3-Motion>',lambda e:self.drag(e) if self.right_orbit else self.move_marker(e))
+        cv.bind('<ButtonRelease-3>',self.right_release)
         cv.bind('<ButtonRelease-1>',self.axis_finish)
         self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
         self.tabs.update_idletasks()
@@ -638,11 +647,35 @@ class Studio(App):
                     self.scene[i]=(col,tuple(tuple(x+y for x,y in zip(rotated(sub(v,pivot),r),pivot)) for v in face))
         self.draw(fast)
     def change_tab(self,event):
+        if self.tabs.index('current')!=1:self.end_socket_orbit()
         self.scroll.yview_moveto(0)
         self.stop_play()
         self.trace=None
         self.refresh()
         if self.tabs.index('current')==1:self.socket_read()
+    def right_press(self,event):
+        sockets=self.tabs.index('current')==1
+        self.right_orbit=self.trace is not None or sockets and self.cabin_view
+        if self.right_orbit:
+            if sockets:self.socket_camera('orbit')
+            self.pan_start(event)
+            return
+        self.pick(event)
+        if sockets and self.marker is None and self.socket_center is not None:
+            self.right_orbit=True
+            self.pan_start(event)
+    def right_release(self,event):
+        if self.right_orbit:
+            self.right_orbit=False
+            self.draw()
+        elif self.tabs.index('current')==1:
+            if self.marker is not None:self.finish_socket()
+        else:self.refresh()
+        self.marker=None
+    def socket_visible(self,name):
+        if name in self.off_mounts:return False
+        if self.socket_center is not None:return name==self.socket.get()
+        return self.socket.get() not in placement.CABIN or not name.startswith('socDoor')
     def pick(self,event):
         tab=self.tabs.index('current')
         self.marker=None
@@ -652,14 +685,17 @@ class Studio(App):
             self.marker=(event.x,event.y,key,self.positions[key][:])
             return
         if tab not in (1,2):return
-        points={k:v for k,v in self.positions.items() if k not in self.off_mounts} if tab==1 else {} if 'Body' in self.collisionParts else {i:b[0] for i,b in enumerate(self.collision)}
+        points={k:v for k,v in self.positions.items() if self.socket_visible(k)} if tab==1 else {} if 'Body' in self.collisionParts else {i:b[0] for i,b in enumerate(self.collision)}
         def dist(k):
             x,y,_=self.project(points[k])
             return math.hypot(event.x-x,event.y-y)
         if not points:return
         k=min(points,key=dist)
         if dist(k)>25:return
-        if tab==1:self.socket.set(k);self.socket_read()
+        if tab==1:
+            if k!=self.socket.get():
+                self.socket.set(k);self.socket_read()
+                if self.cabin_view:return
         else:self.box.current(k);self.box_read()
         self.marker=(event.x,event.y,k,points[k][:])
     def move_marker(self,event):
@@ -1258,6 +1294,7 @@ class Studio(App):
         self.tire_fit=None
         self.tire_stop=None
         self.show_tires.set(False);self.tire_steer.set(0);self.tire_bump.set(0)
+        self.end_socket_orbit()
         self.cabin_view=False
         self.set(self.tune['AxleShift'],0)
         self.rear_value(None)
@@ -1414,9 +1451,30 @@ class Studio(App):
         self.socket_apply()
         self.socket.current((self.socket.current()+delta)%len(self.socket['values']))
         self.socket_read()
-    def toggle_socket_view(self):
-        self.cabin_view=not self.cabin_view
-        self.socket_read(False)
+    def end_socket_orbit(self):
+        if self.socket_center is None:return
+        self.angle,self.pitch,self.zoom,self.pan_x,self.pan_y=self.socket_previous
+        self.socket_center=None
+    def focus_socket(self):
+        k=self.socket.get()
+        if self.socket_center is None:
+            self.socket_previous=(self.angle,self.pitch,self.zoom,getattr(self,'pan_x',0),getattr(self,'pan_y',0))
+            if k in placement.CABIN:self.angle,self.pitch=-.3,.18
+            self.zoom=2.6
+        # Keep the pivot fixed while the marker moves. Recenter only on request or a new point.
+        self.socket_center=tuple(self.positions[k])
+        self.pan_x=self.pan_y=0
+    def socket_camera(self,mode):
+        if mode=='orbit':self.focus_socket()
+        else:self.end_socket_orbit()
+        self.cabin_view=mode=='seat'
+        self.socket_labels()
+        self.draw()
+    def socket_labels(self):
+        mode='orbit' if self.socket_center is not None else 'seat' if self.cabin_view else 'exterior'
+        for name,control in self.socket_views.items():
+            control.configure(style='Chosen.TButton' if mode==name else 'TButton')
+        self.socket_views['orbit'].configure(text='Recenter on point' if mode=='orbit' else 'Orbit point')
     def auto_place(self,all_points):
         s=self.settings()
         targets=placement.suggestions(self.files,self.initial,self.orig,self.groups,self.separated,self.parts,s,ANCHOR)
@@ -1432,9 +1490,13 @@ class Studio(App):
             options=[row[0] for row in self.socket_steps]
             if k in options:
                 i=options.index(k);_,title,tip,inside=self.socket_steps[i]
+                if inside:tip+=' Side doors hidden for interior placement.'
                 self.socket_tip.config(text=f'{i+1} / {len(options)}   {title}\n{tip}')
-                if automatic:self.cabin_view=inside
-                self.socket_view.config(text='Exterior view' if self.cabin_view else 'Cabin view')
+                if self.socket_center is not None:
+                    if k!=self.socket_focus:self.focus_socket()
+                elif automatic:self.cabin_view=inside
+                self.socket_focus=k
+                self.socket_labels()
         self.rot.configure(state='normal');self.set(self.rot,fmt(self.rotations.get(k,[])))
         if k not in BAY:self.rot.configure(state='disabled')
         if redraw:self.draw()
@@ -1718,6 +1780,7 @@ class Studio(App):
                         self.scene.append((color,tuple(tuple(x+y for x,y in zip(t[0],offset)) for t in tri)))
                 self.ranges[part]=range(first,len(self.scene))
             self.closed=self.scene
+            self.open_cabin=None
             self._view=(self.groups,self.image,deepcopy(view_key),self.guide.cget('text'))
         count=sum(map(len,self.generated.values()))+sum(map(len,self.custom_preview.values()))
         if 'Body' not in self.collisionParts:count+=len(self.collision)
@@ -1750,7 +1813,7 @@ class Studio(App):
             u=x+pt[0]*z;v=y+pt[1]*z
             c.create_oval(u-7,v-7,u+7,v+7,fill='#ffb552',outline='white',tags='pin')
             c.create_text(u,v-17,text=k,fill='white',tags='pin')
-        c.create_text(15,18,text='Seat view · Click to place at the current depth' if inside else 'Outside seat view · use Exterior view or enter XYZ',anchor='w',fill='#ffd085',tags='pin')
+        c.create_text(15,18,text='Click to place at current depth · Right-drag to orbit' if inside else 'Outside cabin view · Use Orbit point or enter XYZ',anchor='w',fill='#ffd085',tags='pin')
     def draw(self,fast=False):
         if self.tabs.index('current')==1 and getattr(self,'cabin_view',False) and hasattr(self,'groups'):
             return self.draw_socket_cabin()
@@ -1774,6 +1837,14 @@ class Studio(App):
         original=self.scene
         try:
             if self.highlight:self.scene=self.highlight
+            elif self.tabs.index('current')==1 and self.socket.get() in placement.CABIN:
+                # Reuse the filtered render layer until the closed scene changes.
+                # The original ranges still belong to collision, articulation and export.
+                if self.open_cabin is None:
+                    self.open_cabin=original[:self.reference_count]
+                    for part,indices in self.ranges.items():
+                        if part not in PARTS[1:5]:self.open_cabin.extend(original[indices.start:indices.stop])
+                self.scene=self.open_cabin
             super().draw(fast)
         finally:self.scene=original
         c=self.c;proj=self.project;tab=self.tabs.index('current')
@@ -1814,7 +1885,7 @@ class Studio(App):
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
             for name,v in self.positions.items():
-                if name in self.off_mounts:continue
+                if not self.socket_visible(name):continue
                 x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'
                 c.create_oval(x-4,y-4,x+4,y+4,fill=t)
                 if chosen:c.create_text(x,y-16,text=name,fill=t)

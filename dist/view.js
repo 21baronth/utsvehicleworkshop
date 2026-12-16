@@ -126,7 +126,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  const w=Math.ceil(W*scale),h=Math.ceil(H*scale)
  // A marker or control overlay can change without changing the projected vehicle.
  const geometry=source||highlight||scene
- const key=[geometry,W,H,s,panX,panY,yaw,pitch,viewInverted]
+ const key=[geometry,W,H,s,panX,panY,yaw,pitch,viewInverted,target===ctx&&socketOrbit?.center]
  if(tab===6)for(const k of Object.keys(motionSpec)){
   key.push(travel[k]||0)
   if(travel[k])key.push(...state.settings.sockets[motionSocket(k)])
@@ -171,22 +171,26 @@ if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
 ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);ctx.globalAlpha=1;ctx.setLineDash([])
 if(tab===1&&seatActive)return drawSeat(W,H)
 let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
-function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+viewSign()*s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
+const [cx,cy,cz]=socketOrbit?.center||[-30,0,98]
+function proj([x,y,z]){x-=cx;y-=cy;z-=cz;let t=x*b+y*a;return [W/2+panX+viewSign()*s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
 function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
 ctx.lineWidth=.65
 if(gridVisible)for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
 let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
 const poses=Object.fromEntries(Object.keys(motionSpec).map(k=>[k,hingeTransform(k)]))
 scheduleHighlight()
-if(!wire)solid(W,H,s,proj,poses)
-else for(const [,face,key] of scene)path(face.map(v=>proj(poses[key]?poses[key](v):v)),null,'#a0c4cd99')
+const geometry=socketGeometry(highlight||scene)
+if(!wire)solid(W,H,s,proj,poses,geometry)
+else for(const [,face,key] of socketGeometry(scene))path(face.map(v=>proj(poses[key]?poses[key](v):v)),null,'#a0c4cd99')
 if(typeof trace!=='undefined'&&trace){
  drawOutline(proj,path)
 }else if(typeof bodyCache!=='undefined'&&bodyCache){bodyCache=null;cutFaces=[];sampled.clear()}
-$('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag X, Y or Z to move the selected socket':'Drag to orbit | Shift drag to pan | Wheel to zoom'
+$('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag to orbit | Drag a marker or axis to move it':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 drawContacts(proj)
-projected=markers.map(([v,dim,selected,rotation,radius,tire])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
+projected=markers.map(([v,dim,selected,rotation,radius,tire],i)=>{
+ if(markers[i].hidden)return [NaN,NaN]
+ let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
  if(radius){
   const angle=(tire?.yaw||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle)
   if(tire?.contact.length){
@@ -212,7 +216,7 @@ drawAxes(proj)
 }
 let drag
 canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(tab===1&&seatActive)socketCamera('orbit');panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];if(!socketOrbit)zoom=1;draw()})
 $('#invertView').onclick=e=>{
  viewInverted=!viewInverted
  e.currentTarget.classList.toggle('active',viewInverted)

@@ -145,7 +145,9 @@ def cameras(app,parent):
     row=ttk.Frame(parent,padding=5);row.pack(side='bottom',fill='x')
     group=ttk.Frame(row);group.pack()
     def view(yaw,pitch):
-        app.angle=yaw;app.pitch=pitch;app.zoom=1;app.pan_x=app.pan_y=0;app.draw()
+        if app.tabs.index('current')==1 and app.cabin_view:app.socket_camera('orbit')
+        if app.socket_center is None:app.zoom=1
+        app.angle=yaw;app.pitch=pitch;app.pan_x=app.pan_y=0;app.draw()
     for title,yaw,pitch in [('3D',-.62,.33),('Side',0,0),('Front',-math.pi/2,0),('Top',0,math.pi/2)]:
         action(group,title,lambda a=yaw,b=pitch:view(a,b),width=6).pack(side='left',padx=2)
     app.view_inverted=tk.BooleanVar(value=False)

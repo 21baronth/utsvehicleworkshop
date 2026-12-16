@@ -1,5 +1,36 @@
 // The fixed-seat view uses the same projection and clipped triangles as Edit interior.
 let socketSteps=[],socketFocus=null,seatActive=false,seatCache=null,seatPending=false,seatTransform
+// The orbit center is a snapshot. Moving a pin must not move the camera with it.
+let socketOrbit=null,socketInside=false
+const openCabins=new WeakMap()
+function socketGeometry(source){
+ if(tab!==1||!socketInside)return source
+ if(!openCabins.has(source)){
+  const doors=new Set(parts.slice(1,5))
+  openCabins.set(source,source.filter(row=>!doors.has(row[2])))
+ }
+ return openCabins.get(source)
+}
+function endSocketOrbit(){
+ if(!socketOrbit)return
+ [yaw,pitch,zoom,panX,panY]=socketOrbit.previous
+ socketOrbit=null
+}
+function focusSocket(point){
+ if(!socketOrbit){
+  socketOrbit={previous:[yaw,pitch,zoom,panX,panY]}
+  if(socketInside){yaw=-.3;pitch=.18}
+  zoom=2.6
+ }
+ socketOrbit.center=point.slice()
+ panX=panY=0
+}
+function socketCamera(mode){
+ if(mode==='orbit')focusSocket(state.settings.sockets[socketFocus])
+ else endSocketOrbit()
+ seatActive=mode==='seat'
+ render()
+}
 let seatRevision=0
 const seatViews=new Map()
 function clearSeat(){seatRevision++;seatViews.clear();seatCache=null;seatPending=false;seatTransform=null}
@@ -59,7 +90,12 @@ function socketUI(s){
  const name=keys[selected]
  if(!name)return
  const [,title,tip,inside]=socketSteps.find(row=>row[0]===name)||[name,name,'Align the marker with the attachment.',false]
- if(socketFocus!==name){seatActive=inside;socketFocus=name}
+ socketInside=inside
+ if(socketFocus!==name){
+  if(socketOrbit)focusSocket(s.sockets[name])
+  else seatActive=inside
+  socketFocus=name
+ }
  const guide=document.createElement('div')
  guide.className='socketGuide'
  const h=document.createElement('strong')
@@ -72,7 +108,16 @@ function socketUI(s){
  const pair=document.createElement('div');pair.className='socketRow';controls.append(pair)
  button(pair,'Previous',()=>pick((selected+keys.length-1)%keys.length))
  button(pair,selected===keys.length-1?'Start over':'Next',()=>pick((selected+1)%keys.length),'active')
- button(controls,seatActive?'Exterior view':'Cabin view',()=>{seatActive=!seatActive;render()})
+ const views=document.createElement('div');views.className='socketRow';controls.append(views)
+ function cameraButton(parent,title,mode,active){
+  const b=button(parent,title,()=>socketCamera(mode),active?'active':'')
+  b.setAttribute('aria-pressed',String(active))
+ }
+ cameraButton(views,'Cabin view','seat',seatActive)
+ cameraButton(views,'Exterior view','exterior',!seatActive&&!socketOrbit)
+ cameraButton(controls,socketOrbit?'Recenter on point':'Orbit point','orbit',!!socketOrbit)
+ if(inside)label('Side doors hidden for interior placement.')
+ if(socketOrbit)label('Drag to orbit · Shift-drag to pan · Scroll to zoom. Drag the point or its axes to move it.')
  const auto=key=>{
   if(busy)return status('Wait for the preview first.')
   run(false,null,null,false,null,null,null,{placeSocket:key})
@@ -92,6 +137,8 @@ function socketUI(s){
  label('Auto-place estimates positions. Review the result or use Undo.')
  optionalPoints(s,name)
  markers=keys.map((k,i)=>[s.sockets[k],null,i===selected])
+ // Keep indices aligned with the step selector when omitting pins from picking.
+ markers.forEach((pin,i)=>{pin.hidden=i!==selected&&(!!socketOrbit||inside&&keys[i].startsWith('socDoor'))})
  const driverView=name==='socDriver'
  seatCache=seatViews.get(driverView)
  if(seatActive&&!seatCache&&!seatPending&&worker){
@@ -103,7 +150,7 @@ function receiveSeat(data){
  if(!seatPending||data.cutId!=='seatView-'+seatRevision)return
  const {driverView}=seatPending
  seatPending=false
- if(data.error){seatActive=false;status(data.error);render();return}
+ if(data.error){if(tab===1&&seatActive){seatActive=false;status(data.error);render()}return}
  const image=document.createElement('canvas')
  image.width=920;image.height=560
  const g=image.getContext('2d')
@@ -127,7 +174,7 @@ function drawSeat(w,h){
  const u=460+390*b/depth,v=280-390*(a*seatS+c*seatC)/depth
  if(depth>4)seatTransform={x,y,z,depth}
  const inside=depth>4&&u>=0&&u<=920&&v>=0&&v<=560
- $('.hint').textContent=inside?'Seat view · Click to place at current depth · Use XYZ for depth':'Outside seat view · Switch to Exterior view or enter XYZ'
+ $('.hint').textContent=inside?'Click to place at current depth · Right-drag to orbit':'Outside cabin view · Use Orbit point or enter XYZ'
  if(!inside)return
  ctx.save()
  ctx.translate(x+u*z,y+v*z)

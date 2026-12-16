@@ -517,7 +517,10 @@ function moveAxis(e){
 let moveStart
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
- if(tab===1&&seatActive)return placeSeat(e)
+ if(tab===1&&seatActive){
+  if(e.button!==2)return placeSeat(e)
+  socketCamera('orbit')
+ }
  canvas.setPointerCapture(e.pointerId)
  if(e.button===0&&!trace&&startAxis(e))return
  panMode=e.button===1||e.shiftKey

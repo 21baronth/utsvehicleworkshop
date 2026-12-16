@@ -35,9 +35,11 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.0) for the Windows editor or the self-hosted web edition. The 79-page product manual explains the controls in both editions. The 102-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+[Download version 0.27.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.1) for the Windows editor or the self-hosted web edition. The bundled PDFs cover 0.27.0. The 79-page product manual explains the controls in both editions. The 102-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
 
-| 0.27.0 topic | Product manual | Illustrated guide |
+In **Sockets**, choose **Orbit point** or right-drag from **Cabin view**. Drag to orbit, Shift-drag to pan and scroll to zoom. Drag an axis to position the mount, then choose **Recenter on point**. Separate side doors return when you select an exterior mount or leave Sockets. For doors fused to the body, separate them first with Object Manager or Fit.
+
+| Topic | Product manual | Illustrated guide |
 | --- | --- | --- |
 | Material Manager | [Import maps, assign finishes and check UVs, pp. 70–73](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=70) | [Give the Sierra a two-tone finish, pp. 92–96](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=92) |
 | Automatic collision | [Check orientation and rebuild a profile, pp. 74–76](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.0.pdf#page=74) | [Inspect the body and moving panels, pp. 97–98](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.0.pdf#page=97) |
@@ -61,7 +63,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 | Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |
-| Sockets | Place attachments one at a time with Previous and Next. Cabin points use the seat view. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
+| Sockets | Place attachments one at a time with Previous and Next. Use **Orbit point** to inspect a mount in 3D. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
 | Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
 | Tune | Adjust drivetrain, suspension, steering, braking, torque and mass. |
 

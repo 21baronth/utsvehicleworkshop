@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.1   |   Windows   |   Experimental
 
 ## Import and collision
 
@@ -128,7 +128,9 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Man
 
 Choose a vehicle base to fit a stock shell or keep your imported body. All bases use the Hamster runtime. After changing the frame, review the new Surface collision and any previous custom edits in Collision.
 Use Move to include or omit a hood or hatch. Refit hinge to open upward corrects an inverted trunk lid and previews the opening. Drop-down tailgate uses the bottom hinge.
-Use Previous and Next in Sockets to check each mount. Cabin points open the seat view. Auto-place estimates positions for one point or all enabled points.
+Use Previous and Next in Sockets to check each mount. Cabin points open the seat view. Select Orbit point or right-drag from Cabin view to inspect a mount in 3D. Drag to orbit, Shift-drag to pan and scroll to zoom. Drag an axis or right-drag the marker to move it. Recenter on point follows the edited position. Use Exterior view to return to the whole vehicle.
+The driver, steering wheel and cassette mounts hide separate side doors in every camera view. Switching to an exterior mount or leaving Sockets restores the doors. To hide a door built into the body mesh, separate it first in Object Manager or Fit.
+Auto-place estimates positions for one point or all enabled points.
 In Sockets, uncheck accessories under Optional points or choose Omit all holders. This removes their markers, skips them in guided and automatic placement and excludes their mounting points from the exported PAK. Your project keeps the positions for later. Restore individual points by checking them again. Geometry modeled into the body stays visible.
 Select Engine, Battery or Radiator in Edit engine bay. Use R to switch Move and Rotate. Arrows and Page Up/Down follow the axis hints. Shift multiplies the step by ten. Home reverts the selected part. Ctrl+Z and Ctrl+Y undo and redo inside the editor. Apply commits the edits.
 

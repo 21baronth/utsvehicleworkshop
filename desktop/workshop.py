@@ -60,8 +60,9 @@ class App:
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
         horizontal=view_sign(self)
         origin_x=w/2+getattr(self,"pan_x",0);origin_y=h/2+getattr(self,"pan_y",0)
+        center=getattr(self,'socket_center',None) or (-45,0,110)
         def project(p):
-            x,y,z=p;x+=45;z-=110;t=x*b+y*a
+            x,y,z=p;x-=center[0];y-=center[1];z-=center[2];t=x*b+y*a
             return origin_x+horizontal*s*(x*a-y*b),origin_y-s*(z*d+t*e),t*d-z*e
         self.project=project
         for i in range(-900,901,50) if not hasattr(self,'grid_visible') or self.grid_visible.get() else ():
@@ -72,7 +73,7 @@ class App:
         step=max(1,math.ceil(math.sqrt(w*h/(260000 if fast else 3200000))))
         width,height=(w+step-1)//step,(h+step-1)//step
         # Reuse the depth-tested layer for overlay-only redraws (sockets, tuning, cuts).
-        view=(w,h,step,self.zoom,self.angle,self.pitch,horizontal,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))
+        view=(w,h,step,center,self.zoom,self.angle,self.pitch,horizontal,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))
         if getattr(self,'_rendered_scene',None) is not self.scene or self._rendered_view!=view:
             pixels=render_pixels(self.scene,project,width,height,getattr(self,'reference_count',0),step)
             layer=tk.PhotoImage(master=c,data=png(pixels,width,height),format='png')
