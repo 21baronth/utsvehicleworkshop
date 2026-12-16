@@ -26,7 +26,12 @@ cabin_source=None
 bay_source=None
 bay_cache={}
 route_cache={}
+tire_source=None
 def preview_json(args):
+ global tire_source
+ if 'tirePose' in args:
+  if tire_source is None:tire_source=tire_fit.preview_source(files,*session.tire_inputs)
+  return json.dumps(tire_fit.preview(tire_source,*args['tirePose']))
  if 'seatView' in args:
   if cabin_source is None:raise ValueError('Wait for the body to load.')
   return json.dumps(placement.cabin_scene(files,*cabin_source,driver_view=args.get('driverView',False)))
@@ -46,7 +51,7 @@ def preview_json(args):
  path=[]
  return json.dumps(dict(scene=preview_cut(cut_body,path=path,**args),path=path))
 def run(state,build=False):
- global files,cut_body,cabin_source,bay_source,session,scene_id
+ global files,cut_body,cabin_source,bay_source,session,scene_id,tire_source
  car=state['car']
  if files is None:files=stock_assets(Path('paks')/STOCK)
  if session is None:
@@ -83,7 +88,7 @@ def run(state,build=False):
   note=manage_objects(obj,files,state['parts'],s,positions,action)
   result=dict(parts=state['parts'],settings=s,note=note)
  elif state.get('assemble'):
-  note=assemble(state['parts'],s,orig,files,ANCHOR,positions,state['assemble'],state.get('detect',True))
+  note=assemble(state['parts'],s,orig,files,ANCHOR,positions,state['assemble'],state.get('detect',True),state.get('archClearance',True))
   result=dict(parts=state['parts'],settings=s,note=note)
  change=state.get('frameChange')
  if change:
@@ -96,6 +101,11 @@ def run(state,build=False):
  if editing:
   preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
  groups,separated=prepare_geometry(obj,files,state["parts"],preview_settings)
+ if state.get('fitArches'):
+  if editing:raise ValueError('Finish the cut before fitting the arches.')
+  note=wheel_arch.fit_current(groups,files,state['parts'],s,state.get('archClearance',True))
+  groups,separated=prepare_geometry(obj,files,state['parts'],s)
+  result=dict(parts=state['parts'],settings=s,note=note)
  if change and change.get('base') or state.get('placeSocket'):
   targets=placement.suggestions(files,positions,orig,groups,separated,state['parts'],s,ANCHOR)
   if change and state['parts']:targets={k:v for k,v in targets.items() if k in BAY}
@@ -156,6 +166,8 @@ def run(state,build=False):
  if build:
   export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
   return '{}'
+ tire_source=None
+ obj.tire_inputs=(groups,orig,s)
  bay_cache.clear()
  bay_source=(*engine_bay.source(groups,orig,s),s)
  cabin_source=(groups.get("Body",orig["Body"]),cabin_layout(groups,s),s)
@@ -189,4 +201,4 @@ def run(state,build=False):
   auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
   custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
   for key in custom:auto.pop(key,None)
- return json.dumps(dict(steps=placement.steps(s,ANCHOR),custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR),custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

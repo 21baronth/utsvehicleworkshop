@@ -1,4 +1,22 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.25.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.0   |   Windows   |   Experimental
+
+## Wheel arches
+
+Auto Assemble uses matching arches when wheel groups are missing or uneven.
+In Frame, use Fit wheel arches on a fitted body to keep your panel work.
+Disable Estimate track and height if you have already tuned those values.
+Inspect the tire guides in Side view. Tune > Axle shift X moves both axles
+together. Positive values move them toward the nose. Undo assembly reverts.
+Stock wheel size is measured from the tire meshes in the original game PAK.
+With estimates enabled, the fitter adjusts the vehicle's tire scale and
+compression limit. It does not change the shared tire items. Under Tune,
+Restore stock tire size and limit clears both overrides.
+
+Enable Live tire clearance in Frame or Tune. Drag Steering and Compression
+or use Left and Right for both steering locks at full compression. Red marks
+indicate possible contact with the fixed body. The preview uses the largest
+stock tire dimensions, a cylinder and an estimated resting height. It excludes
+moving panels and cannot read tires installed in a save. Check the fit in game.
 
 ## Version 0.25.0
 Product manual (PDF)

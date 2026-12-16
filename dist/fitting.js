@@ -1,10 +1,84 @@
 let layouts,donors,trace=null,placement=null
 const hinges=['','socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor','socWindshield']
 const bayKeys=['socEngine','socAccum','socRadiator']
+let archClearance=true,tireSpec=null,liveTires=false,tireTurn=0,tireLoad=0
+let poseRequest=0,poseTimer
+function wheelMarkers(s){
+ if(!tireSpec)return
+ const spec=tireSpec
+ const fmt=n=>n.toFixed(1)
+ const box=document.createElement('input')
+ box.type='checkbox';box.checked=liveTires
+ box.onchange=()=>{liveTires=box.checked;render()}
+ label('Live tire clearance').prepend(box)
+ label((s.tireFit?'Fitted':'Stock')+' · R '+fmt(spec.radius)+' × '+fmt(spec.half*2)+' cm wide · hub Z '+fmt(spec.rest)+'–'+fmt(spec.limit)+' cm')
+ function guides(pose){
+  markers=markers.filter(m=>!m[4])
+  for(const k of ['FL','FR','RL','RR']){
+   const [x,y]=spec.centers[k]
+   const t=pose?.tires.find(p=>p.key===k)
+   markers.push([t?.center||[x,y,spec.rest],null,false,null,spec.radius,t&&{...t,half:spec.half}])
+  }
+ }
+ guides()
+ if(liveTires){
+  function slide(name,min,value,change){
+   const l=label(name),w=document.createElement('input')
+   w.type='range';w.min=min;w.max=100;w.step=1;w.value=value;w.setAttribute('aria-label',name)
+   w.oninput=()=>{change(+w.value);request()}
+   l.append(w)
+   return w
+  }
+  const steer=slide('Steering',-100,tireTurn,v=>tireTurn=v)
+  const bump=slide('Compression',0,tireLoad,v=>tireLoad=v)
+  const row=document.createElement('div')
+  row.style.display='flex';row.style.gap='6px'
+  controls.append(row)
+  for(const [name,value] of [['Left lock',-100],['Reset',0],['Right lock',100]]){
+   button(row,name,()=>{steer.value=tireTurn=value;bump.value=tireLoad=value?100:0;request()})
+  }
+  const out=label('');out.id='tireReadout'
+  function request(){
+   const id=++poseRequest
+   clearTimeout(poseTimer)
+   out.textContent=fmt(spec.angle*tireTurn/100)+'° · '+tireLoad+'% compression · checking…'
+   poseTimer=setTimeout(()=>{
+    if(worker&&id===poseRequest&&out.isConnected)worker.postMessage({cutId:'tires-'+id,previewCut:{tirePose:[tireTurn,tireLoad]}})
+   },36)
+  }
+  out.receive=data=>{
+   if(data.error){out.textContent=data.error;return}
+   const p=data.highlight
+   guides(p)
+   out.textContent=fmt(p.angle)+'° · '+tireLoad+'% compression · Z '+fmt(p.z)+' cm · '+(p.hits.length?'Check clearance · '+p.hits.join(' '):'No fixed body contact at this pose')
+   out.style.color=p.hits.length?'#ff8668':'#71e6cb'
+   draw()
+  }
+  request()
+ }
+ if(tab===3&&s.tireFit)button(controls,'Restore stock tire size and limit',()=>{delete s.tireFit;run()})
+}
+function receiveTires(data){
+ if(data.cutId==='tires-'+poseRequest)$('#tireReadout')?.receive(data)
+}
 function frameUI(s){
  layoutUI(s)
- assemblyUI()
  const stock=layouts.Hamster, keys=Object.keys(layouts)
+ if(state.parts.Body){
+  const box=document.createElement('input')
+  box.type='checkbox';box.checked=archClearance
+  box.onchange=()=>archClearance=box.checked
+  label('Estimate track and height').prepend(box)
+  button(controls,'Fit wheel arches',()=>{
+   if(busy)return status('Wait for the preview to finish.')
+   if(trace)return status('Apply or cancel the cut first.')
+   run(false,null,null,false,null,null,null,{fitArches:true})
+  },'gold')
+  label('With estimates enabled, fits stock tires and limits compression to clear the arches. Check both locks with Live tire clearance.')
+ }
+ markers=bayKeys.map(n=>[s.sockets[n],null,true])
+ wheelMarkers(s)
+ assemblyUI()
  label('Teal chassis is a fitting guide. Full build shows exported parts.')
  const shell=s.shell||[100,100]
  let dims=[stock.length*shell[0]/100,stock.width*shell[1]/100,stock.wheelbase+(s.Wheelbase||0),stock.track+(s.Track||0)]
@@ -18,8 +92,6 @@ function frameUI(s){
   render();run()
  })
  for(let [j,n] of bayKeys.entries())button(controls,['Engine','Battery','Radiator'][j]+' / move and rotate',()=>{tab=1;pick(socketKeys(s).indexOf(n))})
- markers=bayKeys.map(n=>[s.sockets[n],null,true])
- for(let sign of [-1,1])for(let side of [-1,1])markers.push([[-29.315+sign*dims[2]/2,side*dims[3]/2,45.18+(s.Height||0)],null,false])
  if(state.parts.Body?.objects)label('Split by Object Manager')
  else button(controls,s.named?'Named mesh split on / wheels omitted':'Split named parts / omit wheels',()=>{s.named=!s.named;render();run()})
  if(s.named)button(controls,s.align?'Wheel alignment on / disable':'Align to named wheel centers',()=>{s.align=!s.align;render();run()})

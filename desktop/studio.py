@@ -1,5 +1,7 @@
 import vehicle_collision as vc
 import placement
+import wheel_arch
+import tire_fit
 from standalone import *
 from motion import DETAIL,SWING,angle,swings
 from fitting import BAY,choices,fit_parts,chassis
@@ -80,7 +82,7 @@ import interior,engine_bay,fit_checks
 def prepare_geometry(obj,files,parts,s):
     """Retain one fitted model. Snapshot mutable editor controls, never the triangle arrays."""
     inputs=(parts,bool(obj.image and obj.texture_on.get()),
-            {k:s.get(k) for k in ('vehicleBase','fitSurface','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height')},
+            {k:s.get(k) for k in ('vehicleBase','fitSurface','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height','AxleShift')},
             {k:s['sockets'].get(k) for k in ANCHOR.values()})
     prev=getattr(obj,'_prepared',None)
     if prev and prev[0] is obj.orig and prev[1]==inputs and all(
@@ -102,7 +104,7 @@ def prepare_geometry(obj,files,parts,s):
 
 
 def scene_inputs(s):
-    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','interior','engineBay','fuelCap']
+    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','interior','engineBay','fuelCap']
     if s.get('engineBay'):keys+=['rotations']
     return {**{k:s.get(k) for k in keys},'mounts':{k:v for k,v in s.get('sockets',{}).items() if k in ANCHOR.values() or k=='socFuelCap' or k in BAY and s.get('engineBay')}}
 
@@ -183,7 +185,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.25.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -258,9 +260,9 @@ class Studio(App):
         label(c,'Gold = manual   /   Teal = automatic')
         self.drive=combo(d,['Default','AWD','FWD','RWD'],lambda:None)
         self.tune={}
-        for k,t in zip(['Wheelbase','Track','Height','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Spring strength (%)','Damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
+        for k,t in zip(['Wheelbase','Track','Height','AxleShift','SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'],['Wheelbase change (cm)','Track change (cm)','Wheel height change (cm)','Axle shift X (cm)','Spring strength (%)','Damping (%)','Wheel travel (%)','Brake pressure (%)','Steering angle (%)','Gear torque (%)','Gear speeds (%)','Mass override (%)']):
             row=ttk.Frame(d);row.pack(fill='x',pady=2);ttk.Label(row,text=t).pack(side='left')
-            w=ttk.Entry(row,width=8);w.pack(side='right');self.set(w,'0' if len(self.tune)<3 else '100');self.tune[k]=w
+            w=ttk.Entry(row,width=8);w.pack(side='right');self.set(w,'0' if len(self.tune)<4 else '100');self.tune[k]=w
         button(d,'Update wheel markers',self.refresh)
         label(d,'Standard UTS engine attachment.')
         label(e,'Permanent vehicle ID');self.uid=entry(e,'VW'+uuid.uuid4().hex[:10].upper())
@@ -283,6 +285,9 @@ class Studio(App):
         label(rig,'Wheelbase / track (cm)')
         self.spacing=entry(rig,'')
         button(rig,'Apply dimensions',self.apply_frame)
+        self.arch_clearance=tk.BooleanVar(value=True)
+        ttk.Checkbutton(rig,text='Estimate track and height',variable=self.arch_clearance).pack(anchor='w')
+        button(rig,'Fit wheel arches',self.fit_arch_form,'Build.TButton')
         label(rig,'Engine bay / three mounting points')
         self.bay=combo(rig,list(files.layouts),lambda:None)
         button(rig,'Load mounts into Sockets',self.apply_bay)
@@ -375,6 +380,7 @@ class Studio(App):
         self.undo_button.pack(fill='x')
         self.summary=ttk.Label(r,wraplength=730);self.summary.pack(anchor='w',padx=10)
         self.c=cv=tk.Canvas(r,bg='#21282e',highlightthickness=0);cv.pack(fill='both',expand=True)
+        self.tire_controls(rig,d)
         cv.bind('<Configure>',lambda ev:self.draw())
         self.trace_tools()
         cv.bind('<MouseWheel>',self.wheel)
@@ -390,6 +396,97 @@ class Studio(App):
         self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
         self.tabs.update_idletasks()
         self.reset()
+    def tire_controls(self,frame,tune):
+        self.show_tires=tk.BooleanVar()
+        self.tire_steer=tk.DoubleVar()
+        self.tire_bump=tk.DoubleVar()
+        self.tire_pose=self.tire_source=self.tire_job=None
+        for group in (frame,tune):
+            ttk.Checkbutton(group,text='Live tire clearance',variable=self.show_tires,
+                            command=self.refresh).pack(anchor='w')
+        self.tire_info=ttk.Label(tune,wraplength=280)
+        self.tire_info.pack(anchor='w')
+        ttk.Button(tune,text='Restore stock tire size and limit',
+                   command=lambda:self.guard(self.stock_tires)).pack(fill='x')
+        box=self.tire_box=ttk.Frame(self.c,padding=9)
+        self.tire_readout=ttk.Label(box,wraplength=300)
+        self.tire_readout.pack(anchor='w')
+        for text,var,start in [('Steering',self.tire_steer,-100),('Compression',self.tire_bump,0)]:
+            row=ttk.Frame(box);row.pack(fill='x')
+            ttk.Label(row,text=text,width=14).pack(side='left')
+            ttk.Scale(row,from_=start,to=100,variable=var,length=175,
+                      command=self.move_tires).pack(side='left',fill='x',expand=True)
+        row=ttk.Frame(box);row.pack(fill='x')
+        for title,turn,load in [('Left',-100,100),('Reset',0,0),('Right',100,100)]:
+            ttk.Button(row,text=title,command=lambda a=turn,b=load:self.tire_preset(a,b)).pack(side='left',expand=True,fill='x')
+        self.tire_result=ttk.Label(box)
+        self.tire_result.pack(anchor='w')
+
+    def stock_tires(self):
+        self.tire_fit=None
+        self.update()
+
+    def tire_preset(self,turn,load):
+        self.tire_steer.set(turn);self.tire_bump.set(load)
+        self.move_tires()
+
+    def move_tires(self,*_):
+        if self.tire_job is None:
+            self.tire_job=self.root.after(32,self.render_tires)
+
+    def render_tires(self,redraw=True):
+        if self.tire_job is not None:self.root.after_cancel(self.tire_job)
+        self.tire_job=None
+        if self.tire_source is None:return
+        pose=self.tire_pose=tire_fit.preview(self.tire_source,self.tire_steer.get(),self.tire_bump.get())
+        self.tire_readout.config(text='%.1f° steering  ·  %.0f%% compression  ·  Z %.1f cm'%(
+            pose['angle'],self.tire_bump.get(),pose['z']))
+        hits=pose['hits']
+        self.tire_result.config(text=('Check clearance · '+'  '.join(hits)) if hits else 'No fixed body contact at this pose',
+                                foreground='#ff8668' if hits else '#71e6cb')
+        if redraw:self.draw()
+
+    def sync_tires(self,tab,settings):
+        self.tire_pose=self.tire_source=None
+        self.tire_box.place_forget()
+        self.tire_spec=None
+        if tab not in (3,5) or not self.files.tires:return
+        self.tire_spec=tire_fit.specification(self.files,settings)
+        self.tire_info.config(text=tire_fit.summary(self.tire_spec))
+        if self.show_tires.get():
+            self.tire_source=tire_fit.preview_source(self.files,self.groups,self.orig,settings)
+            self.tire_box.place(x=12,y=12)
+            self.render_tires(False)
+
+    def draw_tires(self,tab):
+        spec=getattr(self,'tire_spec',None)
+        if not spec:return
+        c=self.c;proj=self.project
+        radius=spec['radius']
+        for i,k in enumerate(tire_fit.CORNERS):
+            cx,cy,_=spec['centers'][k]
+            z=spec['rest'];yaw=0;contact=[]
+            if self.tire_pose:
+                pose=self.tire_pose['tires'][i]
+                z=pose['center'][2];yaw=math.radians(pose['yaw']);contact=pose['contact']
+            col='#ff674d' if contact else '#71e6cb'
+            for face in contact:
+                c.create_polygon(*[proj(p)[:2] for p in face],fill=col,stipple='gray25',outline=col)
+            cs,sn=math.cos(yaw),math.sin(yaw)
+            rings=[]
+            for h in (-spec['half'],spec['half']) if self.tire_pose else (0,):
+                ring=[]
+                for a in range(49):
+                    u=radius*math.cos(a*math.pi/24)
+                    ring.append(proj((cx+cs*u-sn*h,cy+sn*u+cs*h,z+radius*math.sin(a*math.pi/24)))[:2])
+                c.create_line(*ring,fill=col,width=2 if contact else 1,dash=(4,3))
+                rings.append(ring)
+            if len(rings)==2:
+                for j in range(0,48,6):c.create_line(rings[0][j],rings[1][j],fill=col)
+            x,y,_=proj((cx,cy,z))
+            c.create_oval(x-4,y-4,x+4,y+4,fill=col,outline='#142630')
+            if tab==3:c.create_text(x,y-13,text=k,fill='white')
+
     def project_key(self,e):
         if self.trace is not None or not e.state&4 or e.widget.winfo_class() in ('TEntry','Text','Entry'):return
         if e.keysym.lower() in ('z','y'):
@@ -538,6 +635,7 @@ class Studio(App):
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
         self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision') if k in s}
+        self.tire_fit=s.get("tireFit")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
         self.collisionParts=s.get('collisionParts',{})
         self.detail.set('Surface')
@@ -545,7 +643,7 @@ class Studio(App):
         self.doors.current(s['doorCount'])
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         for k,v in self.hinge_modes.items():v.set(s.get(k,False))
-        for k in ('Wheelbase','Track'):self.set(self.tune[k],s[k])
+        for k in ('Wheelbase','Track','Height','AxleShift'):self.set(self.tune[k],s.get(k,0))
         stock=self.files.layouts['Hamster']
         self.set(self.span,fmt([stock[k]*v/100 for k,v in zip(('length','width'),self.shell)]))
         self.set(self.spacing,fmt([stock['wheelbase']+s['Wheelbase'],stock['track']+s['Track']]))
@@ -586,13 +684,14 @@ class Studio(App):
         self.update()
     def clear_assembly(self):
         self.previous=None;self.undo_button.configure(state='disabled')
-        self.summary.configure(text='Preserve uses shared coordinates. Smart fit estimates loose parts and engine mounts.')
+        self.summary.configure(text='Auto Assemble uses wheel groups or matching arches. Use Frame to refit the current shell.')
     def install_fit(self,parts,s):
+        self.tire_fit=s.get("tireFit")
         for k,v in self.hinge_modes.items():v.set(s.get(k,False))
         self.parts=parts;self.positions=s['sockets'];self.rotations=s['rotations'];self.fit=s['fit']
         self.named.set(s['named']);self.align.set(s['align']);self.detail.set(s['autoCollision'])
         base=self.files.layouts['Hamster']
-        for k in ('Wheelbase','Track'):self.set(self.tune[k],s[k])
+        for k in ('Wheelbase','Track','Height','AxleShift'):self.set(self.tune[k],s.get(k,0))
         self.set(self.spacing,fmt([base['wheelbase']+s['Wheelbase'],base['track']+s['Track']]))
         self.preview.current(0);self.isolate.set(False);self.trace=None
         self.select();self.socket_read();self.read_panel()
@@ -612,12 +711,26 @@ class Studio(App):
         self.previous=previous;self.undo_button.configure(state='normal')
         self.summary.configure(text=note)
 
+    def fit_arch_form(self):
+        if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
+        self.apply()
+        previous=deepcopy((self.parts,self.settings()))
+        parts,s=deepcopy(previous)
+        note=wheel_arch.fit_current(self.groups,self.files,parts,s,self.arch_clearance.get())
+        try:self.install_fit(parts,s)
+        except Exception:
+            self.install_fit(*previous)
+            raise
+        self.previous=previous;self.undo_button.configure(state='normal')
+        self.summary.configure(text=note+' · Check Side view. Undo assembly restores the previous fit.')
+        self.checkpoint()
+
     def assemble_parts(self):
         self.apply()
         previous=deepcopy((self.parts,self.settings()))
         parts,s=deepcopy(previous)
         mode=('Preserve','Smart')[self.assembly_mode.current()]
-        note=assemble(parts,s,self.orig,self.files,ANCHOR,self.initial,mode,self.detect.get())
+        note=assemble(parts,s,self.orig,self.files,ANCHOR,self.initial,mode,self.detect.get(),self.arch_clearance.get())
         try:self.install_fit(parts,s)
         except Exception:
             self.install_fit(*previous);raise
@@ -1057,7 +1170,10 @@ class Studio(App):
         self.project_past.clear();self.project_future.clear();self.current_edit=None
         self.vehicle_base.set('Hamster')
         self.placement_settings={}
+        self.tire_fit=None
+        self.show_tires.set(False);self.tire_steer.set(0);self.tire_bump.set(0)
         self.cabin_view=False
+        self.set(self.tune['AxleShift'],0)
         for v in self.enabled_panels.values():v.set(True)
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
@@ -1079,7 +1195,6 @@ class Studio(App):
         p=package(self.files,'CAR_'+names[self.car.get()].split('_')[2])[1]
         self.positions['socFuelCap']=fuel_mount(p)
         self.initial['socFuelCap']=self.positions['socFuelCap'][:]
-        self.wheels={k:read_vector(p,export_bytes(p,n),'RelativeLocation') for k,n in wheel_templates(p).items()}
         self.socket.configure(values=list(self.positions));self.socket.set('socDriver');self.part.current(0)
         self.select();self.socket_read();self.box_list(0);self.read_panel()
     def select(self):
@@ -1276,10 +1391,10 @@ class Studio(App):
 
     def settings(self):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
-        if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
-        if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
+        if any(not 1<=s[k]<=400 for k in list(s)[4:]):raise ValueError('Use 1 to 400 percent')
+        if any(abs(s[k])>150 for k in list(s)[:4]):raise ValueError('Wheel adjustments limited to 150 cm')
         s.update({k:v.get() for k,v in self.hinge_modes.items()})
-        return dict(s,**self.placement_settings,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,**self.placement_settings,tireFit=self.tire_fit,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1439,6 +1554,7 @@ class Studio(App):
         if 'Body' not in self.collisionParts:count+=len(self.collision)
         self.status.config(text='%s   /   %d triangles    ·    %d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.closed),len(self.parts),count))
         if notes:self.status.config(text='Move  /  '+'   ·   '.join(notes))
+        self.sync_tires(tab,settings)
         self.pose();self.checkpoint()
     def draw_socket_cabin(self):
         c=self.c;w=c.winfo_width();h=c.winfo_height()
@@ -1562,11 +1678,7 @@ class Studio(App):
                 for i in range(8):
                     for m in [1,2,4]:
                         if not i&m:c.create_line(*pts[i],*pts[i+m],fill='#ffac3b' if active else '#56aba2',width=3 if active else 1)
-        if tab==3:
-            try:s=self.settings()
-            except ValueError:return
-            for k,v in self.wheels.items():
-                x,y,_=proj(wheel(v,k,s));c.create_oval(x-12,y-12,x+12,y+12,outline='#ffd272',width=2);c.create_text(x,y,text=k,fill='white')
+        if tab in (3,5):self.draw_tires(tab)
         self.draw_axes(tab)
     def edit_engine_bay(self):
         if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
@@ -1599,6 +1711,7 @@ class Studio(App):
         self.current_edit=None;self.checkpoint()
     def load_state(self,obj):
         s=obj['settings']
+        self.tire_fit=s.get("tireFit")
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
         self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory') if k in s}
@@ -1621,7 +1734,7 @@ class Studio(App):
         self.set(self.span,fmt([stock[k]*self.shell[i]/100 for i,k in enumerate(('length','width'))]))
         self.set(self.spacing,fmt([stock['wheelbase']+s.get('Wheelbase',0),stock['track']+s.get('Track',0)]))
         self.positions=s['sockets'];self.positions.setdefault('socFuelCap',self.initial['socFuelCap'][:]);self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(int(s['active']))
-        for k,w in self.tune.items():self.set(w,s.get(k,0 if k in ('Wheelbase','Track','Height') else 100))
+        for k,w in self.tune.items():self.set(w,s.get(k,0 if k in ('Wheelbase','Track','Height','AxleShift') else 100))
         self.texture_on.set(obj.get('enabled',True));self.set_image(obj.get('texture',s['skin']))
         index=max(0,min(self.box.current(),len(self.collision)-1))
         self.select();self.socket_read();self.box_list(index);self.read_panel()

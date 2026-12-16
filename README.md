@@ -17,7 +17,7 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-[Download version 0.25.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.25.0) for the Windows editor or the self-hosted web edition. The product manual covers both editions. The illustrated 0.24.0 guide follows a complete Sierra pickup build.
+[Download version 0.26.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.0) for the Windows editor or the self-hosted web edition. The product manual covers both editions. The illustrated 0.24.0 guide follows a complete Sierra pickup build.
 
 ## Workspace
 
@@ -28,7 +28,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 | Tool | Purpose |
 | --- | --- |
 | Parts | Import OBJ, GLB, binary FBX or ZIP files. Adjust orientation, size, offsets and a shared texture. |
-| Frame | Set wheelbase, track, shell dimensions, door count and cabin layout. |
+| Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |
 | Sockets | Place attachments one at a time with Previous and Next. Cabin points use the seat view. Auto-place estimates one point or all enabled points. |
@@ -40,6 +40,14 @@ The **workshops** below the component list handle larger edits. Object Manager g
 ## Build workflow
 
 **Choose a base and assemble the model.** Seven stock layouts provide shells and mounting points. Imported models stay in the project when the base changes. All builds use the Hamster runtime template. Preserve keeps shared model coordinates. Smart fit estimates positions for loose pieces.
+
+**Center the wheels.** Auto Assemble uses named wheel groups first. When they are missing or uneven, it looks for two matching openings on both sides of the body. For an existing project, select **Frame → Fit wheel arches** to adjust the axles without moving the body or its hinges. Clear **Estimate track and height** to preserve those settings. Check the dashed tire outlines in **Side** view. **Tune → Axle shift X** moves both axles together, with positive values toward the nose.
+
+**Check tire clearance.** The workshop measures the largest radius and width across the original game’s tire meshes. With **Estimate track and height** enabled, fitting tries different track widths and tire scales through the steering range. It sets the upper hub limit on the exported vehicle. Existing builds keep their old settings until you refit them. **Tune → Restore stock tire size and limit** clears the custom tire scale and compression limit.
+
+Enable **Live tire clearance** in Frame or Tune. Drag Steering and Compression independently, or use the lock buttons to test full compression. Teal outlines show the estimated tire volume. Red outlines and highlighted faces flag possible contact with the fixed body, including hidden surfaces. The preview uses cylinders and estimates ride height. It cannot know which tire is mounted in a save, predict ground penetration under heavy loads, or check movable panels. Test the final vehicle in game.
+
+If detection fails, check the body orientation and separate the tires in Object Manager. A fused wheel, covered arch or extra axle can obscure the openings. Adjust wheelbase and track manually in Frame if needed. Check actual tire clearance in game.
 
 **Fit the moving parts.** Assign a door and its window to the same role in Object Manager. Use Fit when a panel shares continuous geometry with the body. If a trunk lid swings into the cargo space, use **Move → Refit hinge to open upward**. Choose **Drop-down tailgate** for a bottom hinge. Clear **Include hatch / tailgate** to omit the moving part.
 
@@ -78,6 +86,7 @@ python -m http.server 8080 --bind 127.0.0.1 --directory dist
 Run the preview and workspace checks from the same directory.
 
 ```powershell
+python tests/wheel_arch_test.py
 python tests/preview_reuse.py
 python tests/workspace_controls.py "C:\path\to\UnderTheSandREDUX-WindowsNoEditor.pak"
 ```

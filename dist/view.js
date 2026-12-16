@@ -177,7 +177,26 @@ if(typeof trace!=='undefined'&&trace){
 $('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag X, Y or Z to move the selected socket':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 drawContacts(proj)
-projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
+projected=markers.map(([v,dim,selected,rotation,radius,tire])=>{let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
+ if(radius){
+  const angle=(tire?.yaw||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle)
+  if(tire?.contact.length){
+   col='#ff674d'
+   for(const tri of tire.contact)path(tri.map(proj),'#ff674d35','#ff674dbb')
+  }
+  ctx.save();ctx.setLineDash([4,3]);ctx.lineWidth=tire?.contact.length?2:1.2
+  const rings=(tire?[-tire.half,tire.half]:[0]).map(h=>{
+   const ring=Array.from({length:49},(_,i)=>{
+    const a=i*Math.PI/24,u=radius*Math.cos(a)
+    return proj([v[0]+c*u-s*h,v[1]+s*u+c*h,v[2]+radius*Math.sin(a)])
+   })
+   path(ring,null,col)
+   return ring
+  })
+  ctx.setLineDash([])
+  if(tire)for(let i=0;i<48;i+=6)path([rings[0][i],rings[1][i]],null,col)
+  ctx.restore()
+ }
  if(dim){let points=Array.from({length:8},(_,i)=>proj(boxVertex(v,dim,i,rotation)));for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j))path([points[i],points[i+j]],null,col)}
  ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,selected?6:3,0,7);ctx.fill();return [x,y]})
 drawAxes(proj)

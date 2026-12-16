@@ -22,7 +22,12 @@ def strip(a,b,c,d):
 def axle(files,settings):
     layout=files.layouts['Hamster']
     x,y,z=layout['center']
-    return (x-(layout['wheelbase']+settings.get('Wheelbase',0))/2,y,
+    if getattr(files,'tires',None):
+        from tire_fit import specification
+        tire=specification(files,settings)
+        cx,cy,_=tire['centers']['RR']
+        return cx,y,tire['limit'],abs(cy),tire['radius']+2,tire['half']+2
+    return (x+settings.get('AxleShift',0)-(layout['wheelbase']+settings.get('Wheelbase',0))/2,y,
             z+settings.get('Height',0),(layout['track']+settings.get('Track',0))/2)
 
 def extensions(body,t,wheel):
@@ -53,9 +58,11 @@ def extensions(body,t,wheel):
                 for j in range(2):yield from strip(a[j],b[j],b[j+1],a[j+1])
     if wheel and t.get('wells',True):
         # Follow the rear axle and track adjustments, including an offset tub.
-        wx,wy,wz,track=wheel
-        radius=max(22,min(55,track*.56))
-        half_tire=max(9,min(20,track*.21))
+        wx,wy,wz,track=wheel[:4]
+        if len(wheel)>4:radius,half_tire=wheel[4:]
+        else:
+            radius=max(22,min(55,track*.56))
+            half_tire=max(9,min(20,track*.21))
         if wz+radius<=z:return
         reach=sqrt(max(0,radius**2-max(0,z-wz)**2))
         start,end=max(rear+1.5,wx-reach),min(front-1.5,wx+reach)

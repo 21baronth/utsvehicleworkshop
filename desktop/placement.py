@@ -113,6 +113,9 @@ def frame_change(files,s,parts,key,dims=None,base=False):
         else:raise ValueError('Reset traced panels before resizing the shell.')
     for v in s['sockets'].values():
         for j in range(2):v[j]*=size[j]/old[j]
+    if base or key!=s.get('frame','Hamster'):
+        s['AxleShift']=0
+        s.pop('tireFit',None)
     s.update(shell=size,frame=key,Wheelbase=delta[0],Track=delta[1],autoCollision='Surface',fitSurface=True)
     if base and not parts:
         for k,v in list(s.get('fit',{}).items()):

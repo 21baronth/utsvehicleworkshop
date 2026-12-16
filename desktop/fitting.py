@@ -455,7 +455,7 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         track=(y[1]+y[3]-y[0]-y[2])/2
         stock=files.layouts['Hamster']
         scale=[(stock['wheelbase']+s.get('Wheelbase',0))/wb,(stock['track']+s.get('Track',0))/track,1]
-        origin=[stock['center'][0],stock['center'][1],stock['center'][2]+s.get('Height',0)]
+        origin=[stock['center'][0]+s.get('AxleShift',0),stock['center'][1],stock['center'][2]+s.get('Height',0)]
         shift=[a-sum(b)*c/4 for a,b,c in zip(origin,(x,y,z),scale)]
         groups['Body']=transform(groups['Body'],scale,[0]*3,shift,rotate)
         for key in separated:
@@ -549,6 +549,7 @@ def chassis(files,s):
     stock=files.layouts['Hamster']
     cx,cy,cz=layout['center']
     x0,y0,z0=stock['center']
+    x0+=s.get('AxleShift',0)
     z0+=s.get('Height',0)
     half=layout['wheelbase']/2
     target=(stock['wheelbase']+s.get('Wheelbase',0))/2

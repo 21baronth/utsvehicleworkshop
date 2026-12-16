@@ -54,10 +54,14 @@ def stock_assets(path):
     from engine_bay import POWER
     from placement import GLASS_MODELS
     wind=set(GLASS_MODELS.values())
+    def tire_file(key):
+        return '/_ITEMS/Wheels/' in key and key.rsplit('/',1)[-1].startswith(('ITEM_WheelTire_','SM_Item_WheelTire_'))
     extras=wind|DONORS|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
-    data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and Path(k).stem in extras) or k in street_files)
-    result=Assets({k:v for k,v in data.items() if k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and (Path(k).stem in extras or tire_file(k))) or k in street_files)
+    import tire_fit
+    result=Assets({k:v for k,v in data.items() if not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    result.tires=tire_fit.measure(data,package(result,'CAR_Hamster')[1])
     result.library.update({k:v for k,v in data.items() if Path(k).stem in wind})
     result.caps={}
     for donor,label in CAP_MESHES.items():
@@ -225,7 +229,9 @@ def tune(p,settings):
         replace_export(p,name,d)
 def wheel(v,c,s):
     x,y,z=v
-    return x+s.get('Wheelbase',0)*(.5 if c[0]=='F' else -.5),y+s.get('Track',0)*(.5 if y>0 else -.5),z+s.get('Height',0)
+    shift=s.get('AxleShift',0)
+    if not -150<=shift<=150:raise ValueError('Axle shift limited to 150 cm')
+    return x+shift+s.get('Wheelbase',0)*(.5 if c[0]=='F' else -.5),y+s.get('Track',0)*(.5 if y>0 else -.5),z+s.get('Height',0)
 DOOR_SOCKETS=dict(DoorFrontLeft='socDoorLeft',DoorFrontRight='socDoorRight',
                   DoorRearLeft='socDoorLeft_Rear',DoorRearRight='socDoorRight_Rear')
 
@@ -409,6 +415,8 @@ def compile_car(files,car,uid,groups,settings):
                 door_sequence(p,disabled)
                 if lid:spawn_lid(p,lid_path)
             cassette=fit_cabin(p,layout,settings.get('cabin','stock'),edit)
+            import tire_fit
+            tire_fit.apply(p,settings,files)
             tune(p,settings)
             identify(p,uid)
         if label.startswith('SM_'):

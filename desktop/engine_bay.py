@@ -365,9 +365,13 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     edit.setdefault('mode',MODES[0])
     edit.setdefault('donor','Hamster')
     edit.setdefault('adaptive',True)
+    if 'tire' not in edit and getattr(files,'tires',None):
+        from tire_fit import specification
+        tires=specification(files,vehicle or {})
+        edit['tire']=[round(tires['radius'],2),round(tires['half']*2,2),2]
     edit.setdefault('tire',[39,24,2])
     actual=box(edit)
-    tune=tuple((vehicle or {}).get(k,0) for k in ('Wheelbase','Track','Height','MaxSteeringAngle','WheelTravel'))
+    tune=tuple((vehicle or {}).get(k,0) for k in ('Wheelbase','Track','Height','AxleShift','tireFit','MaxSteeringAngle','WheelTravel'))
     if cache.get('template')!=(edit,engine):
         cache['factory']=fit_clearance(files,edit,hood,body,engine)
         cache['template']=(deepcopy(edit),engine)
@@ -451,7 +455,7 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     if overlap:report+='\nPossible overlap · '+', '.join(overlap)
     if edit['adaptive'] and edit.get('wells',True):
         wheel=front_trim.sweep(files,vehicle or {},edit)
-        report+='\nSteering ±%g° · travel ±%g cm'%wheel[-2:]
+        report+='\nSteering ±%g° · compression %g cm'%wheel[-2:]
         peak=wheel[2]+wheel[4]+wheel[7]
         fender=sample(body,'Hood',[wheel[0]],[wheel[1]-wheel[3],wheel[1]+wheel[3]])
         if peak>min(fender.values(),default=actual[2][1]):

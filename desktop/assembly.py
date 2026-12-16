@@ -4,6 +4,7 @@ from math import isfinite
 from formats import model
 from workshop import bounds,orient
 from fitting import BAY
+import wheel_arch
 
 def center(box):
     return [(a+b)/2 for a,b in box]
@@ -80,7 +81,7 @@ def hinge(key,box,vertices=None,settings=None):
     inner=box[1][1 if key.endswith('Left') else 0]
     return [box[0][0 if key.startswith('DoorRear') and settings.get('rearHinges') else 1],inner+.42*(y-inner),z]
 
-def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
+def assemble(parts,s,orig,files,anchors,initial,mode,detect=True,arch_clearance=True):
     if 'Body' not in parts:raise ValueError('Import a body before Auto Assemble.')
     if mode not in ('Preserve','Smart'):raise ValueError('Unknown assembly mode')
     if any('outline' in v for v in s.get('fit',{}).values()):
@@ -118,18 +119,55 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
         track=(wheels[1][1]+wheels[3][1]-wheels[0][1]-wheels[2][1])*scale/2
         if not (.27*length*scale<wb<length*scale and .35*width*scale<track<1.6*width*scale):
             wheels=[]
+    # A spare grouped with road wheels can distort an entire axle's bounds.
+    suspect=wheels and max(c[2] for c in wheels)-min(c[2] for c in wheels)>.035*length
     if wheels:
         origin=[sum(c)/4 for c in zip(*wheels)]
+    else:
+        origin=center(body)
+        target[:2]=[0,0]
+        target[2]=mesh_box(orig['Body'])[2][0]+height*scale/2
+    def body_triangles():
+        for (key,_),tri,_ in rows['Body']:
+            if key.lstrip('!')=='Body':
+                yield tuple(tuple((a-b)*scale+c for a,b,c in zip(orient(v,axis),origin,target)) for v in tri)
+    if wheels and not suspect:
+        s['AxleShift']=0
+        s.pop('tireFit',None)
         for key,value,base in [('Wheelbase',wb,'wheelbase'),('Track',track,'track')]:
             delta=value-stock[base]
             s[key]=round(max(-150,min(150,delta)),5)
             if abs(delta)>150:notes.append(key+' limited to chassis range')
         notes.append('Wheelbase %.1f cm, track %.1f cm'%(stock['wheelbase']+s['Wheelbase'],stock['track']+s['Track']))
+        if arch_clearance and getattr(files,'tires',None):
+            # Respect good named wheel centers and fit the stock tire to them.
+            import tire_fit
+            old_z=target[2]
+            target[2]=stock['center'][2]
+            tris=list(body_triangles())
+            pair=wheel_arch.detect(tris)
+            try:
+                if not pair:raise ValueError('No clear pair of wheel arches')
+                tire_scale,_,fit_height=tire_fit.solve(tris,pair,files,s,keep_track=True)
+            except ValueError:
+                target[2]=old_z
+                notes.append('Check tire clearance or use Fit wheel arches in Frame')
+            else:
+                s.update(tireFit=tire_scale,Height=fit_height)
+                notes.append('Tire radius %.1f cm · suspension fitted'%(tire_scale*files.tires['radius']))
     else:
-        origin=center(body)
-        target[:2]=[0,0]
-        target[2]=mesh_box(orig['Body'])[2][0]+height*scale/2+s.get('Height',0)
-        notes.append('Wheel centers uncertain. Kept chassis spacing')
+        # Do not bake a previous wheel height into the body again.
+        if wheels:
+            target[2]=stock['center'][2]
+        try:
+            note=wheel_arch.fit(body_triangles(),files,s,arch_clearance)
+        except ValueError as exc:
+            target[2]+=s.get('Height',0)
+            notes.append('Kept chassis spacing. '+('Check named wheel groups. ' if wheels else '')+str(exc))
+        else:
+            if wheels:
+                notes=['Uneven wheel groups · used fenders']
+            notes.append(note)
     def world(box):
         return [[(v-o)*scale+t for v in pair] for pair,o,t in zip(box,origin,target)]
     def configure(key,source,dest,pivot):

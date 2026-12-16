@@ -10,7 +10,13 @@ def sweep(files,s,edit):
     radius,width,pad=xyz(edit.get('tire',[39,24,2]))
     if not (5<=radius<=120 and 2<=width<=100 and 0<=pad<=20):
         raise ValueError('Use tire radius 5–120, width 2–100 and margin 0–20 cm.')
-    return (x+(layout['wheelbase']+s.get('Wheelbase',0))/2,y,z+s.get('Height',0),
+    if getattr(files,'tires',None):
+        from tire_fit import specification
+        tire=specification(files,s)
+        cx,cy,_=tire['centers']['FR']
+        return (cx,y,tire['rest'],abs(cy),max(radius,tire['radius'])+pad,
+                max(width/2,tire['half'])+pad,tire['angle'],tire['limit']-tire['rest'])
+    return (x+s.get('AxleShift',0)+(layout['wheelbase']+s.get('Wheelbase',0))/2,y,z+s.get('Height',0),
             (layout['track']+s.get('Track',0))/2,radius+pad,width/2+pad,
             min(90,25*s.get('MaxSteeringAngle',100)/100),10*s.get('WheelTravel',100)/100)
 
