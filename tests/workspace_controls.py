@@ -1,0 +1,130 @@
+"""Usage: python tests/workspace_controls.py <original game PAK> [body OBJ]."""
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'desktop'))
+from studio import Studio,stock_assets,package,compile_car,placement,rotated,ANCHOR,change_hinges,tk,fd,read_vector,sockets
+from assembly import hinge
+from fitting import BASES,BAY,fit_parts,face_key
+from motion import angle
+from bay_ui import BayEditor
+
+def test_hatch():
+    # The highest point belongs to the spoiler on the rear of this deck.
+    corners=[(-210,-60,124),(-210,60,124),(-120,60,112),(-120,-60,112)]
+    box=[(-210,-120),(-60,60),(112,124)]
+    pivot=hinge('DoorTrunk',box,iter(corners))
+    assert pivot==[-120,0,112]
+    for step in (10,50,100):
+        assert rotated((-90,0,12),angle('DoorTrunk',step))[2]>12
+    assert hinge('DoorTrunk',box)[0]==-120
+    mesh={0:[tuple((v,(0,0,1),(0,0)) for v in corners[:3])]}
+    s=dict(sockets=dict(socTrunkDoor=[0,0,0]),dropGate=True)
+    change_hinges({},dict(DoorTrunk=mesh),s,None,'dropGate')
+    s['dropGate']=False
+    change_hinges({},dict(DoorTrunk=mesh),s,None,'dropGate')
+    assert 'DoorTrunk' not in s['fit'] and s['sockets']['socTrunkDoor']==[0,0,0]
+    # A surface-only cut can start with the stock socket behind the entire lid.
+    flap=mesh[0][0]
+    rest=tuple(((0,y,z),(0,0,1),(0,0)) for y,z in ((0,20),(60,20),(60,70)))
+    s['sockets']['socTrunkDoor']=[-270,0,186]
+    s['fit']['DoorTrunk']=dict(pivot=[-270,0,186],outline=[],fitHinge=True,
+                               surface=dict(include=[face_key(v[0] for v in flap)]))
+    for _ in range(2):
+        groups={'Body':{0:[flap,rest]}}
+        fit_parts(None,{},groups,s,ANCHOR,rotated)
+        assert s['sockets']['socTrunkDoor'][0]==-120
+        assert max(v[0][0] for t in groups['DoorTrunk'][0] for v in t)<=0
+
+def test_dispatch(files,lid):
+    for count in (0,2,4):
+        for off in (['Hood'],['DoorTrunk'],['Hood','DoorTrunk']):
+            for groups in ({},{'Bedbox':lid}):
+                s=dict(sockets=dict(socBedbox=[-60,0,125]),disabledPanels=off,doorCount=count)
+                out=compile_car(files,'Hamster','VWTEST025',groups,s)
+                assert package(out,'CAR_VWTEST025')[1]
+
+class HiddenDialog(tk.Toplevel):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.withdraw()
+    def grab_set(self):pass
+
+def test_workspace(stock,model=None):
+    files=stock_assets(stock)
+    root=tk.Tk()
+    root.withdraw()
+    with patch.object(Studio,'guard',lambda self,fn:fn()),patch.object(tk,'Toplevel',HiddenDialog):
+        try:
+            a=Studio(root,files,stock.parent)
+            root.update()
+            test_dispatch(files,a.orig['DoorTrunk'])
+            for base in BASES:
+                a.vehicle_base.set(base);a.change_vehicle_base()
+                assert a.settings()['vehicleBase']==base and a.generated['Body']
+                assert compile_car(files,'Hamster','VWTEST025',a.groups,a.settings())
+                if 'DoorTrunk' in a.groups:
+                    vertices=[v[0] for ts in a.groups['DoorTrunk'].values() for tri in ts for v in tri]
+                    assert not a.settings()['dropGate']
+                    assert sum(rotated(v,angle('DoorTrunk',100))[2]-v[2] for v in vertices)>0,base
+            a.vehicle_base.set('Pickup');a.change_vehicle_base()
+            if model:
+                a.lift_hatch()
+                a.vehicle_base.set('Hamster');a.change_vehicle_base()
+                assert 'DoorTrunk' not in a.fit
+                with patch.object(fd,'askopenfilename',return_value=str(model)):a.load()
+                for value in (True,False):
+                    a.hinge_modes['dropGate'].set(value)
+                    a.switch_hinges('dropGate')
+                    assert 'DoorTrunk' not in a.ranges
+            old=a.generated['Body']
+            a.collisionParts['Body']={'shapes':[]}
+            a.base.set('Sparrow');a.base_read();a.apply_frame()
+            assert a.generated['Body']!=old and a.detail.get()=='Surface'
+            assert a.placement_settings['previousCollision']['Body']=={'shapes':[]} and not a.collisionParts
+            a.tabs.select(1);root.update()
+            a.socket.set('socDriver');a.socket_read()
+            assert a.cabin_view
+            a.socket_step(1);assert a.cabin_view
+            a.socket_step(1);a.socket_step(1);assert not a.cabin_view
+            a.auto_place(True)
+            a.socket.set('socEngine');a.socket_read()
+            dlg=BayEditor(a)
+            def key(k,flags=0):dlg.key(SimpleNamespace(keysym=k,state=flags,widget=dlg.cv))
+            for i,n in enumerate(BAY):
+                dlg.refresh(index=i)
+                original=deepcopy(dlg.mounts[n])
+                dlg.rotating.set(False)
+                key('Up');key('r');key('Right');key('Up',1);key('Prior')
+                changed=deepcopy(dlg.mounts[n])
+                assert round(changed[0][0]-original[0][0],4)==1
+                assert [round(x-y,4) for x,y in zip(changed[1],original[1])]==[10,1,1]
+                key('Home');assert dlg.mounts[n]==original
+                key('z',4);assert dlg.mounts[n]==changed
+                key('y',4);assert dlg.mounts[n]==original
+                key('z',4)
+            dlg.apply()
+            s=a.settings()
+            out=compile_car(files,'Hamster','VWTEST025',a.groups,s)
+            p=package(out,'SM_Car_VWTEST025_Body')[1]
+            read={n:read_vector(p,d,'RelativeRotation','Rotator') for n,_,d in sockets(p) if n in BAY}
+            for n in BAY:assert all(abs(x-y)<.0001 for x,y in zip(s['rotations'][n],read[n]))
+            a.tabs.select(7);root.update()
+            a.lift_hatch()
+            assert not a.settings()['dropGate']
+            assert a.opening['DoorTrunk'].get()==100
+            a.enabled_panels['DoorTrunk'].set(False);a.panel_enabled('DoorTrunk')
+            assert 'DoorTrunk' not in a.groups and 'DoorTrunk' not in a.ranges
+            assert ANCHOR['DoorTrunk'] not in a.socket['values']
+            a.project_step(False)
+            assert 'DoorTrunk' in a.ranges
+            a.project_step(True)
+            assert 'DoorTrunk' not in a.ranges
+        finally:root.destroy()
+
+if __name__=='__main__':
+    test_hatch()
+    test_workspace(*[Path(a).resolve() for a in sys.argv[1:]])
+    print('Base selection, collision refit, sockets, rotation export, panel undo and lid dispatch passed')

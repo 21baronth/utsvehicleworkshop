@@ -7,12 +7,20 @@ function openBay(){
  draft.edit.donor??=s.bay||'Hamster'
  for(const n of bayKeys)draft.mounts[n]=[s.sockets[n].slice(),(s.rotations?.[n]||layouts.Hamster.bay[n][1]).slice()]
  const m=modal(`<div class="cabTitle"><b>Edit engine bay</b> · <span id="bayView">Overhead · front ↑</span></div>
- <div id="cabGrid"><div><canvas width="920" height="560"></canvas>
+ <div id="cabGrid"><div id="bayStage"><canvas width="920" height="560"></canvas>
  <div id="bayShow"><label><input id="baySide" type="checkbox">Side view</label>
  <select id="engineModel" aria-label="Preview engine"><option>VRUM</option><option>SATAMA</option></select>
  ${['Engine','Battery','Radiator'].map((k,i)=>'<label><input type="checkbox" id="power'+i+'" checked>'+k+'</label>').join('')}</div>
  <div id="bayReport"></div><p id="bayNote"></p>
  </div><div id="cabForm">
+ <div id="mountTools">
+ <div class="bayRow" id="bayParts"></div><div id="bayPose"></div>
+ <div class="bayRow"><button id="moveMount">Move</button><button id="turnMount">Rotate</button>
+ <select aria-label="Step in cm or degrees" id="bayStep"><option>0.1</option><option selected>1</option><option>5</option><option>15</option><option>45</option><option>90</option></select></div>
+ <div id="bayJog"></div>
+ <div class="bayRow"><button id="bayUndo" title="Ctrl+Z">Undo</button><button id="bayRedo" title="Ctrl+Y">Redo</button><button id="bayRevert" title="Restore this mount to its opening position and angles (Home)">Revert part</button></div>
+ <small id="bayKeys"></small>
+ </div>
  <label>Compartment<select id="bayMode"></select></label>
  <label>Donor geometry or mount template<select id="bayDonor"></select></label>
  <div id="bayObj" hidden><input id="bayFile" type="file" accept=".obj"><span id="bayFilename"></span><select id="bayAxis"></select>
@@ -26,7 +34,6 @@ function openBay(){
  <label><input id="hoodSeal" type="checkbox">Seal hood perimeter</label>
  <div id="bayDims"></div>
  <div class="bayRow"><button id="bayRefit">Refit bay</button><button id="bayLoad">Fit all mounts</button></div>
- <div class="bayRow" id="bayParts"></div><div id="bayPose"></div>
  <label><input type="checkbox" id="baySnap" checked>Snap to mount or bay surface</label>
  <p>Dimensions in cm. Fit all mounts replaces all three socket positions and angles. Engine choice only changes the preview.</p>
  </div></div>
@@ -35,6 +42,69 @@ function openBay(){
  const cv=m.querySelector('canvas'),ctx=cv.getContext('2d'),note=$('#bayNote')
  let wait=false,save=false,drag=null,result
  const edit=draft.edit
+ let rotating=false,initial,current,replaying=false,queued=[]
+ const past=[],future=[]
+ function remember(){
+  const next=structuredClone({edit,mounts:draft.mounts,selected:draft.selected})
+  initial??=next
+  const changes=o=>JSON.stringify([{...o.edit,source:undefined},o.mounts])
+  if(current&&!replaying&&(current.edit.source!==edit.source||changes(current)!==changes(next))){
+   past.push(current);if(past.length>50)past.shift();future.length=0
+  }
+  current=next;replaying=false
+  $('#bayUndo').disabled=!past.length;$('#bayRedo').disabled=!future.length
+ }
+ function restore(redo){
+  const from=redo?future:past,to=redo?past:future
+  if(wait||!from.length)return
+  to.push(current)
+  const prev=structuredClone(from.pop())
+  for(const k in edit)delete edit[k]
+  Object.assign(edit,prev.edit);draft.mounts=prev.mounts;draft.selected=prev.selected
+  $('#bayMode').value=edit.mode;$('#bayDonor').value=edit.donor;$('#bayAxis').selectedIndex=edit.axis||0
+  for(const [id,k] of [['bayLining','lining'],['bayFlip','flip'],['bayTrim','trim']])$('#'+id).checked=!!edit[k]
+  for(const k of ['adaptive','fenders','wells','supports','hoodSeal'])$('#'+k).checked=edit[k]!==false
+  $('#bayFile').value='';menus();pose();replaying=true;request()
+ }
+ function revert(){
+  const key=bayKeys[draft.selected]
+  draft.mounts[key]=structuredClone(initial.mounts[key]);pose();request()
+ }
+ function jog(axis,amount){
+  const v=draft.mounts[bayKeys[draft.selected]][rotating?1:0]
+  v[axis]=+(v[axis]+amount).toFixed(5)
+ }
+ function nudge(axis,sign,large=false){
+  const amount=sign*Number($('#bayStep').value)*(large?10:1)
+  if(wait){queued.push([axis,amount]);return}
+  jog(axis,amount);pose();request()
+ }
+ function showMode(turn){
+  rotating=turn
+  $('#moveMount').classList.toggle('active',!turn);$('#turnMount').classList.toggle('active',turn)
+  const axes=turn?['Pitch','Yaw','Roll']:['X','Y','Z']
+  const row=$('#bayJog');row.replaceChildren()
+  axes.forEach((name,i)=>{for(const sign of [-1,1])button(row,name+(sign>0?' +':' −'),()=>nudge(i,sign))})
+  $('#bayKeys').textContent=(turn?'← → Yaw · ↑ ↓ Pitch · PgUp/Dn Roll':draft.side?'← → X · ↑ ↓ Z · PgUp/Dn Y':'← → Y · ↑ ↓ X · PgUp/Dn Z')+' · R switches mode · Shift ×10'
+ }
+ $('#bayStep').onchange=()=>$('#bayStep').blur()
+ $('#bayUndo').onclick=()=>restore(false);$('#bayRedo').onclick=()=>restore(true)
+ $('#bayRevert').onclick=revert
+ $('#turnMount').onclick=()=>showMode(true);$('#moveMount').onclick=()=>showMode(false)
+ function keys(e){
+  if(!result||!dialog.open||e.altKey||e.target.closest('input[type=number],select,textarea,[contenteditable]'))return
+  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+  const [x,y,z]=rotating||!draft.side?[1,0,2]:[0,2,1]
+  const delta={arrowleft:[x,-1],arrowright:[x,1],arrowup:[y,1],arrowdown:[y,-1],pageup:[z,1],pagedown:[z,-1]}[k]
+  if(ctrl&&(k==='z'||k==='y')){if(!wait)restore(k==='y'||e.shiftKey)}
+  else if(ctrl)return
+  else if(delta)nudge(...delta,e.shiftKey)
+  else if(k==='r'){if(!e.repeat&&!wait)showMode(!rotating)}
+  else if(k==='home'){if(!wait)revert()}
+  else return
+  e.preventDefault();e.stopPropagation()
+ }
+ window.addEventListener('keydown',keys,true)
  function request(extra={},apply=false){
   if(wait)return
   if(edit.mode==='Custom OBJ'&&!edit.source){note.textContent='Choose an engine bay OBJ.';return}
@@ -50,6 +120,8 @@ function openBay(){
   const row=document.createElement('div');row.className='row';label(title,parent).append(row)
   v.forEach((n,i)=>{
    const input=document.createElement('input');input.type='number';input.step='any';input.required=true
+   input.setAttribute('aria-label',title.startsWith('Pitch')?['Pitch','Yaw','Roll'][i]:title+' '+('XYZ'[i]))
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();request()}}
    input.value=+n.toFixed(4);input.oninput=()=>{if(input.validity.valid)v[i]=input.valueAsNumber}
    row.append(input)
   })
@@ -100,13 +172,19 @@ function openBay(){
   draft.selected=i
   request({click:[(e.clientX-b.left)*920/b.width,(e.clientY-b.top)*560/b.height]})
  }
- cv.onclick=e=>place(e,draft.selected)
+ cv.onclick=e=>{
+  if(wait||!result)return
+  const b=cv.getBoundingClientRect()
+  const i=result.pins.findIndex(([,x,y])=>Math.hypot(e.offsetX-x*b.width/920,e.offsetY-y*b.height/560)<12)
+  if(i<0)return place(e,draft.selected)
+  draft.selected=i;pose();request()
+ }
  cv.ondragover=e=>e.preventDefault()
  cv.ondrop=e=>{e.preventDefault();if(drag!==null)place(e,drag);drag=null}
  receiveBay=({highlight:r,error})=>{
   wait=false
   for(const el of m.querySelectorAll('button,input,select'))el.disabled=false
-  if(error){note.textContent=error;return}
+  if(error){queued=[];replaying=false;note.textContent=error;return}
   Object.assign(edit,r.edit);draft.mounts=r.mounts
   if(save){
    if(edit.mode!=='Custom OBJ'){delete edit.source;delete edit.filename}
@@ -115,7 +193,7 @@ function openBay(){
    dialog.close();run();return
   }
   if(!result)init(r)
-  result=r
+  result=r;remember();showMode(rotating)
   const dims=$('#bayDims');dims.replaceChildren()
   triple(dims,'Floor center · X / Y / Z',edit.center);triple(dims,'Length / width / height',edit.size);triple(dims,'Tire radius / width / clearance (cm)',edit.tire);pose()
   $('#bayView').textContent=(draft.side?'Side · front →':'Overhead · front ↑')+' · '+r.count+' bay triangles'
@@ -135,6 +213,10 @@ function openBay(){
    ctx.fillStyle=i===draft.selected?'#ffbd73':'#e8f6ff';ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.fill()
    ctx.font='bold 15px system-ui';ctx.strokeStyle='#081016';ctx.lineWidth=4;ctx.strokeText(name,x+10,y-8);ctx.fillText(name,x+10,y-8)
   })
+  if(queued.length){
+   for(const [axis,amount] of queued)jog(axis,amount)
+   queued=[];pose();request()
+  }
  }
  $('#bayCancel').onclick=()=>dialog.close()
  $('#bayRemove').onclick=()=>{delete s.engineBay;dialog.close();run()}
@@ -142,6 +224,6 @@ function openBay(){
  $('#bayLoad').onclick=()=>request({load:true})
  $('#bayPreview').onclick=()=>request()
  $('#bayApply').onclick=()=>request({},true)
- dialog.addEventListener('close',()=>{dialog.classList.remove('cabDialog');receiveBay=()=>{}},{once:true})
+ dialog.addEventListener('close',()=>{window.removeEventListener('keydown',keys,true);dialog.classList.remove('cabDialog');receiveBay=()=>{}},{once:true})
  request()
 }

@@ -160,6 +160,7 @@ let D=Math.min(2,devicePixelRatio),s=Math.min(W/730,H/520)*zoom
 const cw=Math.floor(W*D),ch=Math.floor(H*D)
 if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
 ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);ctx.globalAlpha=1;ctx.setLineDash([])
+if(tab===1&&seatActive)return drawSeat(W,H)
 let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
 function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
 function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
@@ -182,7 +183,7 @@ projected=markers.map(([v,dim,selected,rotation])=>{let [x,y]=proj(v),col=select
 drawAxes(proj)
 }
 let drag
-canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
+canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
 document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
 $('#wire').onclick=e=>{wire=!wire;e.currentTarget.classList.toggle('active',wire);draw()}
 scene=reference();window.addEventListener('DOMContentLoaded',()=>new ResizeObserver(draw).observe(canvas))

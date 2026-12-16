@@ -143,6 +143,19 @@ dialog.cabDialog{width:min(1320px,96vw);padding:20px}
 #cabForm .bayRow button:not(.close){width:auto;flex:1;padding:7px 3px;margin:0;font-size:13px}
 #cabForm select{width:100%;display:block;padding:7px;margin-top:4px}
 #bayParts button{cursor:grab}
+#mountTools{border-bottom:1px solid #40505b;padding-bottom:12px}
+#cabForm #bayStep{width:74px;margin:0}
+#bayJog{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+#bayJog button:not(.close){padding:7px 1px;margin:0;font-size:12px;white-space:nowrap;width:auto}
+#bayKeys{display:block;line-height:1.55;color:#abcec9}
+#bayStage{min-width:0}
+@media(min-width:801px){
+ #cabGrid:has(#bayStage){height:min(74vh,790px)}
+ #bayStage{display:flex;flex-direction:column;min-height:0;overflow:auto}
+ #cabGrid #bayStage canvas{width:100%;max-width:calc((74vh - 192px)*1.643);align-self:center}
+ #bayStage #bayNote{margin:4px 0}
+ #bayStage + #cabForm{max-height:100%;min-height:0}
+}
 
 #cabForm [hidden]{display:none}
 
@@ -199,3 +212,9 @@ nav,.toolstrip,main{min-width:0}
  #controls fieldset{margin-bottom:12px}
  #om{grid-template-columns:minmax(0,1fr)}
 }
+.socketGuide{padding:12px;background:#233336;border-left:3px solid #62dfc7;line-height:1.45;font-size:13px}
+.socketGuide strong{color:#8ae6d0;display:block;margin-bottom:5px}
+.socketRow{display:flex;gap:7px}
+.socketRow button{flex:1}
+#controls label:has(input[type=range]){display:grid;grid-template-columns:minmax(74px,1fr) minmax(60px,1.3fr) 33px;gap:4px;align-items:center}
+#controls input[type=range]{min-width:0;width:100%;margin:0}

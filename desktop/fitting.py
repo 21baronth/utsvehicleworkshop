@@ -417,7 +417,7 @@ CABIN_LABELS=('Fit controls to roof','Fit and hide trim','Original game placemen
 def inactive_doors(settings):
     count=settings.get('doorCount',4)
     if type(count)!=int or not 0<=count<=4:raise ValueError('Choose 0 to 4 side doors.')
-    return SIDE_DOORS[count:]
+    return SIDE_DOORS[count:]+tuple(k for k in ('Hood','DoorTrunk') if k in settings.get('disabledPanels',()))
 
 
 def cabin_layout(groups,settings):
@@ -468,7 +468,7 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
             # A named panel split from this body stays welded in its original
             # coordinates. Loose and traced door edits remain in project data.
             groups.pop(part,None)
-            if separated and part in separated:
+            if part in SIDE_DOORS and separated and part in separated:
                 fixed=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[0]*3,rotate)
                 for slot,tris in fixed.items():groups['Body'].setdefault(slot,[]).extend(tris)
             continue
@@ -486,6 +486,17 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
             if not imported:raise ValueError('Import a body to trace a panel')
             groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
             groups[part]=backing(groups[part],part,item.get('thickness',0))
+            if part=='DoorTrunk' and item.get('fitHinge'):
+                # Keep the cut plane independent of the moving panel's origin.
+                # Otherwise adjusting a hinge changes which faces are cut.
+                from assembly import hinge
+                if 'mountPivot' not in item:
+                    pts=[tuple(a+b for a,b in zip(v[0],item['pivot'])) for ts in groups[part].values() for t in ts for v in t]
+                    point=hinge(part,bounds(pts),pts,s)
+                    item['mountPivot']=point
+                    s['sockets'][anchors[part]]=point[:]
+                center=[a-b for a,b in zip(item['pivot'],item['mountPivot'])]
+                groups[part]=transform(groups[part],[1]*3,[0]*3,center,rotate)
         elif item.get('source'):
             key=item['source']
             groups[part]=orig[part] if key=='Hamster' else files.panel(key,part)

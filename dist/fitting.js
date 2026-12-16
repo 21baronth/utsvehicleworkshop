@@ -8,14 +8,7 @@ function frameUI(s){
  label('Teal chassis is a fitting guide. Full build shows exported parts.')
  const shell=s.shell||[100,100]
  let dims=[stock.length*shell[0]/100,stock.width*shell[1]/100,stock.wheelbase+(s.Wheelbase||0),stock.track+(s.Track||0)]
- function change(d,key){
-  if(d.some(n=>n<=0)||Math.abs(d[2]-stock.wheelbase)>150||Math.abs(d[3]-stock.track)>150){status('Use positive sizes and wheel changes within 150 cm.');render();return}
-  let next=[100*d[0]/stock.length,100*d[1]/stock.width]
-  if(Object.values(s.fit||{}).some(v=>v.outline)&&next.some((n,i)=>Math.abs(n-shell[i])>.001)){status('Reset traced panels before resizing the shell.');render();return}
-  for(let v of Object.values(s.sockets))for(let i=0;i<2;i++)v[i]*=next[i]/shell[i]
-  Object.assign(s,{shell:next,frame:key,Wheelbase:d[2]-stock.wheelbase,Track:d[3]-stock.track})
-  render();run()
- }
+ function change(d,key){chooseFrame(key||'Hamster',d)}
  select('Chassis layout / two axles',keys,keys.indexOf(s.frame||'Hamster'),(_,k)=>{let a=layouts[k];change([a.length,a.width,a.wheelbase,a.track],k)})
  ;['Shell length','Shell width','Wheelbase','Track width'].forEach((t,i)=>numbers(t+' (cm)',[dims[i]],([x])=>{dims[i]=x;change(dims,s.frame)}))
  button(controls,'Edit engine bay',()=>openBay())
@@ -174,6 +167,7 @@ function startOutline(draft){
  historyBack=[];historyNext=[];chosen=-1;cutView()
 }
 function fitUI(s){
+ if(![1,2,3,4,5,6].some(enabledPart)){label('Enable a hood or hatch in Move, or a side door in Frame.');return}
  const name=parts[part],pivot=hinges[part],choices=['Current',...donors[name]]
  s.fit||={}
  let spec=s.fit[name]||{}
@@ -187,7 +181,7 @@ function fitUI(s){
   trace=null;s.fit[name]=source==='Current'?{}:{source};render();run()
  })
  for(let [k,t] of [['size','Size XYZ (%)'],['angles','Pitch / yaw / roll'],['shift','Local offset XYZ (cm)']])
-  numbers(t,spec[k]||Array(3).fill(k==='size'?100:0),v=>{spec[k]=v;s.fit[name]=spec;run()})
+  numbers(t,spec[k]||Array(3).fill(k==='size'?100:0),v=>{delete spec.hingeOnly;spec[k]=v;s.fit[name]=spec;run()})
  if(part<=4)button(controls,'Mirror adjustments to opposite door',()=>{
   const other=parts[part%2?part+1:part-1],dest=s.fit[other]||={}
   for(const [key,signs] of Object.entries({size:[1,1,1],angles:[1,-1,-1],shift:[1,-1,1]}))
@@ -417,6 +411,7 @@ function startAxis(e){
   if(tab===2)values=state.settings.collision[selected][mode==='rotate'?2:1]
   else{
    const fit=state.settings.fit[parts[part]]??={}
+   delete fit.hingeOnly
    values=mode==='rotate'?(fit.angles??=[0,0,0]):(fit.size??=[100,100,100])
   }
  }
@@ -429,11 +424,12 @@ function moveAxis(e){
  const next=Math.round((start+delta)*100)/100
  values[index]=mode==='scale'?Math.max(1,next):next
  status('XYZ'[movingAxis.k]+' '+mode+'  '+values[index]+(mode==='rotate'?' deg':mode==='scale'&&tab===5?' %':' cm'))
- draw()
+ if(tab===1)drawSocket();else draw()
 }
 let moveStart
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
+ if(tab===1&&seatActive)return placeSeat(e)
  canvas.setPointerCapture(e.pointerId)
  if(e.button===0&&!trace&&startAxis(e))return
  panMode=e.button===1||e.shiftKey
@@ -451,13 +447,13 @@ canvas.onpointerdown=e=>{
  drag=[e.clientX,e.clientY]
  let i=projected.findIndex(([x,y])=>Math.hypot(x-e.offsetX,y-e.offsetY)<11)
  if(i>=0&&(tab===5||tab===1)){
-  if(tab===1)pick(i)
+  if(tab===1){pick(i);if(seatActive){drag=null;return}}
   placement=tab===5?hinges[part]:socketKeys(state.settings)[i]
  }else if(i>=0&&tab===2)pick(i)
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{
- if(movingAxis){movingAxis=null;render();run();return}
- moveStart=null;corner=null;drag=null;if(placement){placement=null;render();run()}}
+ if(movingAxis){movingAxis=null;render();if(tab===1)finishSocket();else run();return}
+ moveStart=null;corner=null;drag=null;if(placement){placement=null;render();if(tab===1)finishSocket();else run()}}
 canvas.onpointermove=e=>{
  if(movingAxis)return moveAxis(e)
  if(trace&&corner!=null&&corner>=0){const q=outlinePoint(e)
@@ -471,5 +467,5 @@ canvas.onpointermove=e=>{
   const v=state.settings.sockets[placement]
   ;[a*dx+b*c*dy,-b*dx+a*c*dy,Math.cos(pitch)*dy].forEach((x,i)=>v[i]+=x/scaleView())
  }else{yaw+=dx*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch-dy*.008))}
- drag=[e.clientX,e.clientY];draw()
+ drag=[e.clientX,e.clientY];if(tab===1)drawSocket();else draw()
 }

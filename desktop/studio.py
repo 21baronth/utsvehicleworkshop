@@ -1,4 +1,5 @@
 import vehicle_collision as vc
+import placement
 from standalone import *
 from motion import DETAIL,SWING,angle,swings
 from fitting import BAY,choices,fit_parts,chassis
@@ -12,7 +13,7 @@ PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','H
 ANCHOR=dict(zip(PARTS[1:],['socDoorLeft','socDoorRight','socDoorLeft_Rear','socDoorRight_Rear','socHood','socTrunkDoor','socWindshield']))
 ANCHOR['Bedbox']='socBedbox'
 
-def change_hinges(groups,orig,s,separated,mode):
+def change_hinges(groups,orig,s,separated,mode,refit=False):
     # Rebase the closed geometry exactly once per user action. Subsequent
     # socket edits stay manual and do not drift on save/reload.
     keys={'dropGate':['DoorTrunk'],'rearHinges':['DoorRearLeft','DoorRearRight']}[mode]
@@ -20,6 +21,17 @@ def change_hinges(groups,orig,s,separated,mode):
         if key in inactive_doors(s):continue
         socket=ANCHOR[key]
         old=s['sockets'][socket]
+        fit=s.setdefault('fit',{})
+        history=s.setdefault('hingeHistory',{})
+        old_spec=deepcopy(fit.get(key))
+        previous=history.pop(key,None)
+        # A direction switch is reversible, including absence of a fitted panel.
+        # Preserve manual changes made after the previous switch.
+        if not refit and previous and previous['enabled']!=s[mode] and previous['after']==[old,old_spec]:
+            s['sockets'][socket],saved=previous['before']
+            if saved is None:fit.pop(key,None)
+            else:fit[key]=saved
+            continue
         mesh=groups.get(key,orig[key])
         vertices=[tuple(a+b for a,b in zip(v[0],old)) for tris in mesh.values() for tri in tris for v in tri]
         pivot=hinge(key,bounds(vertices),vertices,s)
@@ -33,8 +45,11 @@ def change_hinges(groups,orig,s,separated,mode):
                 spec['shift']=[x+a-b+c for x,a,b,c in zip(spec.get('shift',[0]*3),old,pivot,motion)]
         else:
             spec=s['fit'].setdefault(key,{})
+            if not spec or (not s[mode] and set(spec)=={'shift'} and not previous):
+                spec['hingeOnly']=True
             spec['shift']=[x+a-b for x,a,b in zip(spec.get('shift',[0]*3),old,pivot)]
         s['sockets'][socket]=pivot
+        if not refit:history[key]=dict(enabled=s[mode],before=[old,old_spec],after=deepcopy([pivot,fit.get(key)]))
 
 def vec(text,n):
     v=list(map(float,text.replace(',',' ').split()))
@@ -65,7 +80,7 @@ import interior,engine_bay,fit_checks
 def prepare_geometry(obj,files,parts,s):
     """Retain one fitted model. Snapshot mutable editor controls, never the triangle arrays."""
     inputs=(parts,bool(obj.image and obj.texture_on.get()),
-            {k:s.get(k) for k in ('dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height')},
+            {k:s.get(k) for k in ('vehicleBase','fitSurface','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height')},
             {k:s['sockets'].get(k) for k in ANCHOR.values()})
     prev=getattr(obj,'_prepared',None)
     if prev and prev[0] is obj.orig and prev[1]==inputs and all(
@@ -75,6 +90,7 @@ def prepare_geometry(obj,files,parts,s):
     groups={part:Studio.geometry(obj,part,item,separated) for part,item in parts.items()}
     backed=[]
     fit_parts(files,obj.orig,groups,s,ANCHOR,rotated,separated,backed)
+    placement.stock_geometry(files,obj.orig,groups,separated,parts,s,ANCHOR,rotated)
     report={}
     if 'Body' in parts:
         custom=set(parts)|set(separated or {})|set(s.get('fit',{}))
@@ -86,7 +102,9 @@ def prepare_geometry(obj,files,parts,s):
 
 
 def scene_inputs(s):
-    return {k:s.get(k) for k in ('frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','sockets','rotations','interior','engineBay','fuelCap')}
+    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','interior','engineBay','fuelCap']
+    if s.get('engineBay'):keys+=['rotations']
+    return {**{k:s.get(k) for k in keys},'mounts':{k:v for k,v in s.get('sockets',{}).items() if k in ANCHOR.values() or k=='socFuelCap' or k in BAY and s.get('engineBay')}}
 
 
 def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
@@ -109,13 +127,16 @@ def raw_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=Fa
         return {k:v for k,v in {**obj.orig,**groups}.items() if k not in inactive_doors(s)},[]
     frame=[] if view=='Custom only' else chassis(files,s)
     if view=='Chassis only':return {},frame
-    visible=set(parts)|set(s.get('fit',{}))|set(separated or {})
+    visible=set(parts)|{k for k,v in s.get('fit',{}).items() if v and not v.get('hingeOnly')}|set(separated or {})
+    if 'Body' not in parts and s.get('vehicleBase','Hamster')!='Hamster':visible.update(groups)
+    visible.difference_update(inactive_doors(s))
     # Older paint-replacement and additive projects mix original and
     # imported faces in one slot. Refit the import without the template.
     if 'Body' in parts and parts['Body']['mode']!=1:
         split={} if s.get('named') or parts.get('Body',{}).get('objects') else None
         clean={k:Studio.geometry(obj,k,item,split,clean=True) for k,item in parts.items()}
         fit_parts(files,obj.orig,clean,s,ANCHOR,rotated,split)
+        placement.stock_geometry(files,obj.orig,clean,split,parts,s,ANCHOR,rotated)
         groups=clean
     return {k:g for k,g in groups.items() if k in visible},frame
 
@@ -136,7 +157,7 @@ def manage_objects(obj,files,parts,s,initial,draft):
         auto=source.rows[int(i)][0][2]
         auto=panel_side(auto,source.rows[int(i)][1],body['axis'],body.get('sideCenter',0))
         affected.update((previous.get(i,auto),role or auto))
-        if role in inactive_doors(s):raise ValueError('Enable this door in the door count first.')
+        if role in inactive_doors(s):raise ValueError('Enable this panel in Move or choose its side door in Frame first.')
         if role in ANCHOR and (role in parts or any(k in s.get('fit',{}).get(role,{}) for k in ('source','outline'))):
             raise ValueError(role+' already has a separate import, donor or cut. Clear it before assigning objects.')
     if 'Bedbox' not in draft['roles'].values():s['sockets'].pop('socBedbox',None)
@@ -162,7 +183,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.24.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.25.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -174,8 +195,9 @@ class Studio(App):
             w.bind('<<ComboboxSelected>>',lambda e:self.guard(fn));return w
         def entry(parent,t):
             w=ttk.Entry(parent);w.pack(fill='x',pady=2);self.set(w,t);return w
-        self.car=combo(self.library,list(names),self.reset)
-        self.car.configure(width=19)
+        self.car=tk.StringVar(value='Hamster')  # Stable cooked runtime template
+        self.vehicle_base=combo(self.library,list(files.layouts),self.change_vehicle_base)
+        self.vehicle_base.configure(width=19)
         workspace.components(self,PARTS)
         self.tabs=ttk.Notebook(left,style='Inspector.TNotebook');self.tabs.pack(fill='both',expand=True,pady=7)
         a,b,c,d,e=[ttk.Frame(self.tabs,padding=8) for _ in range(5)]
@@ -197,7 +219,16 @@ class Studio(App):
         ttk.Checkbutton(a,text='Apply loaded texture to UVs',variable=self.texture_on,command=self.refresh).pack(anchor='w')
         ttk.Checkbutton(a,text='Show selected part only',variable=self.isolate,command=self.refresh).pack(anchor='w')
         button(a,'Side doors and cabin → Frame',lambda:self.tabs.select(5))
+        self.socket_tip=ttk.Label(b,wraplength=280,foreground='#ffbf74')
+        self.socket_tip.pack(fill='x',pady=(4,6))
         self.socket=combo(b,[],self.socket_read)
+        row=ttk.Frame(b);row.pack(fill='x')
+        for name,step in [('Previous',-1),('Next',1)]:
+            ttk.Button(row,text=name,command=lambda d=step:self.guard(lambda:self.socket_step(d))).pack(side='left',fill='x',expand=True)
+        self.socket_view=ttk.Button(b,text='Cabin view',command=self.toggle_socket_view)
+        self.socket_view.pack(fill='x')
+        button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
+        button(b,'Auto-place all enabled points',lambda:self.auto_place(True))
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
         label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
         button(b,'Move socket',self.socket_apply)
@@ -212,6 +243,8 @@ class Studio(App):
         button(c,'Open Collision Workshop',self.edit_collision,'Build.TButton')
         self.cstatus=ttk.Button(c,command=self.reset_collision)
         self.cstatus.pack(fill='x')
+        self.oldcollision=ttk.Button(c,text='Review previous frame shapes',command=lambda:self.guard(lambda:self.edit_collision(True)))
+        self.oldcollision.pack(fill='x')
         self.manual=c=ttk.Frame(c)
         c.pack(fill='x')
         label(c,'Manual body boxes')
@@ -278,6 +311,11 @@ class Studio(App):
         label(panel,'Click edges to insert. Right-drag to orbit during cuts.')
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
         self.sliders={};self.opening={};self.readouts={};self.play_id=None
+        self.enabled_panels={}
+        for k,title in [('Hood','Include hood'),('DoorTrunk','Include hatch / tailgate')]:
+            var=self.enabled_panels[k]=tk.BooleanVar(value=True)
+            ttk.Checkbutton(motion,text=title,variable=var,command=lambda k=k:self.panel_enabled(k)).pack(anchor='w')
+        label(motion,'Opening direction keeps the panel attached.')
         self.contacts={}
         self.auto_back=tk.BooleanVar(value=True)
         self.seal_cuts=tk.BooleanVar(value=True)
@@ -296,6 +334,8 @@ class Studio(App):
             self.hinge_modes[key]=tk.BooleanVar(value=False)
             ttk.Checkbutton(motion,text=text,variable=self.hinge_modes[key],
                             command=lambda k=key:self.switch_hinges(k)).pack(anchor='w')
+        self.lift_button=ttk.Button(motion,text='Refit hinge to open upward',command=lambda:self.guard(self.lift_hatch))
+        self.lift_button.pack(fill='x',pady=3)
         for part,title in zip(self.motion_spec,['Front left','Front right','Rear left','Rear right','Hood','Hatch','Bedbox lid']):
             line=ttk.Frame(motion);line.pack(fill='x',pady=4)
             ttk.Label(line,text=title,width=11).pack(side='left')
@@ -345,7 +385,7 @@ class Studio(App):
         cv.bind('<B1-Motion>',self.trace_move)
         cv.bind('<Button-3>',lambda e:self.pan_start(e) if self.trace is not None else self.pick(e))
         cv.bind('<B3-Motion>',lambda e:self.drag(e) if self.trace is not None else self.move_marker(e))
-        cv.bind('<ButtonRelease-3>',lambda event:self.draw() if self.trace is not None else self.refresh())
+        cv.bind('<ButtonRelease-3>',lambda event:self.draw() if self.trace is not None else self.finish_socket() if self.tabs.index('current')==1 else self.refresh())
         cv.bind('<ButtonRelease-1>',self.axis_finish)
         self.tabs.bind('<<NotebookTabChanged>>',self.change_tab)
         self.tabs.update_idletasks()
@@ -400,10 +440,17 @@ class Studio(App):
             self.all_pose(50-50*math.cos((time.monotonic()-start)*math.pi/2),True)
             self.play_id=self.root.after(25,tick)
         tick()
-    def switch_hinges(self,key):
+    def lift_hatch(self):
+        self.hinge_modes['dropGate'].set(False)
+        self.preview.set('Full build')
+        self.switch_hinges('dropGate',True)
+        self.opening['DoorTrunk'].set(100);self.pose()
+    def switch_hinges(self,key,refit=False):
         self.stop_play()
+        for k in (('DoorTrunk',) if key=='dropGate' else ('DoorRearLeft','DoorRearRight')):self.opening[k].set(0)
         settings=self.settings()
-        change_hinges(self.groups,self.orig,settings,self.named_parts,key)
+        settings['hingeHistory']=self.placement_settings.setdefault('hingeHistory',{})
+        change_hinges(self.groups,self.orig,settings,self.named_parts,key,refit)
         self.socket_read()
         self.read_panel()
         self.update()
@@ -429,10 +476,12 @@ class Studio(App):
         self.stop_play()
         self.trace=None
         self.refresh()
+        if self.tabs.index('current')==1:self.socket_read()
     def pick(self,event):
         tab=self.tabs.index('current')
         self.marker=None
-        if tab==6 and self.trace is None:
+        if tab==1 and self.cabin_view:return
+        if tab==6 and self.trace is None and self.panel.get():
             key=ANCHOR[self.panel.get()]
             self.marker=(event.x,event.y,key,self.positions[key][:])
             return
@@ -464,21 +513,45 @@ class Studio(App):
         layout=self.files.layouts[self.base.get()]
         self.set(self.span,fmt([layout['length'],layout['width']]))
         self.set(self.spacing,fmt([layout['wheelbase'],layout['track']]))
-    def apply_frame(self):
+    def panel_enabled(self,k):
+        self.stop_play()
+        self.opening[k].set(0)
+        self.trace=None
+        self.refresh()
+    def change_vehicle_base(self):
+        if self.trace is not None:
+            self.vehicle_base.set(self.current_edit['settings'].get('vehicleBase','Hamster'))
+            raise ValueError('Finish the trace before changing base.')
+        try:self.apply_frame(True)
+        except Exception:
+            self.vehicle_base.set(self.current_edit['settings'].get('vehicleBase','Hamster'))
+            raise
+    def apply_frame(self,base=False):
+        key=self.vehicle_base.get() if base else self.base.get()
+        dims=None if base else vec(self.span.get(),2)+vec(self.spacing.get(),2)
+        s=deepcopy(self.settings())
+        note=placement.frame_change(self.files,s,self.parts,key,dims,base)
+        if base:
+            groups,sep=prepare_geometry(self,self.files,self.parts,s)
+            targets=placement.suggestions(self.files,self.initial,self.orig,groups,sep,self.parts,s,ANCHOR)
+            for n,v in targets.items():
+                if not self.parts or n in BAY:s['sockets'][n]=v
+        self.clear_assembly()
+        self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision') if k in s}
+        self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
+        self.collisionParts=s.get('collisionParts',{})
+        self.detail.set('Surface')
+        self.rotations=s['rotations'];self.bay_name=s['bay'];self.bay.set(self.bay_name)
+        self.doors.current(s['doorCount'])
+        for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
+        for k,v in self.hinge_modes.items():v.set(s.get(k,False))
+        for k in ('Wheelbase','Track'):self.set(self.tune[k],s[k])
         stock=self.files.layouts['Hamster']
-        length,width=vec(self.span.get(),2)
-        wheelbase,track=vec(self.spacing.get(),2)
-        if min(length,width,wheelbase,track)<=0:raise ValueError('Use positive dimensions')
-        delta=[wheelbase-stock['wheelbase'],track-stock['track']]
-        if max(map(abs,delta))>150:raise ValueError('Wheel change exceeds 150 cm')
-        size=[100*length/stock['length'],100*width/stock['width']]
-        if any('outline' in v for v in self.fit.values()) and any(abs(a-b)>.001 for a,b in zip(size,self.shell)):
-            raise ValueError('Reset traced panels before resizing the shell')
-        for pos in self.positions.values():
-            for j in range(2):pos[j]*=size[j]/self.shell[j]
-        self.shell=size;self.frame=self.base.get()
-        for key,val in zip(('Wheelbase','Track'),delta):self.set(self.tune[key],round(val,4))
-        self.socket_read();self.update()
+        self.set(self.span,fmt([stock[k]*v/100 for k,v in zip(('length','width'),self.shell)]))
+        self.set(self.spacing,fmt([stock['wheelbase']+s['Wheelbase'],stock['track']+s['Track']]))
+        for v in self.opening.values():v.set(0)
+        self.update();self.socket_read()
+        self.summary.config(text=note+(' · Previous edits available in Collision' if s.get('previousCollision') else ''))
     def apply_bay(self):
         self.bay_name=self.bay.get()
         for n,(v,r) in self.files.layouts[self.bay_name]['bay'].items():
@@ -487,6 +560,7 @@ class Studio(App):
     def read_panel(self):
         self.trace=None;self.draft=False;self.vertex=None
         part=self.panel.get();item=self.fit.get(part,{})
+        if not part:return
         self.set(self.depth,item.get('depth',25));self.lining.set(bool(item.get('thickness')))
         self.source.configure(values=['Current']+choices(part))
         self.source.set(item.get('source','Current'))
@@ -495,6 +569,7 @@ class Studio(App):
     def apply_panel(self):
         part=self.panel.get()
         item=self.fit.setdefault(part,{})
+        item.pop('hingeOnly',None)
         if self.source.get()!='Current':
             item.clear();item['source']=self.source.get()
         else:item.pop('source',None)
@@ -820,7 +895,7 @@ class Studio(App):
     def draw_axes(self,tab):
         self.axes=[]
         if self.trace is not None:return
-        if tab==6:anchor=self.positions[ANCHOR[self.panel.get()]]
+        if tab==6 and self.panel.get():anchor=self.positions[ANCHOR[self.panel.get()]]
         elif tab==1:anchor=self.positions.get(self.socket.get())
         elif tab==2 and "Body" not in self.collisionParts and 0<=self.box.current()<len(self.collision):anchor=self.collision[self.box.current()][0]
         else:return
@@ -859,10 +934,20 @@ class Studio(App):
     def axis_finish(self,e):
         if self.axis_drag:
             self.axis_drag=None
+            if self.tabs.index('current')==1:
+                self.socket_read(False);self.finish_socket();return
             self.refresh();self.socket_read();self.read_panel()
             if self.collision:self.box_read()
         else:self.draw()
     def trace_click(self,e):
+        if self.tabs.index('current')==1 and self.cabin_view:
+            if not hasattr(self,'cabin_projection'):return
+            x,y,z=self.cabin_projection
+            if not (x<=e.x<=x+920*z and y<=e.y<=y+560*z):return
+            key=self.socket.get()
+            if not placement.screen(self.positions[key],self.cabin_eye):return
+            self.positions[key]=placement.cabin_point(self.positions[key],self.cabin_eye,(e.x-x)/z,(e.y-y)/z)
+            self.socket_read(False);self.finish_socket();return
         if self.trace is None and self.axis_start(e):return
         self.last=e.x,e.y;self.panning=e.state&1
         if self.panning or self.trace is None or self.tabs.index('current')!=6:return
@@ -884,6 +969,7 @@ class Studio(App):
             self.remember();self.trace.insert(index,point);self.vertex=index
         self.draw()
     def trace_move(self,e):
+        if self.tabs.index('current')==1 and self.cabin_view:return
         if self.axis_drag:
             x,y,u,w,k,values,start,mode=self.axis_drag
             value=round(start+((e.x-x)*u+(e.y-y)*w)/(u*u+w*w),2)
@@ -949,7 +1035,7 @@ class Studio(App):
     def trace_done(self):
         part=self.panel.get()
         if self.trace is None or not (self.trace or self.surface['include'] or self.surface['loop']):raise ValueError('Select a panel first')
-        item=dict(self.fit[part] if self.fit.get(part,{}).get("outline") else {},outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
+        item=dict(self.fit[part] if 'outline' in self.fit.get(part,{}) else {},outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
         old=deepcopy(self.fit);key=ANCHOR[part];previous=self.positions[key][:]
         item["surface"]=deepcopy(self.surface)
         if self.draft and self.trace:
@@ -958,6 +1044,10 @@ class Studio(App):
         item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get())
         item['thickness']=1.5 if self.lining.get() else 0
         self.positions[key]=item['pivot'][:]
+        if part=='DoorTrunk' and 'outline' not in old.get(part,{}):
+            item['fitHinge']=True;item.setdefault('originalPivot',previous)
+        elif item.get('mountPivot'):
+            item['pivot']=old[part]['pivot'];self.positions[key]=previous
         self.fit[part]=item;self.trace=None
         try:self.update()
         except Exception:
@@ -965,6 +1055,10 @@ class Studio(App):
         self.socket_read();self.read_panel()
     def reset(self):
         self.project_past.clear();self.project_future.clear();self.current_edit=None
+        self.vehicle_base.set('Hamster')
+        self.placement_settings={}
+        self.cabin_view=False
+        for v in self.enabled_panels.values():v.set(True)
         self.clear_assembly()
         self.preview.current(0);self.isolate.set(False)
         self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
@@ -986,7 +1080,7 @@ class Studio(App):
         self.positions['socFuelCap']=fuel_mount(p)
         self.initial['socFuelCap']=self.positions['socFuelCap'][:]
         self.wheels={k:read_vector(p,export_bytes(p,n),'RelativeLocation') for k,n in wheel_templates(p).items()}
-        self.socket.configure(values=list(self.positions));self.socket.current(0);self.part.current(0)
+        self.socket.configure(values=list(self.positions));self.socket.set('socDriver');self.part.current(0)
         self.select();self.socket_read();self.box_list(0);self.read_panel()
     def select(self):
         item=self.parts.get(self.part.get(),{})
@@ -1068,15 +1162,45 @@ class Studio(App):
             from PIL import Image
             self.image=Image.open(path).convert('RGB').resize((256,256))
         self.skin=path
-    def socket_read(self):
+    def socket_step(self,delta):
+        self.socket_apply()
+        self.socket.current((self.socket.current()+delta)%len(self.socket['values']))
+        self.socket_read()
+    def toggle_socket_view(self):
+        self.cabin_view=not self.cabin_view
+        self.socket_read(False)
+    def auto_place(self,all_points):
+        s=self.settings()
+        targets=placement.suggestions(self.files,self.initial,self.orig,self.groups,self.separated,self.parts,s,ANCHOR)
+        if not all_points:targets={self.socket.get():targets[self.socket.get()]}
+        self.positions.update(targets);self.socket_cached=None
+        self.update();self.socket_read()
+        self.status.config(text='Estimated %d point(s). Check the fit or use Undo edit.'%len(targets))
+    def socket_read(self,automatic=True):
         if self.socket.get() not in self.positions:self.socket.set(next(iter(self.positions)))
         k=self.socket.get();self.set(self.loc,fmt(self.positions[k]))
+        if hasattr(self,'socket_steps'):
+            options=[row[0] for row in self.socket_steps]
+            if k in options:
+                i=options.index(k);_,title,tip,inside=self.socket_steps[i]
+                self.socket_tip.config(text=f'{i+1} / {len(options)}   {title}\n{tip}')
+                if automatic:self.cabin_view=inside
+                self.socket_view.config(text='Exterior view' if self.cabin_view else 'Cabin view')
         self.rot.configure(state='normal');self.set(self.rot,fmt(self.rotations.get(k,[])))
         if k not in BAY:self.rot.configure(state='disabled')
         self.draw()
     def socket_apply(self):
-        if self.socket.get() in BAY:self.rotations[self.socket.get()]=vec(self.rot.get(),3)
-        self.positions[self.socket.get()]=vec(self.loc.get(),3);self.update()
+        k=self.socket.get()
+        moved=self.loc.get()!=fmt(self.positions[k])
+        turned=k in BAY and self.rot.get()!=fmt(self.rotations[k])
+        if not (moved or turned):return
+        if moved:self.positions[k]=vec(self.loc.get(),3)
+        if turned:self.rotations[k]=vec(self.rot.get(),3)
+        self.finish_socket()
+    def finish_socket(self):
+        k=self.socket.get()
+        if k in set(ANCHOR.values())|{'socFuelCap'} or k in BAY and self.engine_bay:self.update()
+        else:self.checkpoint();self.draw()
     def socket_reset(self):
         k=self.socket.get()
         if k in BAY:self.rotations[k]=self.files.layouts['Hamster']['bay'][k][1][:]
@@ -1105,6 +1229,7 @@ class Studio(App):
         if self.collision:self.collision.pop(self.box.current());self.box_list(0);self.checkpoint()
     def collision_status(self):
         saved=self.collisionParts.get(self.cpart.get())
+        self.oldcollision.config(state='normal' if self.cpart.get() in self.placement_settings.get('previousCollision',{}) else 'disabled')
         self.cstatus.config(text=('Reset '+str(len(saved['shapes']))+' custom shapes') if saved else 'Using base collision',state='normal' if saved else 'disabled')
         if 'Body' in self.collisionParts:self.manual.pack_forget()
         else:self.manual.pack(fill='x')
@@ -1120,7 +1245,7 @@ class Studio(App):
         self.tabs.select(2)
         self.edit_collision()
 
-    def edit_collision(self):
+    def edit_collision(self,previous=False):
         try:
             from cw.integrated import VehicleEditor
             import numpy
@@ -1144,7 +1269,7 @@ class Studio(App):
         self.workspace.pack_forget()
         self.project_actions.pack_forget()
         panel.pack(fill='both',expand=True)
-        try:return VehicleEditor(panel,doc,part,self.collisionParts.get(part),commit)
+        try:return VehicleEditor(panel,doc,part,(self.placement_settings['previousCollision'] if previous else self.collisionParts).get(part),commit)
         except Exception:
             panel.destroy()
             raise
@@ -1154,7 +1279,7 @@ class Studio(App):
         if any(not 1<=s[k]<=400 for k in list(s)[3:]):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:3]):raise ValueError('Wheel adjustments limited to 150 cm')
         s.update({k:v.get() for k,v in self.hinge_modes.items()})
-        return dict(s,fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,**self.placement_settings,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1237,6 +1362,8 @@ class Studio(App):
         if self.trace is not None:
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         self.groups,separated=prepare_geometry(self,self.files,self.parts,settings)
+        self.separated=separated
+        self.socket_steps=placement.steps(settings,ANCHOR)
         if getattr(self,'checked_groups',None) is not self.groups:
             self.checked_groups=self.groups
             self.contacts={}
@@ -1250,15 +1377,18 @@ class Studio(App):
         if self.trace is None:self.route_cache.clear()
         disabled=inactive_doors(settings)
         self.off_mounts={ANCHOR[k] for k in disabled}
-        for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1]),(self.socket,self.positions)):
+        for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1]),(self.socket,[row[0] for row in self.socket_steps])):
             values=[k for k in options if k not in disabled and k not in self.off_mounts]
             widget.configure(values=values)
+            if not values:
+                widget.set('');continue
             if widget.get() not in values:
                 widget.current(0)
                 if widget is self.part:
                     self.select();return
                 if widget is self.panel:self.read_panel()
                 if widget is self.socket:self.socket_read()
+        self.lift_button.state(['disabled' if 'DoorTrunk' in disabled else '!disabled'])
         self.motion_spec=swings(settings,dict(Bedbox=True))
         for name,slider in self.sliders.items():
             slider.state(['disabled' if name in disabled or name=='Bedbox' and name not in self.groups else '!disabled'])
@@ -1270,9 +1400,10 @@ class Studio(App):
         self.named_parts=set(separated or {})-set(disabled)
         import workspace
         workspace.sync(self,disabled)
-        self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit,self.files)
-        self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
-        for key in self.collisionParts:self.generated.pop(key,None)
+        if self.tabs.index('current')!=1 or not hasattr(self,'generated'):
+            self.generated=generate(self.groups,self.detail.get(),self.positions,self.fit,self.files)
+            self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
+            for key in self.collisionParts:self.generated.pop(key,None)
         self.collision_status()
         tab=self.tabs.index('current')
         view=self.preview.get()
@@ -1309,7 +1440,35 @@ class Studio(App):
         self.status.config(text='%s   /   %d triangles    ·    %d custom parts   /   %d preview shapes'%(self.uid.get(),len(self.closed),len(self.parts),count))
         if notes:self.status.config(text='Move  /  '+'   ·   '.join(notes))
         self.pose();self.checkpoint()
+    def draw_socket_cabin(self):
+        c=self.c;w=c.winfo_width();h=c.winfo_height()
+        if min(w,h)<5:return
+        self.axes=[]
+        z=min(w/920,h/560);x=(w-920*z)/2;y=(h-560*z)/2
+        self.cabin_projection=(x,y,z)
+        s=self.settings()
+        body=self.groups.get('Body',self.orig['Body'])
+        driver_view=self.socket.get()=='socDriver'
+        token=(id(body),w,h,self.interior,s['cabin'],driver_view)
+        if getattr(self,'socket_cached',None)!=token or not c.find_withtag('cabin'):
+            data=placement.cabin_scene(self.files,body,cabin_layout(self.groups,s),s,driver_view)
+            self.cabin_eye=data['eye']
+            c.delete('all')
+            for _,color,coords in data['rows']:
+                c.create_polygon([v*z+(x if i%2==0 else y) for i,v in enumerate(coords)],fill=color,tags='cabin')
+            self.socket_cached=deepcopy(token)
+        c.delete('pin')
+        k=self.socket.get()
+        pt=placement.screen(self.positions[k],self.cabin_eye)
+        inside=pt and 0<=pt[0]<=920 and 0<=pt[1]<=560
+        if inside:
+            u=x+pt[0]*z;v=y+pt[1]*z
+            c.create_oval(u-7,v-7,u+7,v+7,fill='#ffb552',outline='white',tags='pin')
+            c.create_text(u,v-17,text=k,fill='white',tags='pin')
+        c.create_text(15,18,text='Seat view · Click to place at the current depth' if inside else 'Outside seat view · use Exterior view or enter XYZ',anchor='w',fill='#ffd085',tags='pin')
     def draw(self,fast=False):
+        if self.tabs.index('current')==1 and getattr(self,'cabin_view',False) and hasattr(self,'groups'):
+            return self.draw_socket_cabin()
         if self.trace is None:self.cutbar.pack_forget()
         elif not self.cutbar.winfo_manager():self.cutbar.pack(before=next(w for w in self.workspace.pack_slaves() if w in (self.library,self.inspector,self.status)),fill='x')
         if not self.scene:
@@ -1333,7 +1492,7 @@ class Studio(App):
             super().draw(fast)
         finally:self.scene=original
         c=self.c;proj=self.project;tab=self.tabs.index('current')
-        if tab==6:
+        if tab==6 and self.panel.get():
             if self.trace is None:
                 x,y,_=proj(self.positions[ANCHOR[self.panel.get()]])
                 c.create_oval(x-6,y-6,x+6,y+6,fill='#ffb552')
@@ -1441,6 +1600,9 @@ class Studio(App):
     def load_state(self,obj):
         s=obj['settings']
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        self.vehicle_base.set(s.get('vehicleBase','Hamster'))
+        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory') if k in s}
+        for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))
         self.inner_faces.set(s.get('innerFaces',True))

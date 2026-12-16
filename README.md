@@ -1,110 +1,87 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
-Turn a 3D model into a standalone vehicle mod for **UNDER the SAND**. Fit the chassis, cut working doors and panels, place game components, and export a playable `.pak` with its own vehicle ID and spawn shortcut.
+A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
 
-**[Open the web editor](https://21baronth.github.io/utsvehicleworkshop/dist/)** · **[Download for Windows](https://github.com/21baronth/utsvehicleworkshop/releases/latest)** · **[Read the illustrated vehicle guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf)**
+[Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Illustrated guide](dist/Vehicle-Workshop-Guide-0.24.0.pdf) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.25.0.pdf)
 
-![Sierra with the bedbox lid raised, tailgate lowered and rear access doors open.](docs/sierra-move.png)
+![The Sierra in the Workshop with its doors, tailgate and bedbox lid open](docs/sierra-move.png)
 
-## What you need
+## Choose an edition
 
-- A copy of **UNDER the SAND** and its original game archive. The workshop reads the stock Hamster from your installation. No separate vehicle mod is required.
-- A triangulated **OBJ**, **GLB** or **binary FBX**. You can also import a **ZIP** containing multiple parts and a shared PNG or JPEG texture.
-- A backup save for testing. The editor previews geometry and movement. Check driving, damage and save persistence in the game.
+Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak` from your game installation. No separate vehicle mod is required.
 
-## Build your first vehicle
+| Edition | Runtime | Saved project |
+| --- | --- | --- |
+| Web | Desktop browser. The first load downloads a Python runtime. Models and game files are processed locally. | `.vwproject` embeds imported files. Select the game archive again in a fresh session. |
+| Windows | Extract the full ZIP and run `Launch.cmd` with Python and Tk installed. | `.utsvehicle` references local files. Keep source models, textures and extracted ZIP contents in place. |
 
-1. **Load the game archive.** In the [web editor](https://21baronth.github.io/utsvehicleworkshop/dist/), click **Choose game PAK** and select the file below from your game folder. The first preview downloads the Python runtime. The browser processes your files locally.
+Open projects in the edition that saved them. Both export the same game format.
 
-   ```text
-   UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEditor.pak
-   ```
+[Download version 0.25.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.25.0) for the Windows editor or the self-hosted web edition. The product manual covers both editions. The illustrated 0.24.0 guide follows a complete Sierra pickup build.
 
-2. **Import the body.** Select **Body → Import model or ZIP**. Check the suggested assignments, then run **Auto Assemble**. For a complete custom body, choose **Replace whole part**. Use **Full build** to spot stock panels that overlap your model.
-3. **Set the frame before cutting.** In **Frame**, choose a chassis layout, align the wheel centers and set the side door count. For a two-door coupe, choose the front pair. The hood and hatch have their own slots.
-4. **Fit the moving panels.** In **Fit**, use a separate mesh, choose a stock panel or trace one directly on the body. **Smart Surface Cut** follows folds and splits triangles. Check the teal selection and place the hinge before applying the cut.
-5. **Check movement and collision.** In **Move**, choose **Check body clearance** and step through possible crossings with **Next**. Gold rings mark sampled crossings. Red highlights show which ones are near the current opening angle. Open each panel and turn on the collision overlay. If a shape blocks an opening, select the affected component in **Collision**, open **Collision Workshop**, edit its shapes and choose **Apply to vehicle**.
-6. **Save the project**, then [export and install the PAK](#export-and-install). Keep the project so you can adjust the vehicle after testing.
+## Workspace
 
-## Assign parts without cutting
+The **left panel** selects a vehicle base and component. The **tool strip** chooses what to edit. The **inspector** on the right shows the controls for that selection. The **top bar** handles project history, saving and PAK export.
 
-Import a body and open **Object Manager**. Click the model or search the source list. Hold **Ctrl** to select several objects, such as a door and its window. Choose **Front left door**, then **Assign**. Use **Lock** to protect the selection from reassignment and **Re-detect unlocked**. Apply the changes, then check the hinge in **Move**. The first application runs Preserve assembly on an unassembled body without traced cuts.
+In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto** shows an imported body against a teal chassis reference. **Full build** also shows stock parts included in the export.
 
-Expand an object or enable **Pick connected piece** to select a disconnected section of the mesh. **Hide** and **Isolate** only affect this view. **Exclude from export** removes geometry from the build. **Interior** and **Trim** remain attached to the body. Wheel references help position the chassis. If the panel shares continuous geometry with the shell, use **Fit** to trace its boundary.
-
-## Customize the build
-
-| Tool | What you can change |
+| Tool | Purpose |
 | --- | --- |
-| **Edit engine bay** | Generate a compartment, extract one from seven stock donors or import a separate OBJ. Enable **Adaptive bay** to fit the inner fenders, wheel housings, firewall, radiator support and hood seal. Enter the tire radius, width and clearance in cm. Check the visible engine, battery and radiator for interference from above and from the side. |
-| **Edit interior** | Place gauges, radio, ignition, switches, pedals, shifter and handbrake from a fixed seat view. Add raised lettering to the dashboard. |
-| **Move** | Review stock panel fit warnings and the suggested trunk lining. Auto-back adds 1.5 cm to detected single-sided panels, including older zero-thickness cuts. Turn it off to retain bare skins. Positive manual thicknesses take priority. **Seal cut edges** and **Back exposed cut faces** cover exposed surfaces along traced cuts. |
-| **Add trunk lining** | Fit a floor or an open tub beneath the hatch. The lining stays attached to the body. Use **Fit rim to body** and **Enclose rear wheel wells** to cover the sides. **Floor only** skips both. Review cargo collision separately. |
-| **Collision Workshop** | Generate shapes from the mesh, angle boxes along slopes, draw triangular prisms and lock shapes you want to keep. |
-| **Tune** | Adjust drivetrain, suspension, steering, torque, braking and mass. Save a baseline before changing handling. |
+| Parts | Import OBJ, GLB, binary FBX or ZIP files. Adjust orientation, size, offsets and a shared texture. |
+| Frame | Set wheelbase, track, shell dimensions, door count and cabin layout. |
+| Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
+| Move | Preview hinges, check clearance and choose which panels to include. |
+| Sockets | Place attachments one at a time with Previous and Next. Cabin points use the seat view. Auto-place estimates one point or all enabled points. |
+| Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
+| Tune | Adjust drivetrain, suspension, steering, braking, torque and mass. |
 
-![Overhead engine bay view showing a VRUM engine in orange, battery in purple and radiator in blue.](docs/engine-bay.png)
+The **workshops** below the component list handle larger edits. Object Manager groups source geometry into working parts. Edit interior places controls and dashboard lettering. Add trunk lining fills missing cargo surfaces. Edit engine bay fits generated, donor or custom compartments.
 
-**Checking engine clearance** — Switch between the VRUM and SATAMA previews and toggle each component separately. Red marks flag possible intersections. Negative clearance means a part may protrude through the hood. Choosing a preview engine leaves the in-game engine selection unchanged.
+## Build workflow
 
-## Export and install
+**Choose a base and assemble the model.** Seven stock layouts provide shells and mounting points. Imported models stay in the project when the base changes. All builds use the Hamster runtime template. Preserve keeps shared model coordinates. Smart fit estimates positions for loose pieces.
 
-1. Give each vehicle a unique **VW ID** and an unused shortcut. Keep the same ID when revising an existing vehicle.
-2. Choose **Clean game** for an unmodified installation. For **Installed mods**, include every active `_P.pak` patch, including previously installed workshop vehicles. If you change an earlier patch, rebuild later vehicles in installation order.
-3. Export to a working folder. Close the game, back up your saves and patches, then copy the generated file into `UnderTheSandREDUX/Content/Paks/`. Keep the filename, priority number and `_P.pak` suffix intact. Leave the original game archive in place.
-4. Load a test save, stand on foot on open, level ground and press **Ctrl + F7** or your chosen shortcut. If nothing appears, check whether a vehicle with that ID already exists.
-5. Drive, park, open the panels, save and reload. Panels can reload closed. Check that each still operates.
+**Fit the moving parts.** Assign a door and its window to the same role in Object Manager. Use Fit when a panel shares continuous geometry with the body. If a trunk lid swings into the cargo space, use **Move → Refit hinge to open upward**. Choose **Drop-down tailgate** for a bottom hinge. Clear **Include hatch / tailgate** to omit the moving part.
 
-## Illustrated vehicle guide
+**Check attachments and collision.** Review socket estimates and engine clearance. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
 
-The **[72-page illustrated guide](dist/Vehicle-Workshop-Guide-0.24.0.pdf)** walks through an SUV build and uses the Sierra ’98 pickup to demonstrate advanced editing. Use version 0.24.0 for the independent bedbox lid, drop-down tailgate and rear-hinged doors.
+**Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. For Installed mods, include active patches in load order. Independently built vehicles can override the same game assets.
 
-| Pages | Walkthrough |
-| --- | --- |
-| [3–7](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=3) | Load the PAK, import a ZIP, assemble the vehicle and fit the frame |
-| [8–15](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=8) | Trace a hood, set hinges, check panel travel and tune handling |
-| [16–22](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=16) | Save, export, install, use the Windows edition and troubleshoot |
-| [23–26](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=23) | Set up the Sierra, assign the tailgate and refine collision |
-| [27–28](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=27) | Arrange cabin controls, add a dash name and inspect the pickup bed |
-| [29–32](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=29) | Compare engine bays, check clipping and trim a donor |
-| [33–36](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=33) | Tour the workspace and use Object Manager to group, lock and test Sierra panels |
-| [37–39](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=37) | Fit a hood, seal cut edges and inspect door crossings at the reported angle |
-| [40–41](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=40) | Fit a bed liner, cover the wheel wells and check the tailgate pivot |
-| [42–46](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=42) | Set up the adaptive bay, enter tire dimensions and check engine clearance in the Sierra |
-| [47–49](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=47) | Assign a separate bedbox lid and test it independently of the tailgate |
-| [50–52](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=50) | Fit rear-hinged access doors and inspect the in-game result after reloading |
-| [53–54](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=53) | Check exterior materials and fit the stock Pickup fuel door |
-| [55–59](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=55) | Diagnose missing panels, restore UVs and map stock materials |
-| [60–62](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=60) | Separate the rear access doors and set all four rear pivots |
-| [63–66](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=63) | Extract the Pickup filler recess and cut the bedside |
-| [67–69](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=67) | Assign the neck to Body and fit the hinged fuel door |
-| [70–72](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.24.0.pdf#page=70) | Test the export on a copied save and troubleshoot the result |
+## Engine bay controls
 
-Page 64 uses [pickup_recess.py](desktop/pickup_recess.py) from the extracted Windows ZIP. It reads the fixed recess from your original game PAK and writes a new OBJ. The web and desktop editors use the original Pickup fuel door when you choose **Pickup** under **Sockets → socFuelCap → Fuel cap donor**.
+Select Engine, Battery or Radiator. Use **R** to switch Move and Rotate. The arrow keys and Page Up / Page Down follow the axis hints. The step selector uses centimeters or degrees. **Shift** multiplies the step by ten.
 
-## Run locally
+**Ctrl+Z** undoes an edit. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. **Home** reverts just the selected part. Use shortcuts outside text fields. **Apply** commits the session and **Cancel** discards it. Red marks indicate possible clipping. VRUM and SATAMA only change the preview.
 
-### Windows desktop
+## Testing in game
 
-Download the Windows ZIP from [Releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) and extract the whole archive. Install Python 3.14 with Tk, then install the texture and collision dependencies.
+Back up your save and close the game. Copy the exported file into `UnderTheSandREDUX/Content/Paks/` with its generated filename intact. Stand on foot in an open area and press **Ctrl+F7** or your chosen shortcut. Check driving, panel movement, fuel and save persistence on a test save.
+
+## Development
+
+The shared model and export logic lives in [desktop](desktop/). The [web worker](dist/worker.js) loads that code from the Windows ZIP. Rebuild the Windows ZIP after Python edits. The [tests](tests/) include geometry checks and integration tests that read a local game archive.
+
+Run the desktop editor from the repository root with Python 3.14 and Tk.
 
 ```powershell
 python -m pip install Pillow numpy scipy
+.\desktop\Launch.cmd
 ```
 
-Run `Launch.cmd` from the extracted folder, or [desktop/Launch.cmd](desktop/Launch.cmd) from a checkout.
-
-### Web editor from source
-
-From the repository root, run the following command and open [localhost:8080](http://localhost:8080/).
+For web development, serve [dist](dist/) and open [localhost on port 8080](http://127.0.0.1:8080/).
 
 ```powershell
+python tools/package_release.py
 python -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-### Project files
+Run the preview and workspace checks from the same directory.
 
-The two editions use separate project formats. Open a project in the edition that created it.
+```powershell
+python tests/preview_reuse.py
+python tests/workspace_controls.py "C:\path\to\UnderTheSandREDUX-WindowsNoEditor.pak"
+```
 
-- **Web** — `.vwproject` embeds imported models and the shared texture. Select the original game PAK again when reopening the editor.
-- **Windows** — `.utsvehicle` references local model and texture files. Keep those files in place. Retain any extracted ZIP assets in `%LOCALAPPDATA%\UTSVehicleWorkshop\Imported`.
+## Credits
+
+Built by 21baronth with development and documentation assistance from OpenAI Codex. The web editor uses Pyodide and the integrated Collision Workshop uses [Three.js](dist/collision/web/vendor/LICENSE). Game assets come from your local installation.

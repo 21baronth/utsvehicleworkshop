@@ -1,4 +1,13 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.24.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.25.0   |   Windows   |   Experimental
+
+## Version 0.25.0
+Product manual (PDF)
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.25.0.pdf
+
+Choose a vehicle base to fit a stock shell or keep your imported body. All bases use the Hamster runtime. After changing the frame, review the new Surface collision and any previous custom edits in Collision.
+Use Move to include or omit a hood or hatch. Refit hinge to open upward corrects an inverted trunk lid and previews the opening. Drop-down tailgate uses the bottom hinge.
+Use Previous and Next in Sockets to check each mount. Cabin points open the seat view. Auto-place estimates positions for one point or all enabled points.
+Select Engine, Battery or Radiator in Edit engine bay. Use R to switch Move and Rotate. Arrows and Page Up/Down follow the axis hints. Shift multiplies the step by ten. Home reverts the selected part. Ctrl+Z and Ctrl+Y undo and redo inside the editor. Apply commits the edits.
 
 ## Version 0.24.0
 In Object Manager, assign a separate lid to Bedbox lid. The lid uses its own attachment and opens towards the cab. Assign the tailgate to Hatch / tailgate. In Move, choose Drop-down tailgate and Rear-hinged back doors. Set Side doors to both pairs to use four doors. Verify pivots after switching modes. Spawn a new vehicle to create the extra attachment.

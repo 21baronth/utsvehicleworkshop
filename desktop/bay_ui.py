@@ -84,6 +84,28 @@ class BayEditor:
         ttk.Label(dims,text='Tire radius / width / clearance (cm)').pack(side='left')
         self.tire=tk.StringVar(value='  '.join(map(str,self.edit.get('tire',[39,24,2]))))
         ttk.Entry(dims,textvariable=self.tire,width=22).pack(side='left',padx=6)
+        self.history=[];self.future=[];self.initial=None;self.present=None
+        self.rotating=tk.BooleanVar(value=False)
+        bar=row(left)
+        for flag,title in ((False,'Move'),(True,'Rotate')):
+            ttk.Radiobutton(bar,text=title,value=flag,variable=self.rotating,command=self.mode_labels).pack(side='left',padx=4)
+        ttk.Label(bar,text='Step (cm / °)').pack(side='left',padx=4)
+        self.step=ttk.Combobox(bar,values=('0.1','1','5','15','45','90'),state='readonly',width=5)
+        self.step.set('1');self.step.pack(side='left',padx=4)
+        self.step.bind('<<ComboboxSelected>>',lambda e:self.cv.focus_set())
+        button(bar,'Undo',lambda:self.recall(False))
+        button(bar,'Redo',lambda:self.recall(True))
+        button(bar,'Revert part',self.revert)
+        self.jog=[]
+        bar=row(left)
+        for i in range(3):
+            for d in (-1,1):
+                b=ttk.Button(bar,width=8,command=lambda i=i,d=d:app.guard(lambda:self.nudge(i,d)))
+                b.pack(side='left',fill='x',expand=True)
+                self.jog.append(b)
+        self.hint=ttk.Label(left,foreground='#95e7d4')
+        self.hint.pack(anchor='w')
+        w.bind('<KeyPress>',self.key)
         self.report=tk.StringVar()
         ttk.Label(left,textvariable=self.report,foreground='#ffbc73',wraplength=770).pack(side='bottom',anchor='w')
         self.cv=tk.Canvas(left,bg='#10171c',highlightthickness=0,cursor='crosshair')
@@ -96,6 +118,52 @@ class BayEditor:
             w.destroy()
             raise
         w.grab_set()
+        self.cv.focus_set()
+
+    def mode_labels(self):
+        turn=self.rotating.get()
+        axes=['Pitch','Yaw','Roll'] if turn else ['X','Y','Z']
+        for i,b in enumerate(self.jog):b.config(text=axes[i//2]+(' +' if i%2 else ' −'))
+        text='← → Yaw · ↑ ↓ Pitch · PgUp/Dn Roll' if turn else ('← → X · ↑ ↓ Z · PgUp/Dn Y' if self.side.get() else '← → Y · ↑ ↓ X · PgUp/Dn Z')
+        self.hint.config(text=text+' · R switches mode · Shift ×10 · Home reverts part')
+        self.cv.focus_set()
+
+    def key(self,e):
+        k=e.keysym.lower()
+        if isinstance(e.widget,(ttk.Combobox,ttk.Entry,tk.Entry)):
+            if k=='return':self.app.guard(self.refresh);return 'break'
+            return
+        x,y,z=(1,0,2) if self.rotating.get() or not self.side.get() else (0,2,1)
+        directions={'left':(x,-1),'right':(x,1),'up':(y,1),'down':(y,-1),'prior':(z,1),'next':(z,-1)}
+        if e.state&4 and k in ('y','z'):self.app.guard(lambda:self.recall(k=='y' or bool(e.state&1)))
+        elif e.state&4:return
+        elif k=='r':self.rotating.set(not self.rotating.get());self.mode_labels()
+        elif k=='home':self.app.guard(self.revert)
+        elif k in directions:self.app.guard(lambda:self.nudge(*directions[k],large=bool(e.state&1)))
+        else:return
+        return 'break'
+
+    def nudge(self,axis,direction,large=False):
+        def change(pair):
+            v=pair[int(self.rotating.get())]
+            v[axis]=round(v[axis]+direction*float(self.step.get())*(10 if large else 1),5)
+        self.refresh(modify=change)
+
+    def revert(self):
+        def reset(pair):pair[:]=deepcopy(self.initial[1][bay.BAY[self.selected]])
+        self.refresh(modify=reset)
+
+    def recall(self,redo):
+        source,dest=(self.future,self.history) if redo else (self.history,self.future)
+        if not source:return
+        dest.append(self.present)
+        self.edit,self.mounts,self.selected=deepcopy(source.pop())
+        self.mode.set(self.edit['mode']);self.donor.set(self.edit['donor'])
+        self.axis.current(self.edit.get('axis',0))
+        for k,v in self.features.items():v.set(self.edit.get(k,True))
+        for key in ('flip','lining','trim'):getattr(self,key).set(self.edit.get(key,False))
+        self.tire.set('  '.join(map(str,self.edit['tire'])))
+        self.refresh(replay=True)
 
     def import_obj(self):
         path=filedialog.askopenfilename(parent=self.win,filetypes=[('Bay geometry','*.obj')])
@@ -118,13 +186,22 @@ class BayEditor:
         click=None
         if 0<=x<self.cv.winfo_width() and 0<=y<self.cv.winfo_height():
             click=[(x-self.left)/self.scale,(y-self.top)/self.scale]
+            if event.widget is self.cv:
+                for i,(_,a,b) in enumerate(self.data['pins']):
+                    if ((click[0]-a)**2+(click[1]-b)**2)*self.scale**2<144:
+                        click=None;index=i;break
         self.refresh(index=index,click=click)
 
-    def refresh(self,index=None,**kw):
+    def refresh(self,index=None,modify=None,replay=False,**kw):
         from studio import fmt,vec
-        if self.data:
-            for k in ('center','size'):self.edit[k]=vec(self.fields[k].get(),3)
-            self.mounts[bay.BAY[self.selected]]=[vec(self.fields[k].get(),3) for k in ('pos','rot')]
+        if self.data and not replay:
+            def read(k,v):
+                text=self.fields[k].get()
+                return v if text==fmt(v) else vec(text,3)
+            for k in ('center','size'):self.edit[k]=read(k,self.edit[k])
+            pair=self.mounts[bay.BAY[self.selected]]
+            pair[:]=[read(k,v) for k,v in zip(('pos','rot'),pair)]
+            if modify:modify(pair)
         self.edit.update({k:v.get() for k,v in self.features.items()},tire=vec(self.tire.get(),3))
         self.edit.update(mode=self.mode.get(),donor=self.donor.get(),axis=self.axis.current(),
                          flip=self.flip.get(),lining=self.lining.get(),trim=self.trim.get())
@@ -133,6 +210,12 @@ class BayEditor:
                      cache=self.cache,vehicle=self.app.settings(),snap=self.snap.get(),engine=self.engine.get(),show=[v.get() for v in self.show],**kw)
         self.selected=index
         self.data=r;self.mounts=r['mounts']
+        snapshot=deepcopy((self.edit,self.mounts,self.selected))
+        if not self.initial:self.initial=snapshot
+        if not replay and self.present and self.present[:2]!=snapshot[:2]:
+            self.history.append(self.present);self.history=self.history[-50:];self.future.clear()
+        self.present=snapshot
+        self.mode_labels()
         for k in ('center','size'):self.fields[k].set(fmt(self.edit[k]))
         for k,v in zip(('pos','rot'),self.mounts[bay.BAY[index]]):self.fields[k].set(fmt(v))
         for j,b in enumerate(self.parts):b.configure(background='#86582d' if index==j else '#304753')

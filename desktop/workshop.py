@@ -78,9 +78,8 @@ class App:
         if self.ghost.get() and self.faces:
             for k,f in self.ref:
                 if k==0:c.create_polygon([x for p in f for x in project(p)[:2]],outline='#78dbc9',fill='')
-        c.create_text(24,28,text='VEHICLE  /  '+self.car.get().upper(),fill='white',anchor='w',font=('Segoe UI',15,'bold'))
+        c.create_text(24,28,text='VEHICLE  /  '+getattr(self,'vehicle_base',self.car).get().upper(),fill='white',anchor='w',font=('Segoe UI',15,'bold'))
         c.create_text(24,h-26,text='Right drag to orbit | Shift drag to pan | Wheel to zoom' if getattr(self,'trace',None) is not None else 'Drag to orbit     •     Wheel to zoom     •     Units = cm     •     Z up',anchor='w',fill='#a4c1cb')
 if __name__=='__main__':
     import runpy
     runpy.run_module('studio',run_name='__main__')
-

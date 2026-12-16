@@ -52,10 +52,13 @@ def stock_assets(path):
     required[ROOT+SKIN['T_']+'.ubulk']=None
     from fitting import Assets,DONORS
     from engine_bay import POWER
-    extras=DONORS|set(POWER.values())|set(CAP_MESHES.values())
+    from placement import GLASS_MODELS
+    wind=set(GLASS_MODELS.values())
+    extras=wind|DONORS|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
     data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and Path(k).stem in extras) or k in street_files)
-    result=Assets({k:v for k,v in data.items() if k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values()})
+    result=Assets({k:v for k,v in data.items() if k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    result.library.update({k:v for k,v in data.items() if Path(k).stem in wind})
     result.caps={}
     for donor,label in CAP_MESHES.items():
         result.caps[donor]=body_triangles(package(data,label)[1],label)[0]
@@ -227,7 +230,9 @@ DOOR_SOCKETS=dict(DoorFrontLeft='socDoorLeft',DoorFrontRight='socDoorRight',
                   DoorRearLeft='socDoorLeft_Rear',DoorRearRight='socDoorRight_Rear')
 
 
-def door_sequence(p,disabled):
+PANEL_SOCKETS={**DOOR_SOCKETS,'Hood':'socHood','DoorTrunk':'socTrunkDoor'}
+
+def door_sequence(p,disabled,lid_target=None):
     """Keep graph size and all VM addresses fixed. Change only the factory sequence."""
     if not disabled:return
     name='ExecuteUbergraph_CAR_Hamster'
@@ -245,8 +250,13 @@ def door_sequence(p,disabled):
         base=start+48+i*522
         if data[base+521]!=0x4d or data[base+103:base+108]!=pack('Bi',0x20,p.ref('ITEM_Car'+label+'_C')):
             raise ValueError('Unexpected factory panel block '+label)
-    active=targets[:4-len(disabled)]+targets[4:]
-    code=b''.join(pack('BI',0x4c,t) for t in active[:0:-1])+pack('BI',0x06,active[0])
+    active=[t for k,t in zip(PANEL_SOCKETS,targets) if k not in disabled]
+    if lid_target is not None:active.append(lid_target)
+    # With every panel disabled the original block terminator returns to the caller.
+    code=b''.join(pack('BI',0x4c,t) for t in active[:0:-1])
+    if not active:code=bytes([0x4d])
+    elif len(active)<len(targets) or active[0]!=targets[0]:code+=pack('BI',0x06,active[0])
+    if len(code)>25:raise ValueError('Invalid factory panel dispatch size')
     data[start+23:start+48]=code.ljust(25,bytes([0x0b]))
     replace_export(p,name,data)
 
@@ -322,7 +332,7 @@ def panel_defaults(p,label,settings,lid=False):
         replace_export(p,key,data)
 
 
-def spawn_lid(p,path):
+def spawn_lid(p,path,with_gate=True):
     # Reuse the stock factory block and its temporaries sequentially. Queue
     # the normal tailgate first, so even a rejected lid cannot suppress it.
     from CookedEdits import CORE,ENGINE
@@ -337,12 +347,15 @@ def spawn_lid(p,path):
     push=pack('BI',0x4c,2110)
     block=bytes(data[3103+2658:3103+3180])
     original=pack('Bi',0x20,p.ref('ITEM_CarTrunkDoor_Hamster_C'))
-    if data[3126:3131]!=push or block.count(original)!=1 or block[-1]!=0x4d:
+    if (with_gate and data[3126:3131] not in (push,pack('BI',0x06,2110))) or block.count(original)!=1 or block[-1]!=0x4d:
         raise ValueError('Unrecognized hatch factory block')
-    data[3126:3131]=pack('BI',0x4c,graph.end)
-    replace_export(p,name,data)
-    graph.program=raw(push+block.replace(original,pack('Bi',0x20,p.ref(cls))),5+414)
+    entry=graph.end
+    if with_gate:
+        data[3126:3131]=pack('BI',data[3126],entry)
+        replace_export(p,name,data)
+    graph.program=raw((push if with_gate else b'')+block.replace(original,pack('Bi',0x20,p.ref(cls))),419 if with_gate else 414)
     graph.finish()
+    return entry
 
 
 def compile_car(files,car,uid,groups,settings):
@@ -386,8 +399,15 @@ def compile_car(files,car,uid,groups,settings):
         is_lid=target!=paths[source]
         panel_defaults(p,label,settings,is_lid)
         if label=='CAR_Hamster':
-            door_sequence(p,disabled)
-            if lid:spawn_lid(p,lid_path)
+            if lid and 'DoorTrunk' in disabled:
+                # Reserve a dispatch address while the original script still has its stock size.
+                start=p.export_entry('ExecuteUbergraph_CAR_Hamster')[2]+3103
+                entry=Graph(p,'CAR_Hamster',start).end
+                door_sequence(p,disabled,entry)
+                if spawn_lid(p,lid_path,False)!=entry:raise ValueError('Unexpected lid address')
+            else:
+                door_sequence(p,disabled)
+                if lid:spawn_lid(p,lid_path)
             cassette=fit_cabin(p,layout,settings.get('cabin','stock'),edit)
             tune(p,settings)
             identify(p,uid)
@@ -400,7 +420,7 @@ def compile_car(files,car,uid,groups,settings):
                     add_shovel_socket(p,'socBedbox',settings['sockets']['socBedbox'],(0,0,0),label)
                 if disabled:
                     from Build_SIERRA import remove_mesh_sockets
-                    mounts={DOOR_SOCKETS[k] for k in disabled}
+                    mounts={PANEL_SOCKETS[k] for k in disabled}
                     if remove_mesh_sockets(p,label,mounts)!=mounts:raise ValueError('Missing stock door mounts')
                 for n,start,d in sockets(p):
                     v=read_vector(p,d,'RelativeLocation')
@@ -447,7 +467,7 @@ def export(files,car,uid,groups,settings,dest,paks=PAKS):
     out=compile_car(files,car,uid,groups,settings)
     key=settings.get('key','F7')
     used=merge(paks,uid,key,out,settings.get('active',False))
-    manifest={k:v for k,v in settings.items() if k!='skin'}
+    manifest={k:v for k,v in settings.items() if k not in ('skin','hingeHistory','previousCollision')}
     if manifest.get('engineBay'):
         manifest['engineBay']={k:v for k,v in manifest['engineBay'].items() if k!='source'}
     out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings=manifest,mods=used)).encode()
@@ -550,5 +570,3 @@ def custom_atlas(files,out,uid,path):
                 at=dim+12
             replace_export(p,name,d);out[target+'.ubulk']=bytes(blob)
         put(out,target,p)
-
-

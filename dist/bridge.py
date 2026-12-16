@@ -27,6 +27,9 @@ bay_source=None
 bay_cache={}
 route_cache={}
 def preview_json(args):
+ if 'seatView' in args:
+  if cabin_source is None:raise ValueError('Wait for the body to load.')
+  return json.dumps(placement.cabin_scene(files,*cabin_source,driver_view=args.get('driverView',False)))
  if 'engineBay' in args:
   if bay_source is None:raise ValueError('Load the body first.')
   return json.dumps(engine_bay.editor(files,*bay_source[:2],vehicle=bay_source[2],cache=bay_cache,**args['engineBay']))
@@ -82,24 +85,37 @@ def run(state,build=False):
  elif state.get('assemble'):
   note=assemble(state['parts'],s,orig,files,ANCHOR,positions,state['assemble'],state.get('detect',True))
   result=dict(parts=state['parts'],settings=s,note=note)
+ change=state.get('frameChange')
+ if change:
+  note=placement.frame_change(files,s,state['parts'],**change)
+  disabled=inactive_doors(s)
+  result=dict(parts=state['parts'],settings=s,note=note)
  editing=state.get('tracing')
  if editing and build:raise ValueError('Apply or cancel the cut before exporting.')
  preview_settings=s
  if editing:
   preview_settings=dict(s,fit={k:v for k,v in s.get('fit',{}).items() if k!=editing})
  groups,separated=prepare_geometry(obj,files,state["parts"],preview_settings)
+ if change and change.get('base') or state.get('placeSocket'):
+  targets=placement.suggestions(files,positions,orig,groups,separated,state['parts'],s,ANCHOR)
+  if change and state['parts']:targets={k:v for k,v in targets.items() if k in BAY}
+  key=state.get('placeSocket','all')
+  if key!='all':targets={key:targets[key]}
+  s['sockets'].update(targets)
+  groups,separated=prepare_geometry(obj,files,state['parts'],s)
  if state.get('hingeMode'):
   mode=state['hingeMode']
   if mode not in ('dropGate','rearHinges') or editing:raise ValueError('Finish the cut before changing hinges.')
-  s[mode]=not s.get(mode,False)
-  change_hinges(groups,orig,s,separated,mode)
+  refit=mode=='dropGate' and bool(state.get('liftHatch'))
+  s[mode]=False if refit else not s.get(mode,False)
+  change_hinges(groups,orig,s,separated,mode,refit)
   groups,separated=prepare_geometry(obj,files,state['parts'],s)
   result=dict(parts=state['parts'],settings=s,note='Hinge layout updated')
  motion=swings(s,groups)
  if state.get('collisionEdit'):
   part=state['collisionEdit']
   doc=vc.open_document(files,car,state['uid'],groups,s,part)
-  return json.dumps(dict(cw=vc.edit_data(doc,s.get('collisionParts',{}).get(part))))
+  return json.dumps(dict(cw=vc.edit_data(doc,s.get('previousCollision' if state.get('reviewPrevious') else 'collisionParts',{}).get(part))))
  op=state.pop('panelAction',None)
  proposal=None
  if getattr(obj,'checked',None) is not groups:
@@ -126,7 +142,12 @@ def run(state,build=False):
    if op.get('auto') and spec['outline']:
     spec['pivot'],_=estimate(body,part,spec['outline'])
     spec.setdefault('originalPivot',s['sockets'][ANCHOR[part]][:])
-   s['sockets'][ANCHOR[part]]=spec['pivot'][:]
+   old=s.get('fit',{}).get(part,{})
+   if part=='DoorTrunk' and 'outline' not in old:
+    spec['fitHinge']=True
+    spec.setdefault('originalPivot',s['sockets'][ANCHOR[part]][:])
+   if spec.get('mountPivot'):spec['pivot']=old['pivot']
+   else:s['sockets'][ANCHOR[part]]=spec['pivot'][:]
    s.setdefault('fit',{})[part]=spec
    state['tracing']=False
    data=json.loads(run(state))
@@ -163,7 +184,9 @@ def run(state,build=False):
   obj.view_key=view_key
   obj.reference=len(frame)
   scene_id+=1
- auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
- custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
- for key in custom:auto.pop(key,None)
- return json.dumps(dict(custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ auto={};custom={}
+ if not state.get('socketTab'):
+  auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
+  custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
+  for key in custom:auto.pop(key,None)
+ return json.dumps(dict(steps=placement.steps(s,ANCHOR),custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

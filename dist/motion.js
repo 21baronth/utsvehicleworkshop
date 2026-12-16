@@ -48,9 +48,23 @@ function motionLabel(key){
  return labels[parts.indexOf(key)]
 }
 function motionUI(){
+ for(const [key,title] of [['Hood','Include hood'],['DoorTrunk','Include hatch / tailgate']]){
+  const toggle=document.createElement('input')
+  toggle.type='checkbox';toggle.checked=enabledPart(parts.indexOf(key))
+  toggle.onchange=()=>{
+   pauseMotion();travel[key]=0
+   const off=new Set(state.settings.disabledPanels||[])
+   if(toggle.checked)off.delete(key);else off.add(key)
+   state.settings.disabledPanels=[...off]
+   run()
+  }
+  label(' '+title).prepend(toggle)
+ }
+ label('Opening direction keeps the panel attached. Set side door count in Frame.')
  for(const [key,title] of [['dropGate','Drop-down tailgate'],['rearHinges','Rear-hinged back doors']]){
   const input=document.createElement('input')
   input.type='checkbox';input.checked=!!state.settings[key]
+  input.disabled=key==='dropGate'?!enabledPart(6):!enabledPart(3)
   input.onchange=()=>{
    input.checked=!!state.settings[key]
    if(busy)return status('Wait for the current preview to finish.')
@@ -58,6 +72,11 @@ function motionUI(){
   }
   label(' '+title).prepend(input)
  }
+ if(enabledPart(6))button(controls,'Refit hinge to open upward',()=>{
+  if(busy)return status('Wait for the current preview to finish.')
+  pauseMotion();preview.value='Full build'
+  run(false,null,null,false,null,null,'dropGate',{liftHatch:true})
+ })
  if(!motionSpec.Bedbox)label('Assign a separate Bedbox lid in Object Manager to add a second trunk door.')
  const toggle=document.createElement('input')
  toggle.type='checkbox';toggle.checked=state.settings.autoBacking!==false

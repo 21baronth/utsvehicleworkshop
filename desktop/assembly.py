@@ -63,10 +63,17 @@ def hinge(key,box,vertices=None,settings=None):
     if key=='Hood':return [box[0][0],y,box[2][1]]
     if key=='DoorTrunk':
         top=box[2][1]
+        # Front is +X. A raised spoiler or rear lip must never become the
+        # hinge of a horizontal deck lid, even if it is the highest point.
+        length=box[0][1]-box[0][0];height=top-box[2][0]
+        x=box[0][1]
         if vertices is not None:
-            # On sloped liftbacks the pivot sits at the forward roof edge.
-            band=max(.1,(top-box[2][0])*.025)
-            x=max((p[0] for p in vertices if p[2]>=top-band),default=x)
+            pts=list(vertices)
+            if length>max(8,height*.65):
+                top=max((p[2] for p in pts if p[0]>=x-max(1,length*.05)),default=top)
+            else:
+                # Upright hatch, hinged across the roof line.
+                x=max((p[0] for p in pts if p[2]>=top-max(.1,height*.025)),default=x)
         return [x,y,top]
     if key=='Windshield':return [x,y,z]
     # Mirrors can extend well past the door skin.
@@ -176,7 +183,7 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True):
                         notes.append(key+' estimated')
         else:box=world(converted(raw[key],axis))
         vertices=None
-        if key=='DoorTrunk' and key not in parts and item.get('objects'):
+        if key=='DoorTrunk' and key not in parts:
             vertices=([t+(v-o)*scale for t,v,o in zip(target,orient(p,axis),origin)] for p in points[key])
         pivot=hinge(key,box,vertices,s)
         s['sockets'][socket]=pivot
