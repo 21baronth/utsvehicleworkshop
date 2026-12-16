@@ -1,5 +1,5 @@
 """Stock-derived mounting layouts, panel fitting and UV-preserving body cuts."""
-from panels import backing,projection
+from panels import backing,projection,cut_plane
 from math import floor,hypot,inf
 from math import isfinite
 from workshop import bounds,defaultdict,cross,sub,unit
@@ -352,7 +352,7 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
         for tri in tris:
             key=face_key(v[0] for v in tri)
             if key in include:
-                dest=slot if slot in (0,96,97,98,99) or (slot==1 and part!='Hood') else 0
+                dest=slot if slot in (0,96,97,98,99) or (slot==1 and part not in ('Hood','RearHood')) else 0
                 panel[dest].append(tuple((tuple(sub(p,hinge)),n,uv) for p,n,uv in tri))
             elif key in exclude or not outline:rest[slot].append(tri)
             else:other[slot].append(tri)
@@ -367,11 +367,9 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
 def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=None,path=None,_partial=False,_skin_body=None):
     if surface and any(surface.get(k) for k in ('loop','include','exclude')):
         return surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path)
-    top=part=='Hood';rear=part=='DoorTrunk'
-    i,j=(0,1) if top else (1,2) if rear else (0,2)
+    i,j,axis,direction=projection(part)
     # Exclude the cabin and far skin beyond the hinge's inward reach.
     if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
-    axis,direction=(2,1) if top else (0,-1) if rear else (1,1 if part.endswith('Right') else -1)
     if not 0<=gap<=5:raise ValueError('Set a panel gap from 0 to 5 cm')
     skin=skin_depth(_skin_body or body,part,depth) if follow else None
     panel=defaultdict(list)
@@ -398,7 +396,7 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
                     poly,off=split(poly,plane)
                     rest[slot].extend(fan(off))
                 if poly:
-                    dest=slot if slot in (0,96,97,98,99) or (slot==1 and not top) else 0
+                    dest=slot if slot in (0,96,97,98,99) or (slot==1 and part not in ('Hood','RearHood')) else 0
                     local=[(tuple(sub(p,hinge)),n,uv) for p,n,uv in poly]
                     panel[dest].extend(fan(local))
         body=rest
@@ -482,17 +480,18 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         if auto:
             hinge=s['sockets'][anchors[part]]
             groups[part]=transform(separated[part],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in hinge],rotate)
+        plane=cut_plane(part,item)
         if 'outline' in item:
             if not imported:raise ValueError('Import a body to trace a panel')
-            groups['Body'],groups[part]=cut(groups['Body'],part,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
-            groups[part]=backing(groups[part],part,item.get('thickness',0))
-            if part=='DoorTrunk' and item.get('fitHinge'):
+            groups['Body'],groups[part]=cut(groups['Body'],plane,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
+            groups[part]=backing(groups[part],plane,item.get('thickness',0))
+            if (part=='DoorTrunk' or plane=='RearHood') and item.get('fitHinge'):
                 # Keep the cut plane independent of the moving panel's origin.
                 # Otherwise adjusting a hinge changes which faces are cut.
                 from assembly import hinge
                 if 'mountPivot' not in item:
                     pts=[tuple(a+b for a,b in zip(v[0],item['pivot'])) for ts in groups[part].values() for t in ts for v in t]
-                    point=hinge(part,bounds(pts),pts,s)
+                    point=hinge('DoorTrunk',bounds(pts),pts) if plane=='RearHood' else hinge(part,bounds(pts),pts,s)
                     item['mountPivot']=point
                     s['sockets'][anchors[part]]=point[:]
                 center=[a-b for a,b in zip(item['pivot'],item['mountPivot'])]
@@ -503,7 +502,7 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         if (part in groups and not item.get('source') and not item.get('thickness')
                 and s.get('autoBacking',True)):
             from fit_checks import skin_axis
-            axis=skin_axis(groups[part],part)
+            axis=skin_axis(groups[part],plane)
             if axis:
                 groups[part]=backing(groups[part],axis,1.5)
                 if backed is not None:backed.append(part)

@@ -152,6 +152,8 @@ def assemble(parts,s,orig,files,anchors,initial,mode,detect=True,arch_clearance=
                 tire_scale,_,fit_height=tire_fit.solve(tris,pair,files,s,keep_track=True)
             except ValueError:
                 target[2]=old_z
+                if track<2*files.tires['radius']:
+                    notes.insert(0,'Wheel track narrower than one stock tire diameter. Increase shell length in Frame before assembling to reduce rollover risk')
                 notes.append('Check tire clearance or use Fit wheel arches in Frame')
             else:
                 s.update(tireFit=tire_scale,Height=fit_height,

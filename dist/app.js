@@ -98,17 +98,40 @@ function assemblyUI(){
  })
  if(fitNote)label(fitNote)
 }
+function freshCollision(changed,importing=true){
+ if(!changed.length)return
+ const s=state.settings,body=changed.includes('Body')
+ s.autoCollision='Surface'
+ for(const [k,saved] of Object.entries(s.collisionParts||{})){
+  if(body||changed.includes(k)){
+   ;(s.previousCollision??={})[k]=saved
+   delete s.collisionParts[k]
+  }
+ }
+ if(body){
+  s.modelCollision=true
+  s.collision=[]
+  delete s.boxes
+  if(importing){
+   for(const [k,spec] of Object.entries(s.fit||{})){
+    if(k==='Body'||!state.parts[k]||spec.outline)delete s.fit[k]
+   }
+   delete s.hingeHistory
+  }
+ }
+ automatic={};customCollision={};collisionIndex=body?0:parts.indexOf(changed[0]);selected=0
+}
 let collisionIndex=0
 let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.26.4'),fetch('./collision/workspace.html?v=0.26.4')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.0'),fetch('./collision/workspace.html?v=0.27.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.26.4'
+ css.href='./collision/web/style.css?v=0.27.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -162,7 +185,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.26.4')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -177,6 +200,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
   status(data.error)
   if(objectAction&&dialog.open&&$('#omNote')){$('#omNote').textContent=data.error;$('#omApply').disabled=false}
  }
+ else if(data.materialView&&!pending){status('');openMaterials(extra.materialPart,data.materialView,extra.materialDraft)}
  else if(data.manager&&!pending){status('');openObjects(data.manager)}
  else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
@@ -196,7 +220,11 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  cabinInfo=data.cabinInfo;contactNote=data.contact||''
  fitNotes=data.notes||[];cargoAlert=data.cargo;contacts=data.contacts||{}
  if(checkClearance){contactIndex=-1;if(Object.keys(contacts).length)nextCrossing(false)}
- if(data.scene){scene=data.scene;displayedScene=data.sceneId}
+ if(data.axes)for(const [key,axis] of Object.entries(data.axes)){
+  const item=state.parts[key]
+  if(item?.initialAxis){item.axis=axis;delete item.initialAxis}
+ }
+ if(data.scene){viewportMaps=data.maps||{};materialNotes=data.materialNotes||[];scene=data.scene;displayedScene=data.sceneId}
  if(data.scene||extra.placeSocket)clearSeat()
  socketSteps=data.steps;socketOptions=data.optionalSockets
  if(hingeMode||extra.frameChange)travel=extra.liftHatch?{DoorTrunk:100}:{}
@@ -269,13 +297,17 @@ function render(){
  select('Fit mode',['Replace paint','Replace whole part','Add geometry'],p.mode,i=>{p.mode=i;run()})
  for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].trim().split(/\s+/).map(Number),v=>{p[k]=v.join(' ');run()})
  button(controls,p.flip?'Restore winding':'Reverse winding',()=>{p.flip=!p.flip;run()})
- button(controls,'Restore part',()=>{forgetFit();delete state.parts[key];delete assets[key];if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
+ button(controls,'Restore part',()=>{forgetFit();delete state.parts[key];delete assets[key];if(key==='Body')delete s.modelCollision;if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
  }else if(part){
   if(fitted.includes(key)&&part<7)button(controls,'Adjust panel fit',()=>$('nav').children[5].click())
   if(state.parts.Body)button(controls,'Review source objects',()=>$('#objectsLaunch').click())
   button(controls,'Import '+labels[part].toLowerCase(),()=>$('#importer').click())
  }
  inspectorGroup('Project')
+ if(p&&key!=='Windshield'){
+  label('Use Material Manager in Workshops to edit surfaces.')
+  if(materialNotes.length)label(materialNotes.slice(0,3).join(' · '))
+ }
  button(controls,state.skin?'Clear UV texture':'Add UV texture',()=>{if(state.skin){delete assets.skin;state.skin=false;render();run()}else file('.png,.jpg,.jpeg',f=>{assets.skin=f;state.skin=true;render();run()})})
  label('Vehicle ID');let u=document.createElement('input');u.value=state.uid;u.onchange=()=>{state.uid=u.value.toUpperCase();u.value=state.uid};controls.append(u);button(controls,'Generate new ID',()=>{state.uid=id();render()})
  }else if(tab===1&&s.sockets){
@@ -288,7 +320,11 @@ function render(){
  const key=parts[collisionIndex],saved=s.collisionParts?.[key]
  select('Collision component',available.map(i=>labels[i]+(s.collisionParts?.[parts[i]]?' · edited':'')),available.indexOf(collisionIndex),i=>{collisionIndex=available[i];render()})
  button(controls,'Open Collision Workshop',launchCollision,'gold')
- if(s.previousCollision?.[key])button(controls,'Review previous frame shapes',()=>launchCollision(true))
+ if(Object.keys(state.parts).length)button(controls,'Rebuild collision from model',()=>{
+  freshCollision(Object.keys(state.parts),false)
+  render();run()
+ })
+ if(s.previousCollision?.[key])button(controls,'Review previous shapes',()=>launchCollision(true))
  if(saved){
   const active=saved.shapes.filter(x=>x.mode!=='NoCollision')
   label(active.length+' active · '+active.filter(x=>x.mass).length+' contribute to mass')
@@ -356,7 +392,7 @@ function render(){
  if(!assets.stock||state.settings.sockets)checkpoint()
  draw()
 }
-$('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip',f=>{if(f.name.toLowerCase().endsWith('.zip'))return importArchive(f);let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];forgetFit();if(!part)preview.selectedIndex=0;assets[k]=f;state.parts[k]={ext,axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false};trace=null;tab=0;render();run()})
+$('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip,.png,.jpg,.jpeg,.mtl',async files=>{if(files.length===1&&/\.zip$/i.test(files[0].name))return importArchive(files[0]);let models=files.filter(f=>/\.(obj|glb|fbx)$/i.test(f.name));if(models.length!==1)return status('Choose one model with its MTL, images or texture ZIP.');let f=models[0],extras;try{extras=await readMaps(files.filter(x=>x!==f))}catch(e){return status(e.message)};let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];forgetFit();if(!part)preview.selectedIndex=0;assets[k]=f;state.parts[k]={ext,sourceTransforms:true,initialAxis:true,materials:{files:extras},axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false};freshCollision([k]);trace=null;tab=0;render();run()},true)
 $('#car').onchange=e=>chooseFrame(e.target.value,null,true)
 $('#build').onclick=()=>{
  let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
@@ -377,19 +413,19 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.26.4')
+ const w=new Worker('./worker.js?v=0.27.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}
  w.onmessage=({data})=>{
   if(data.error){m.lastChild.textContent=data.error;return}
   if(data.rows){
-   m.lastChild.textContent=data.rows.length+' files found. Blank entries keep the current part.'
+   m.lastChild.textContent=data.rows.length+' files found. MTL and color maps load automatically. Shared texture overrides automatic maps.'
    let mapping={}
    for(let [i,k] of [...parts,'skin'].entries()){
     let rows=data.rows.filter(r=>r.image===(k==='skin'))
     let hints=rows.filter(r=>r.hint===k)
-    let chosen=hints.length===1?hints[0]:(k==='Body'&&rows.length===1&&!rows[0].hint?rows[0]:null)
+    let chosen=k==='skin'?null:hints.length===1?hints[0]:(k==='Body'&&rows.length===1&&!rows[0].hint?rows[0]:null)
     if(chosen)mapping[k]=chosen.id
     select(labels[i]||'Shared texture',['',...rows.map(r=>r.name+'  ('+Math.ceil(r.size/1024)+' KiB)')],rows.indexOf(chosen)+1,j=>{
      if(j)mapping[k]=rows[j-1].id
@@ -411,8 +447,9 @@ function importArchive(f){
    if(k==='skin'){state.skin=true;continue}
    let ext=name.split('.').pop().toLowerCase()
    if(state.settings.fit)delete state.settings.fit[k]
-   state.parts[k]={ext,axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false}
+   state.parts[k]={ext,sourceTransforms:true,initialAxis:true,materials:{files:data.files||[]},axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false}
   }
+  freshCollision(data.extracted.map(([k])=>k).filter(k=>k!=='skin'))
   if(data.extracted.some(([k])=>k==="Body"))preview.selectedIndex=0;trace=null;tab=0;dialog.close();render();run()
  }
  w.postMessage({archive:f})

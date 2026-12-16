@@ -5,6 +5,13 @@ import zlib
 
 PALETTE=('#da9852','#7bd4e0','#556875','#fffad0','#ff802d','#eeeeee','#dc4840','#455565','#aabbcc')
 
+class Textured(str):
+    def __new__(cls,image,uv):
+        obj=super().__new__(cls,'#bbbbbb')
+        obj.image=image
+        obj.uv=uv
+        return obj
+
 def render_pixels(scene,project,width,height,guide_count=0,step=1):
     pixels=bytearray(width*height*4)
     colors=memoryview(pixels).cast('I')
@@ -25,9 +32,13 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
         # Shared mesh vertices project once per camera position.
         p,q,r=face
         p,q,r=vertex(p),vertex(q),vertex(r)
-        if p[1]>q[1]:p,q=q,p
-        if q[1]>r[1]:q,r=r,q
-        if p[1]>q[1]:p,q=q,p
+        texture=isinstance(slot,Textured)
+        if texture:
+            (p,uv0),(q,uv1),(r,uv2)=sorted(zip((p,q,r),slot.uv),key=lambda pair:pair[0][1])
+        else:
+            if p[1]>q[1]:p,q=q,p
+            if q[1]>r[1]:q,r=r,q
+            if p[1]>q[1]:p,q=q,p
         x,y,z=p;u,v,w=q;a,b,c=r
         x,y,u,v,a,b=(x/step-.5,y/step-.5,u/step-.5,v/step-.5,a/step-.5,b/step-.5)
         if b<0 or y>=height or ceil(y)>=ceil(b):continue
@@ -41,6 +52,12 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
         if rgb is None:
             palette[slot]=rgb=bytes.fromhex((slot if isinstance(slot,str) else PALETTE[slot])[1:])
         color=0xff000000|int(rgb[0]*light)|(int(rgb[1]*light)<<8)|(int(rgb[2]*light)<<16)
+        if texture:
+            tex=slot.image.load();tw,th=slot.image.size
+            def gradient(j,size):
+                t=uv0[j]*size;d1=uv1[j]*size-t;d2=uv2[j]*size-t
+                return t,(d1*(b-y)-(v-y)*d2)/det,((u-x)*d2-d1*(a-x))/det
+            u0,ux,uy=gradient(0,tw);v0,vx,vy=gradient(1,th)
         slope=(a-x)/(b-y)
         for x0,y0,x1,y1 in ((x,y,u,v),(u,v,a,b)):
             start=max(0,ceil(y0))
@@ -56,6 +73,15 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
                 if first>=last:continue
                 value=z+dx*(first-x)+dy*(row-y)
                 offset=row*width
+                if texture:
+                    tu=u0+ux*(first-x)+uy*(row-y);tv=v0+vx*(first-x)+vy*(row-y)
+                    for index in range(offset+first,offset+last):
+                        if value<=depth[index]:
+                            red,green,blue=tex[math.floor(tu)%tw,math.floor(tv)%th]
+                            colors[index]=0xff000000|int(red*light)|(int(green*light)<<8)|(int(blue*light)<<16)
+                            depth[index]=value
+                        tu+=ux;tv+=vx;value+=dx
+                    continue
                 for index in range(offset+first,offset+last):
                     if value<=depth[index]:
                         colors[index]=color

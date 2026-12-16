@@ -6,8 +6,11 @@ DETAIL={'Stock':(0,0),'Light':(12,2),'Balanced':(48,4),'Detailed':(80,8),'Sloped
 SWING={'DoorFrontLeft':(1,65),'DoorFrontRight':(1,-65),
        'DoorRearLeft':(1,65),'DoorRearRight':(1,-65),'Hood':(0,60),'DoorTrunk':(0,-98)}
 
+REAR_HOOD_ANGLE=-98
+
 def swings(settings,groups):
     result=dict(SWING)
+    if settings.get('fit',{}).get('Hood',{}).get('rearHood'):result['Hood']=(0,REAR_HOOD_ANGLE)
     if settings.get('dropGate'):result['DoorTrunk']=(0,90)
     if settings.get('rearHinges'):
         result.update(DoorRearLeft=(1,-65),DoorRearRight=(1,65))
@@ -47,7 +50,8 @@ def notch_band(part,spec):
     if not (spec.get('follow') or spec.get('gap')) or any(spec.get('angles',[])):return
     points=spec.get('outline')
     if not points:return
-    axes=(0,1) if part=='Hood' else (1,2) if part=='DoorTrunk' else (0,2)
+    from panels import projection,cut_plane
+    axes=projection(cut_plane(part,spec))[:2]
     winding=sum(x*v-y*u for (x,y),(u,v) in zip(points,points[1:]+points[:1]))
     best=4
     band=None

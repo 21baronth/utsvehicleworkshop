@@ -78,10 +78,17 @@ def run(state,build=False):
  s['sockets'].setdefault('socFuelCap',positions['socFuelCap'][:])
  if s.get('collision') is None:s['collision']=deepcopy(coll)
  s['skin']='skin.png' if state.get('skin', False) else ''
+ axes={}
  for part,item in state['parts'].items():
   if part not in PARTS or item['ext'] not in ('obj','glb','fbx'):raise ValueError('Invalid part')
   item['path']=part+'.'+item['ext']
+  if item.pop('initialAxis',False):
+   axes[part]=item['axis']=materials.initial_axis(obj,item,part)
  result=None
+ if state.get('materialPart'):
+  key=state['materialPart']
+  if 'materialDraft' in state:state['parts'][key]['materials']=state['materialDraft']
+  return json.dumps(dict(materialView=materials.manager(obj,state['parts'][key],key)))
  action=state.get('objectAction')
  if action=='open':return json.dumps(dict(manager=object_view(obj,state['parts'])))
  if action:
@@ -124,7 +131,7 @@ def run(state,build=False):
  motion=swings(s,groups)
  if state.get('collisionEdit'):
   part=state['collisionEdit']
-  doc=vc.open_document(files,car,state['uid'],groups,s,part)
+  doc=vc.open_document(files,car,state['uid'],groups,materials.export_settings(obj,s),part)
   return json.dumps(dict(cw=vc.edit_data(doc,s.get('previousCollision' if state.get('reviewPrevious') else 'collisionParts',{}).get(part))))
  op=state.pop('panelAction',None)
  proposal=None
@@ -146,12 +153,11 @@ def run(state,build=False):
   if op['action']=='suggest':
    if s.get('fit',{}).get(part):
     raise ValueError('Panel already separate or fitted. Inspect it in Move.')
-   proposal=suggest(body,part)
+   proposal=suggest(body,cut_plane(part,op))
+   if part=='Hood' and op.get('rearHood'):proposal['rearHood']=True
   else:
    spec=op['spec']
-   if op.get('auto') and spec['outline']:
-    spec['pivot'],_=estimate(body,part,spec['outline'])
-    spec.setdefault('originalPivot',s['sockets'][ANCHOR[part]][:])
+   fit_cut(body,part,spec,s['sockets'][ANCHOR[part]],op.get('auto'))
    old=s.get('fit',{}).get(part,{})
    if part=='DoorTrunk' and 'outline' not in old:
     spec['fitHinge']=True
@@ -164,7 +170,7 @@ def run(state,build=False):
    data['approved']=spec
    return json.dumps(data)
  if build:
-  export(files,car,state['uid'],groups,s,Path('output.pak'),Path('paks'))
+  export(files,car,state['uid'],groups,materials.export_settings(obj,s),Path('output.pak'),Path('paks'))
   return '{}'
  tire_source=None
  obj.tire_inputs=(groups,orig,s)
@@ -179,19 +185,18 @@ def run(state,build=False):
  else:
   visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
   scene=[['#489e9c',face,'Chassis'] for face in frame]
-  if obj.image:
-   from PIL import Image
-   image=Image.open('skin.png').convert('RGB').resize((256,256))
+  obj.preview_map=obj.material_plan.image if obj.material_plan else materials.source.read_image(Path('skin.png').read_bytes()) if obj.image else None
+  obj.preview_maps={}
   for part,mesh in visible.items():
    off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
    for k,tris in mesh.items():
+    tex=obj.preview_map if k==99 else materials.native_map(files,k) if obj.material_plan else None
+    if tex is not None:obj.preview_maps[k]=tex
     for tri in tris:
-     if k in (96,97,98):col=native_color(files,k,tri)
-     elif k==99:
-      u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
-      col='#%02x%02x%02x'%image.getpixel((u,v))
+     if tex is not None:col='#bbbbbb'
+     elif k in (96,97,98):col=native_color(files,k,tri)
      else:col=palette[k]
-     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part])
+     scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part]+([[t[2] for t in tri],k] if tex is not None else []))
   obj.rendered=groups
   obj.view_key=view_key
   obj.reference=len(frame)
@@ -203,4 +208,4 @@ def run(state,build=False):
   for key in custom:auto.pop(key,None)
  return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR,include_omitted=True),
   optionalSockets={k:placement.GUIDE[k][0] for k in placement.OPTIONAL if k in s['sockets']},
-  custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+  axes=axes,materialNotes=obj.material_plan.notes if obj.material_plan else [],custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

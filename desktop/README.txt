@@ -1,4 +1,62 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.4   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.0   |   Windows   |   Experimental
+
+## Import and collision
+
+Importing a body starts a fresh Surface profile. Automatic boxes follow the
+imported body and fitted panels, including traced panels and explicitly added
+stock parts. Unassigned template meshes do not contribute collision. If a
+panel needs its own collision, assign or fit it first. Importing a single
+component refreshes that component and leaves unrelated edits in place.
+Collision > Rebuild collision from model also works on saved projects.
+Review previous shapes reopens earlier Collision Workshop overrides. Undo
+restores the previous edit, including manual body boxes.
+
+View inverted mirrors the exterior camera horizontally, including the
+overlays and selection tools. It has no effect on the exported vehicle.
+
+## Rear engine covers
+
+In Fit, select Hood and check Rear engine cover (top hinge). Use Suggest
+cut or Trace to draw the outline between the rear lights. Start with 6 cm
+of inward reach. The teal faces move with the cover. In Move, raise the
+Hood slider and check that the lamps and bumper stay fixed. Use Reset panel
+to change the surface of a saved cut. The hatch slot stays available.
+The cover moves the hood hinge. Place the engine, battery and radiator
+separately if you are building a rear-engine vehicle.
+
+## Material Manager
+
+Import a GLB, binary FBX or OBJ. For OBJ keep the MTL and its diffuse maps
+next to the model. Linked images can also be in a neighboring color ZIP.
+A model ZIP may include images and one nested texture ZIP. Use Material
+Manager to add missing MTL, PNG, JPEG or ZIP files. Keep imported files
+under 64 MiB and 32 megapixels of decoded maps per part.
+
+For .blend, install Blender locally or set UTS_BLENDER to its executable.
+Open a trusted scene with visible meshes and packed images. Windows runs
+Blender in the background with automatic scripts disabled and keeps the
+converted GLB in the Imported cache. Keep that cache for saved projects.
+For web use Blender's GLB export.
+
+Select an imported part and open Material Manager. Pick a source material,
+an object or a single face. Shift-click to toggle more. Drag to orbit,
+right-drag to pan and scroll to zoom. Choose a map, a game material or
+a region color and select Assign to selection. Apply materials commits the
+draft. Undo and redo include the whole edit. Inherit removes the override
+on that level. Face overrides take priority over objects, then materials.
+Enable Body, Interior or Trim to replace automatic maps on matching regions.
+Names and explicit Object Manager roles guide the initial region assignment.
+Use explicit face or object assignments where names are ambiguous.
+Lighting materials belong on the body. The game windshield keeps its
+damage shader. A shared UV texture overrides automatic map choices.
+
+The inspector links UV and winding warnings to source faces. Repeating
+UVs and single-point palette samples are often intentional. Inspect these
+before changing your model. Reversed normals are estimated from shared
+edge direction and signed volume on closed shells. Preview textures use
+the source UVs. Export packs diffuse RGB into the game's 2048 × 2048 DXT1
+texture with mipmaps. Alpha, normal maps, roughness and animated materials
+are outside this workflow. Use Glass for transparent windows.
 
 ## Trunk lining
 
@@ -306,8 +364,8 @@ Installed mods is for this PC. It layers the spawn and windshield edits over rec
 Clean game builds directly from stock and ignores all installed mods. Use it for an unmodified game. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
 
 IMPORT
-Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX uses the UV set linked to layer 0. Without that link, it prefers set 0, then the first available UV set. Keep paint on the primary layer and lightmaps on a secondary layer. Reopen older FBX projects and rebuild the PAK to update their mapping. FBX material assignments are ignored. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.
-For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse or brake where supported. Use lighting materials only on the body. A single external PNG or JPEG can be shared by all UV-mapped imported parts. Embedded textures and MTL files are ignored. The preview approximates texture colors per triangle. The export encodes the UV texture as a separate DXT1 atlas with mipmaps. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
+Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX uses the UV set linked to layer 0. Without that link, it prefers set 0, then the first available UV set. Keep paint on the primary layer and lightmaps on a secondary layer. Reopen older FBX projects and rebuild the PAK to update their mapping. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.
+For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse or brake where supported. Use lighting materials only on the body. GLB and binary FBX support embedded base-color images. OBJ uses mtllib and map_Kd. Use Material Manager to review the assignments. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
 
 VERIFICATION
 The archive writer reopens the PAK, checks its index, payloads, class tag, vehicle asset imports, mesh decoding and spawn reference. Actual spawn, save persistence, game handling and compatibility still require gameplay tests.

@@ -25,7 +25,7 @@ def suggest(name):
             if side.lower() in key:return 'Door'+('Rear' if rear else 'Front')+side
     return 'Body' if 'body' in key or key in ('car','shell','vehicle') else ''
 
-def index(z,inner=False):
+def index(z,inner=False,include_mtl=False):
     entries=z.infolist()
     if len(entries)>10000:raise ValueError('ZIP exceeds 10,000 entries')
     rows=[];budget=64*1024*1024
@@ -40,13 +40,13 @@ def index(z,inner=False):
             budget-=info.file_size
             try:
                 with zipfile.ZipFile(io.BytesIO(z.read(info))) as nested:
-                    for child in index(nested,True):
+                    for child in index(nested,True,include_mtl):
                         child['id']=f"{i}/{child['id']}"
                         child['name']=name+'/'+child['name']
                         rows.append(child)
             except (ValueError,zipfile.BadZipFile,NotImplementedError):
                 pass
-        if not name.lower().endswith(MODELS+IMAGES):continue
+        if not name.lower().endswith(MODELS+IMAGES+(('.mtl',) if include_mtl else ())):continue
         rows.append(dict(id=i,name=name,size=info.file_size,image=name.lower().endswith(IMAGES),hint=suggest(name)))
     if not rows:raise ValueError('No eligible OBJ, GLB, FBX, PNG or JPG files in this ZIP (128 MiB each)')
     if len(rows)>1000:raise ValueError('More than 1,000 candidates. Use a smaller ZIP.')
@@ -55,6 +55,22 @@ def index(z,inner=False):
 def scan(path):
     with zipfile.ZipFile(path) as z:return index(z)
 
+def companions(path,budget=64*1024*1024):
+    """Read data files only. Reuse the same filtering and nested member limits."""
+    with zipfile.ZipFile(path) as z:
+        entries=index(z,include_mtl=True)
+        rows=[r for r in entries if r['name'].lower().endswith(IMAGES+('.mtl',))]
+        if sum(r['size'] for r in rows)>budget:raise ValueError('Select up to 64 MiB of material files')
+        for row in rows:yield row['name'],member(z,row)
+
+def member(z,row):
+    index_id=row['id']
+    if isinstance(index_id,str):
+        outer,inner=map(int,index_id.split('/'))
+        with zipfile.ZipFile(io.BytesIO(z.read(z.infolist()[outer]))) as nested:
+            return nested.read(nested.infolist()[inner])
+    return z.read(z.infolist()[index_id])
+
 def selected(path,mapping):
     with zipfile.ZipFile(path) as z:
         entries={r['id']:r for r in index(z)}
@@ -62,13 +78,7 @@ def selected(path,mapping):
         if sum(r['size'] for _,r in chosen)>TOTAL:raise ValueError('Select at most 256 MiB at once')
         for key,row in chosen:
             if (key=='skin')!=row['image']:raise ValueError('Check the texture selection')
-            index_id=row['id']
-            if isinstance(index_id,str):
-                outer,inner=map(int,index_id.split('/'))
-                with zipfile.ZipFile(io.BytesIO(z.read(z.infolist()[outer]))) as nested:
-                    data=nested.read(nested.infolist()[inner])
-            else:data=z.read(z.infolist()[index_id])
-            yield key,row['name'],data
+            yield key,row['name'],member(z,row)
 
 def cache(path,mapping):
     root=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'UTSVehicleWorkshop'/'Imported'

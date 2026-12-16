@@ -35,7 +35,7 @@ function openObjects({objects,pieces,faces,draft,labels}){
  function reset(){yaw=.56;pitch=.34;scale=1.15;dx=dy=0;drawObjects()}
  function drawObjects(){
   const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch)
-  project=([x,y,z])=>[410+dx+scale*(c*x-s*y),230+dy-scale*(a*z+b*(s*x+c*y)),a*(s*x+c*y)-b*z]
+  project=([x,y,z])=>[410+dx+viewSign()*scale*(c*x-s*y),230+dy-scale*(a*z+b*(s*x+c*y)),a*(s*x+c*y)-b*z]
   const color=i=>selected.has(i)?'#56f4bf':({Body:'#da9852',Exclude:'#5a5963',Interior:'#ab97c9',Trim:'#b7bfc5',Wheel:'#606e78',Windshield:'#7bd4e0'})[effective(i)]||'#58a3ce'
   ctx.clearRect(0,0,820,460)
   solid(820,460,scale,project,{},faces.filter(([i])=>!hidden.has(i)).map(([i,t])=>[color(i),t]),ctx)
@@ -86,7 +86,7 @@ function openObjects({objects,pieces,faces,draft,labels}){
   if(Math.hypot(x,y)<3&&!drag.moved)return
   drag.moved=true
   if(drag.pan){dx=drag.dx+x*820/canvas.clientWidth;dy=drag.dy+y*460/canvas.clientHeight}
-  else{yaw=drag.yaw+x*.01;pitch=drag.pitch+y*.01}
+  else{yaw=drag.yaw+viewSign()*x*.01;pitch=drag.pitch+y*.01}
   drawObjects()
  }
  canvas.onpointerup=e=>{

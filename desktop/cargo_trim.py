@@ -487,7 +487,8 @@ def returns(body,groups,settings,plan=None):
             x,y,z=cell(p)
             return any(dist(p,q)<=gap for i in (x,x-1,x+1) for j in (y,y-1,y+1)
                        for k in (z,z-1,z+1) for q in bins.get((i,j,k),()))
-        axis,sign=projection(part)[2:]
+        from panels import cut_plane
+        axis,sign=projection(cut_plane(part,item))[2:]
         if part=='DoorTrunk':
             points=[p for bucket in bins.values() for p in bucket]
             span=[max(c)-min(c) for c in zip(*points)]

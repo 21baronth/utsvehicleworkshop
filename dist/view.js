@@ -1,4 +1,5 @@
-let gridVisible=true,panX=0,panY=0
+let gridVisible=true,panX=0,panY=0,viewInverted=false
+function viewSign(){return viewInverted?-1:1}
 const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
 let yaw=-.62,pitch=.33,zoom=1,wire=false,scene=[],markers=[],projected=[]
 function reference(){
@@ -74,7 +75,8 @@ function reference(){
 // starter polygons and double-sided imported faces.
 const surface=document.createElement('canvas'),surfaceCtx=surface.getContext('2d')
 let depth,frame,lastSurface
-function triangle(a,b,c,color,scale){
+let viewportMaps={}
+function triangle(a,b,c,color,scale,uv,light,diffuseAtlas){
  const width=surface.width,height=surface.height
  const x=a[0]*scale,y=a[1]*scale
  const bx=b[0]*scale-x,by=b[1]*scale-y,cx=c[0]*scale-x,cy=c[1]*scale-y
@@ -108,7 +110,14 @@ function triangle(a,b,c,color,scale){
    if(z>depth[index])continue
    depth[index]=z
    const i=index*4
-   pixels[i]=red;pixels[i+1]=green;pixels[i+2]=blue;pixels[i+3]=255
+   if(uv&&diffuseAtlas){
+    const {w,h,rgb}=diffuseAtlas
+    const s=uv[0][0]*(1-u-v)+uv[1][0]*u+uv[2][0]*v
+    const t=uv[0][1]*(1-u-v)+uv[1][1]*u+uv[2][1]*v
+    const k=3*(((Math.floor(t*h)%h+h)%h)*w+(Math.floor(s*w)%w+w)%w)
+    pixels[i]=rgb[k]*light;pixels[i+1]=rgb[k+1]*light;pixels[i+2]=rgb[k+2]*light
+   }else{pixels[i]=red;pixels[i+1]=green;pixels[i+2]=blue}
+   pixels[i+3]=255
   }
  }
 }
@@ -117,7 +126,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  const w=Math.ceil(W*scale),h=Math.ceil(H*scale)
  // A marker or control overlay can change without changing the projected vehicle.
  const geometry=source||highlight||scene
- const key=[geometry,W,H,s,panX,panY,yaw,pitch]
+ const key=[geometry,W,H,s,panX,panY,yaw,pitch,viewInverted]
  if(tab===6)for(const k of Object.keys(motionSpec)){
   key.push(travel[k]||0)
   if(travel[k])key.push(...state.settings.sockets[motionSocket(k)])
@@ -135,7 +144,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  // The chassis guide belongs behind the model regardless of camera angle.
  for(const guide of [true,false]){
   let drawn=false
-  for(const [color,face,key] of geometry){
+  for(const [color,face,key,uv,mapKey] of geometry){
    if((key==='Chassis')!==guide)continue
    drawn=true
    const p=face.map(v=>proj(poses[key]?poses[key](v):v))
@@ -144,7 +153,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
    const light=.68+.29*Math.abs((.25*nx+.91*ny+.3*nz)/(Math.hypot(nx,ny,nz)||1))
    const rgb=parseInt(color.slice(1),16)
    const shaded=((rgb>>16)*light<<16)|(((rgb>>8)&255)*light<<8)|((rgb&255)*light|0)
-   for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale)
+   for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale,uv,light,viewportMaps[mapKey])
   }
   if(guide&&drawn)depth.fill(Infinity)
  }
@@ -162,7 +171,7 @@ if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
 ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);ctx.globalAlpha=1;ctx.setLineDash([])
 if(tab===1&&seatActive)return drawSeat(W,H)
 let a=Math.cos(yaw),b=Math.sin(yaw),e=Math.sin(pitch),d=Math.cos(pitch)
-function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
+function proj([x,y,z]){x+=30;z-=98;let t=x*b+y*a;return [W/2+panX+viewSign()*s*(x*a-y*b),H*.52+panY-s*(z*d+t*e),t*d-z*e]}
 function path(ps,fill,edge){ctx.beginPath();ps.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
 ctx.lineWidth=.65
 if(gridVisible)for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
@@ -204,5 +213,11 @@ drawAxes(proj)
 let drag
 canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
 document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];zoom=1;draw()})
+$('#invertView').onclick=e=>{
+ viewInverted=!viewInverted
+ e.currentTarget.classList.toggle('active',viewInverted)
+ e.currentTarget.setAttribute('aria-pressed',String(viewInverted))
+ draw()
+}
 $('#wire').onclick=e=>{wire=!wire;e.currentTarget.classList.toggle('active',wire);draw()}
 scene=reference();window.addEventListener('DOMContentLoaded',()=>new ResizeObserver(draw).observe(canvas))

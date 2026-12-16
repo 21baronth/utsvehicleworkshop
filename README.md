@@ -17,9 +17,25 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-For a textured model, use **Parts → Add UV texture** and choose a shared PNG or JPEG. Binary FBX uses the UV set linked to layer 0, falling back to UV set 0 or the first available set if the link is missing. Put the paint layout on the primary layer and keep lightmaps on a secondary layer. In Blender, export a GLB or binary FBX before importing. Reopen older FBX projects and rebuild the PAK to update their mapping.
+### Materials and textures
 
-[Download version 0.26.4](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.4) for the Windows editor or the self-hosted web edition. The 70-page product manual explains the controls in both editions. The 91-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+Choose **Material Manager** after importing a part. Pick a source material, an object or individual faces. Shift-click to select several faces. Assign a map, a game material or a body, interior or trim color, then apply the draft. Face assignments take priority over objects and source materials. The viewport samples UVs and export combines the diffuse maps into one DXT1 skin. The game windshield keeps its damage shader.
+
+- **Web** accepts embedded GLB and binary FBX images. For OBJ, select the model, MTL and PNG or JPEG files together. You can also include a texture ZIP or import a ZIP containing the model and its maps.
+- **Windows** looks for linked files beside the model. Install Pillow with `python -m pip install -U Pillow` for textures. With Blender installed, Windows can convert a trusted `.blend` scene to GLB in the background. Set `UTS_BLENDER` to the executable path if needed.
+- **Troubleshooting** uses clickable UV and winding checks. Single-point samples often select palette colors. Use the primary FBX layer for paint and keep lightmaps on a separate layer. Older projects keep their shared texture workflow until you apply a Material Manager edit.
+
+### Model fitting and collision
+
+**View inverted** mirrors the exterior preview and picking horizontally to match the in-game camera. It leaves model coordinates and exported UVs unchanged.
+
+Importing a body starts a fresh **Surface** collision profile. Fitted panels receive their own boxes. Unassigned stock templates no longer add collision. For an existing project, use **Collision → Rebuild collision from model**. Review prior Collision Workshop edits under **Review previous shapes**, or use Undo to restore the earlier setup.
+
+For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use **Suggest cut** or trace the panel between the taillights. The teal area lifts from its upper edge. Check it with the **Hood** slider in **Move**. This keeps the hatch slot available. Position engine components separately. To change the surface of a saved cut, reset that panel first.
+
+### Published release
+
+[Download version 0.27.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.0) for the Windows editor or the self-hosted web edition. The illustrated PDFs cover version 0.26.4. The 70-page product manual explains the controls in both editions. The 91-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
 
 For trunk lining and cargo, see [manual pages 61-69](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=61) for floor reuse, rear wall options and support boxes. [Test cargo on page 65](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=65) explains the dimensions and offsets. [Page 67](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.4.pdf#page=67) covers the warning messages.
 
@@ -35,7 +51,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 
 | Tool | Purpose |
 | --- | --- |
-| Parts | Import OBJ, GLB, binary FBX or ZIP files. Adjust orientation, size, offsets and a shared texture. |
+| Parts | Import OBJ, GLB, binary FBX or ZIP files. Windows can also open Blender projects through Blender. Adjust orientation, size and offsets. Use Material Manager to assign textures. |
 | Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |

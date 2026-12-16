@@ -193,7 +193,7 @@ let showHighlight=true,highlight=null,highlightId=0,highlightKey='',highlightSce
 function scheduleHighlight(){
  clearPick()
  const spec=surfaceReady()&&showHighlight&&!wire?{
-  part:parts[part],gap:trace.gap,follow:trace.follow,surface:trace.surface,outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
+  part:tracePart(),gap:trace.gap,follow:trace.follow,surface:trace.surface,outline:Array.from(trace),pivot:state.settings.sockets[hinges[part]],depth:trace.depth,auto:trace.auto
  }:null
  const key=spec?JSON.stringify(spec):''
  if(key===highlightKey&&(!key||highlightScene===scene))return
@@ -231,8 +231,10 @@ function snapCut(point,face,i,j){
  }
  return uv(result)
 }
+function tracePart(){return part===5&&trace?.rearHood?'RearHood':parts[part]}
 function startOutline(draft){
  trace=draft?.outline?.map(p=>p.slice())||[]
+ trace.rearHood=part===5&&!!draft?.rearHood
  trace.surface=structuredClone(draft?.surface||{loop:[],include:[],exclude:[]})
  cutTool=trace.surface.smart?5:0;edgePath=[]
  trace.auto=!!draft
@@ -248,8 +250,13 @@ function fitUI(s){
  const available=[1,2,3,4,5,6].filter(enabledPart)
  select('Panel',available.map(i=>labels[i]),available.indexOf(part),i=>{part=available[i];trace=null;render();run()})
  if(!trace){
+ let rearHood=!!spec.rearHood
+ if(part===5&&state.parts.Body&&!state.parts[name]){
+  if(!spec.outline)select('Hood surface',['Top hood','Rear engine cover'],0,n=>{rearHood=!!n})
+  else if(rearHood)label('Rear engine cover · top hinge. Reset panel to change surface.')
+ }
  if(state.parts.Body&&!state.parts[name])button(controls,'Suggest cut',()=>{
-  if(!busy)run(false,null,{action:'suggest',part:name})
+  if(!busy)run(false,null,{action:'suggest',part:name,rearHood})
  },'gold')
  select('Stock mesh',choices,choices.indexOf(spec.source||'Current'),(_,source)=>{
   trace=null;s.fit[name]=source==='Current'?{}:{source};render();run()
@@ -267,9 +274,16 @@ function fitUI(s){
   label('Drag the gold hinge to move the panel. Use side and top views for precise placement.')
   button(controls,spec.outline?'Edit cut':'Trace on imported body',()=>{
    if(!state.parts.Body)return status('Import a body first.')
-   startOutline(spec.outline?spec:null);trace.auto=!!spec.originalPivot;render();run()
+   startOutline(spec.outline?spec:rearHood?{rearHood,depth:6}:null);trace.auto=rearHood||!!spec.originalPivot;render();run()
   })
  }else{
+  if(part===5&&!spec.outline)select('Hood surface',['Top hood','Rear engine cover'],Number(trace.rearHood),n=>{
+   if(trace.length||historyBack.length||trace.surface.loop.length||trace.surface.include.length||trace.surface.exclude.length){
+    render();return status('Cancel this trace before changing the hood surface.')
+   }
+   startOutline(n?{rearHood:true,depth:6}:null);render()
+  })
+  if(trace.rearHood)label('Trace between the rear lights. The cover lifts from its upper edge using the Hood socket.')
   select('Cut tool',cutTools,cutTool,n=>{cutTool=n;chosen=-1;render()})
   label(['Click to add points. Drag a corner to adjust.','Click vertices in order around the bend. The loop closes along mesh edges and selects the smaller patch.','Click a triangle to move it with the panel.','Click a triangle to keep it on the body.','Click a triangle to remove its override.','Click around the panel in order. Gold previews the next path. The loop closes automatically. Use Select interior to choose a side.','Click inside the area that should move. Click away from the border.'][cutTool]+' Right-drag to orbit. Shift-drag to pan.')
   if(cutTool===5){
@@ -297,7 +311,7 @@ function fitUI(s){
    if(!worker||busy||trace.length<3)return status('Wait for the preview and mark at least three points.')
    clearTimeout(highlightTimer)
    seamRequest=JSON.stringify([part,trace])
-   worker.postMessage({cutId:++highlightId,previewCut:{seams:true,part:name,outline:Array.from(trace)}})
+   worker.postMessage({cutId:++highlightId,previewCut:{seams:true,part:tracePart(),outline:Array.from(trace)}})
   })
   select('Cut depth measured from',['Hinge','Exterior surface'],Number(trace.follow),n=>{trace.follow=!!n;draw()})
   numbers('Panel gap (0 to 5 cm)',[trace.gap],([v])=>{trace.gap=v;draw()})
@@ -306,7 +320,7 @@ function fitUI(s){
   button(controls,'Apply cut',()=>{
    if(!surfaceReady())return status('Finish or clear incomplete outlines and select a panel.')
    if(!busy)run(false,null,{action:'apply',part:name,auto:trace.auto,spec:{
-    ...(spec.outline?spec:{}),surface:trace.surface,outline:Array.from(trace),gap:trace.gap,follow:trace.follow,depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
+    ...(spec.outline?spec:{}),...(trace.rearHood?{rearHood:true}:{}),surface:trace.surface,outline:Array.from(trace),gap:trace.gap,follow:trace.follow,depth:trace.depth,thickness:trace.thickness,pivot:s.sockets[pivot].slice()}})
 
   },'gold')
   button(controls,'Cancel trace',()=>{trace=null;render();run()})
@@ -317,8 +331,8 @@ function scaleView(){return Math.min(canvas.clientWidth/730,canvas.clientHeight/
 let historyBack=[],historyNext=[],clipOutline,chosen=-1,panMode=false
 let handles=[],projectCut,bodyCache,cutFaces=[],sampled=new Map()
 function cutView(){
- yaw=part===6?Math.PI/2:[2,4].includes(part)?Math.PI:0
- pitch=part===5?Math.PI/2:0;zoom=1;panX=panY=0
+ yaw=part===6||trace?.rearHood?Math.PI/2:[2,4].includes(part)?Math.PI:0
+ pitch=part===5&&!trace?.rearHood?Math.PI/2:0;zoom=1;panX=panY=0
 }
 function snapshot(){return {surface:structuredClone(trace.surface),points:trace.map(p=>p.slice()),chosen,auto:trace.auto}}
 function remember(old=snapshot()){
@@ -375,7 +389,7 @@ window.addEventListener('keydown',e=>{
  const delta={arrowup:[0,1],arrowdown:[0,-1],arrowleft:[-1,0],arrowright:[1,0]}[key]
  if(delta&&chosen>=0){
   e.preventDefault();remember()
-  const sign=[2,4,6].includes(part)?-1:1
+  const sign=viewSign()*([2,4,6].includes(part)||trace.rearHood?-1:1)
   trace[chosen][0]+=delta[0]*sign*(e.shiftKey?1:.1)
   trace[chosen][1]+=delta[1]*(e.shiftKey?1:.1);draw()
  }
@@ -395,9 +409,9 @@ function hit(faces,x,y,i,j,k,sign,selectFace){
  }
  return result
 }
-function cutAxes(){return part===5?[0,1,2,1]:part===6?[1,2,0,-1]:[0,2,1,part%2?-1:1]}
+function cutAxes(){return part===6||trace?.rearHood?[1,2,0,-1]:part===5?[0,1,2,1]:[0,2,1,part%2?-1:1]}
 function cutSurface(u,v){
- const [i,j,k,sign]=cutAxes(),key=[part,u,v].join(',')
+ const [i,j,k,sign]=cutAxes(),key=[tracePart(),u,v].join(',')
  if(!sampled.has(key)){
   if(sampled.size>4096)sampled.clear()
   const point=[]
@@ -437,7 +451,7 @@ function outlinePoint(e){
  let face
  const z=hit(cutFaces.map(f=>f.map(projectCut)),x,y,0,1,2,-1,n=>face=cutFaces[n])
  const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.sin(pitch),d=Math.cos(pitch)
- const U=(x-canvas.clientWidth/2-panX)/scaleView(),V=(canvas.clientHeight*.52+panY-y)/scaleView()
+ const U=viewSign()*(x-canvas.clientWidth/2-panX)/scaleView(),V=(canvas.clientHeight*.52+panY-y)/scaleView()
  const world=[U*a+V*b*c-30,-U*b+V*a*c,V*d+98],ray=[b*d,a*d,-c]
  const plane=state.settings.sockets[hinges[part]][k]
  if(z==null&&Math.abs(ray[k])<.04)return null
@@ -539,7 +553,8 @@ canvas.onpointermove=e=>{
  else if(placement){
   const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.sin(pitch)
   const v=state.settings.sockets[placement]
+  dx*=viewSign()
   ;[a*dx+b*c*dy,-b*dx+a*c*dy,Math.cos(pitch)*dy].forEach((x,i)=>v[i]+=x/scaleView())
- }else{yaw+=dx*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch-dy*.008))}
+ }else{yaw+=viewSign()*dx*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch-dy*.008))}
  drag=[e.clientX,e.clientY];if(tab===1)drawSocket();else draw()
 }

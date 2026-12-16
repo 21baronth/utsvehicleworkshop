@@ -148,5 +148,7 @@ def cameras(app,parent):
         app.angle=yaw;app.pitch=pitch;app.zoom=1;app.pan_x=app.pan_y=0;app.draw()
     for title,yaw,pitch in [('3D',-.62,.33),('Side',0,0),('Front',-math.pi/2,0),('Top',0,math.pi/2)]:
         action(group,title,lambda a=yaw,b=pitch:view(a,b),width=6).pack(side='left',padx=2)
+    app.view_inverted=tk.BooleanVar(value=False)
+    ttk.Checkbutton(group,text='View inverted',variable=app.view_inverted,command=app.draw).pack(side='left',padx=5)
     app.grid_visible=tk.BooleanVar(value=True)
     ttk.Checkbutton(group,text='Grid',variable=app.grid_visible,command=app.draw).pack(side='left',padx=7)

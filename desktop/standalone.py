@@ -13,6 +13,7 @@ STOCK='UnderTheSandREDUX-WindowsNoEditor.pak'
 from Build_SIERRA import property_tag
 ROOT='UnderTheSandREDUX/Content/'
 GLASS='SM_Item_Windshield_Hamster'
+HOOD_PARENT='_ITEM_CarHood_parent'
 SKIN={'MAT_':'PolygonFarm/Materials/Mat_PolygonFarm_01_A',
       'T_':'PolygonFarm/Textures/T_PolygonFarm_01_A_clean'}
 
@@ -56,13 +57,13 @@ def stock_assets(path):
     wind=set(GLASS_MODELS.values())
     def tire_file(key):
         return '/_ITEMS/Wheels/' in key and key.rsplit('/',1)[-1].startswith(('ITEM_WheelTire_','SM_Item_WheelTire_'))
-    extras=wind|DONORS|set(POWER.values())|set(CAP_MESHES.values())
+    extras=wind|DONORS|{HOOD_PARENT}|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
     data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and (Path(k).stem in extras or tire_file(k))) or k in street_files)
     import tire_fit
-    result=Assets({k:v for k,v in data.items() if not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    result=Assets({k:v for k,v in data.items() if Path(k).stem!=HOOD_PARENT and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
     result.tires=tire_fit.measure(data,package(result,'CAR_Hamster')[1])
-    result.library.update({k:v for k,v in data.items() if Path(k).stem in wind})
+    result.library.update({k:v for k,v in data.items() if Path(k).stem in wind or Path(k).stem==HOOD_PARENT})
     result.caps={}
     for donor,label in CAP_MESHES.items():
         result.caps[donor]=body_triangles(package(data,label)[1],label)[0]
@@ -389,6 +390,23 @@ def preview_boxes(groups,settings,files):
     if trim:generated['Body'].extend(trim)
     return generated
 
+def rear_hood_parent(files,out,uid,paths):
+    # The hood timeline interpolates literal pitches, unlike the hatch's
+    # OpeningAngle property. Give only this vehicle a separate animation.
+    from motion import REAR_HOOD_ANGLE
+    stem,p=package(files.library,HOOD_PARENT)
+    name='ExecuteUbergraph_'+HOOD_PARENT
+    data=export_bytes(p,name)
+    lerp=pack('BfBf',0x1e,0.,0x1e,60.)
+    if data.count(lerp)!=1:raise ValueError('Unsupported stock hood animation')
+    struct.pack_into('<f',data,data.index(lerp)+len(lerp)-4,REAR_HOOD_ANGLE)
+    replace_export(p,name,data)
+    source=stem[len(ROOT):]
+    target='_ITEMS/Doors/'+uid+'/_ITEM_RearCover_'+uid
+    remap(p,{source:target})
+    put(out,ROOT+target,p)
+    paths[source]=target
+
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
@@ -416,6 +434,8 @@ def compile_car(files,car,uid,groups,settings):
     lid='Bedbox' in groups
     if lid and 'socBedbox' not in settings.get('sockets',{}):raise ValueError('Assign the bedbox lid again to create its hinge.')
     items=list(paths.items())
+    if 'Hood' in groups and settings.get('fit',{}).get('Hood',{}).get('rearHood'):
+        rear_hood_parent(files,out,uid,paths)
     extra=dict(paths)
     if lid:
         for source,target in paths.items():
@@ -473,6 +493,11 @@ def compile_car(files,car,uid,groups,settings):
             if is_lid and part not in generated:
                 from motion import surface_boxes
                 generated[part]=surface_boxes(groups[part],1)
+            if (settings.get('modelCollision') and 'Body' in generated and settings.get('autoCollision')=='Surface'
+                    and part not in groups and part not in settings.get('collisionParts',{})):
+                # An unassigned template is a reference. Its cooked hull must
+                # not create an invisible barrier around the new model.
+                fit_collision(p,[],[])
             if part in generated:
                 manual=(trim+settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
                 fit_collision(p,generated[part],manual)
@@ -557,6 +582,7 @@ def fit_collision(p,generated,manual):
     from Build_SIERRA import use_simple_for_traces
     use_simple_for_traces(p)
     replace_boxes(p,generated+manual)
+    if not generated and not manual:return
     # Generated shapes replace the mass-bearing hulls. Extra manual boxes
     # retain the editor's non-mass-bearing behavior.
     d=export_bytes(p,'BodySetup')
@@ -581,7 +607,7 @@ def replace_boxes(p,items):
     if items:add_collision_boxes(p,items)
 def custom_atlas(files,out,uid,path):
     from PIL import Image
-    im=Image.open(path).convert('RGB')
+    im=path if isinstance(path,Image.Image) else Image.open(path).convert('RGB')
     paths={src:f'_CARS/{uid}/Materials/{prefix}{uid}Skin' for prefix,src in SKIN.items()}
     for prefix,src in SKIN.items():
         stem,p=package(files,leaf(src))

@@ -53,7 +53,7 @@ def objread(path,named=False):
             group=classify(label) if named in ('assembly','objects') else group_part(w[1])
         if w[0]=='v':pts.append(tuple(map(float,w[1:4])))
         if w[0]=='vt':uv.append((float(w[1]),1-float(w[2])))
-        if w[0]=='usemtl':mat=w[1].lower()
+        if w[0]=='usemtl':mat=' '.join(w[1:]).lower()
         if w[0]=='f':
             def idx(s):
                 k=int(s)
@@ -63,19 +63,32 @@ def objread(path,named=False):
             tex=[uv[idx(v[1])] for v in f] if all(len(v)>1 and v[1] for v in f) else None
             material='glass' if named and mat in ('window','windows') else mat
             tag=(group,material) if named else material
-            if named=='objects':tag=(index,label,group,material)
+            if named in ('objects','surfaces'):tag=(index,label,group,material)
             yield from triangles(pts,tex,[idx(v[0]) for v in f],tag)
+def glb_names(g):
+    used=set()
+    for i,m in enumerate(g.get('materials',[])):
+        name=(m.get('name') or 'material '+str(i+1)).lower()
+        while name in used:name+=' #'+str(i+1)
+        used.add(name)
+        yield name
+
 def glb(path,named=False):
     data=path.read_bytes()
     if struct.unpack_from('<4sII',data)!=(b'glTF',2,len(data)):raise ValueError('Use GLB 2.0')
     n=struct.unpack_from('<I',data,12)[0];g=json.loads(data[20:20+n]);binary=data[28+n:]
+    names=list(glb_names(g))
     def acc(i):
         a=g['accessors'][i];v=g['bufferViews'][a['bufferView']]
         if 'sparse' in a or v['buffer']!=0:raise ValueError('Use an embedded dense GLB')
         fmt=struct.Struct('<'+{5121:'B',5123:'H',5125:'I',5126:'f'}[a['componentType']]*{'VEC3':3,'VEC2':2,'SCALAR':1}[a['type']])
         if a['count']>1000000:raise ValueError('Reduce mesh size')
         start=v.get('byteOffset',0)+a.get('byteOffset',0)
-        return [fmt.unpack_from(binary,start+i*v.get('byteStride',fmt.size)) for i in range(a['count'])]
+        rows=[fmt.unpack_from(binary,start+i*v.get('byteStride',fmt.size)) for i in range(a['count'])]
+        if a.get('normalized') and a['componentType'] in (5121,5123):
+            k=255 if a['componentType']==5121 else 65535
+            return [tuple(v/k for v in row) for row in rows]
+        return rows
     def node(i,parent,seen,inherited="Body",branch=()):
         if i in seen:raise ValueError('Cycle in GLB')
         o=g['nodes'][i];m=o.get('matrix')
@@ -92,11 +105,21 @@ def glb(path,named=False):
             for q in g['meshes'][o['mesh']]['primitives']:
                 if q.get('mode',4)!=4:raise ValueError('Triangulate the GLB first')
                 attr=q['attributes'];pts=list(map(tr,acc(attr['POSITION'])))
-                uv=acc(attr['TEXCOORD_0']) if 'TEXCOORD_0' in attr else None
+                info=g['materials'][q['material']] if 'material' in q else {}
+                tex=info.get('pbrMetallicRoughness',{}).get('baseColorTexture',{})
+                transform=tex.get('extensions',{}).get('KHR_texture_transform',{})
+                channel='TEXCOORD_'+str(transform.get('texCoord',tex.get('texCoord',0)))
+                uv=acc(attr[channel]) if channel in attr else None
+                if uv and transform:
+                    dx,dy=transform.get('offset',(0,0))
+                    sx,sy=transform.get('scale',(1,1))
+                    angle=transform.get('rotation',0)
+                    c,s=math.cos(angle),math.sin(angle)
+                    uv=[(dx+c*sx*u-s*sy*v,dy+s*sx*u+c*sy*v) for u,v in uv]
                 ids=[j[0] for j in acc(q['indices'])] if 'indices' in q else list(range(len(pts)))
-                mat=g['materials'][q['material']].get('name','paint').lower() if 'material' in q else 'paint'
+                mat=names[q['material']] if 'material' in q else 'paint'
                 if named:mat=(part,'glass' if mat in ('window','windows') else mat)
-                if named=='objects':
+                if named in ('objects','surfaces'):
                     label=o.get('name') or g['meshes'][o['mesh']].get('name') or 'Node '+str(i)
                     mat=(branch,label,*mat)
                 for j in range(0,len(ids),3):
@@ -150,7 +173,7 @@ def fbx_uv(entries):
     return lookup
 
 
-def fbx(path,named=False):
+def fbx_tree(path):
     s=io.BytesIO(path.read_bytes())
     if not s.read(23).startswith(b'Kaydara FBX Binary'):raise ValueError('Use binary FBX with baked transforms')
     def read(fmt):
@@ -160,6 +183,7 @@ def fbx(path,named=False):
         kind=s.read(1).decode()
         if kind in ('S','R'):
             length=read('I')[0]
+            if kind=='R' and length<=32*1024*1024:return s.read(length)
             if length>1024*1024:raise ValueError('Oversized FBX property')
             return s.read(length).split(bytes(1))[0].decode('utf8','replace')
         return read({'L':'q','I':'i','D':'d','F':'f','C':'?','Y':'h'}[kind])[0]
@@ -169,28 +193,47 @@ def fbx(path,named=False):
             if not stop:return
             if stop<=s.tell() or stop>end:raise ValueError('Bad FBX node')
             name=s.read(l).decode('ascii');limit=s.tell()+size
-            if name in ('Vertices','PolygonVertexIndex','UV','UVIndex'):
+            if name in ('Vertices','PolygonVertexIndex','UV','UVIndex','Materials'):
                 kind=s.read(1).decode();count,enc,packed=read('III')
                 if count>3000000 or kind not in 'idfl':raise ValueError('Unsupported FBX array')
                 block=s.read(packed)
                 if enc:block=zlib.decompressobj().decompress(block,count*8+1)
                 value=struct.unpack('<'+str(count)+('q' if kind=='l' else kind),block)
-            elif ((parent=='Geometry' and name in ('Layer','LayerElementUV'))
-                  or (parent=='LayerElementUV' and name in ('MappingInformationType','ReferenceInformationType'))
+            elif ((parent=='Geometry' and name in ('Layer','LayerElementUV','LayerElementMaterial'))
+                  or (parent in ('LayerElementUV','LayerElementMaterial') and name in ('MappingInformationType','ReferenceInformationType'))
+                  or name in ('FileName','Filename','RelativeFilename','Content')
                   or (parent=='LayerElement' and name in ('Type','TypedIndex'))):
                 if n>1 or limit>stop:raise ValueError('Invalid FBX layer property')
                 value=prop() if n else None
-            elif named and name in ('Geometry','Model','C','P'):
+            elif name in ('Geometry','Model','C','P','Texture','Video','Material'):
                 if n>64 or limit>stop:raise ValueError('Unsupported FBX properties')
                 value=[prop() for _ in range(n)]
             else:value=None
             s.seek(limit)
-            if (parent=='Geometry' and name in ('Layer','LayerElementUV')) or named and name in ('Model','Geometry'):
+            if (parent=='Geometry' and name in ('Layer','LayerElementUV','LayerElementMaterial')) or name in ('Model','Geometry','Texture','Video','Material'):
                 value=(value,list(nodes(stop,name)))
-            elif name in ('Objects','Geometry','LayerElement') or named and name in ('Connections','Properties70'):
+            elif name in ('Objects','Geometry','LayerElement') or name in ('Connections','Properties70'):
                 value=list(nodes(stop,name))
             s.seek(stop);yield name,value
-    tree=dict(nodes(path.stat().st_size))
+    return dict(nodes(path.stat().st_size))
+
+def fbx_names(tree):
+    used=set()
+    for typ,data in tree.get('Objects',[]):
+        if typ!='Material':continue
+        meta,fields=data
+        name=meta[1].lower() or 'material '+str(meta[0])
+        while name in used:name+=' #'+str(meta[0])
+        used.add(name)
+        yield meta[0],name
+
+def fbx(path,named=False):
+    tree=fbx_tree(path)
+    names=dict(fbx_names(tree))
+    links={}
+    for k,c in tree.get('Connections',[]):
+        if k=='C' and len(c)>=3 and c[0]=='OO' and c[1] in names:
+            links.setdefault(c[2],[]).append(names[c[1]])
     parents={c[1]:c[2] for k,c in (tree.get('Connections') or []) if k=='C' and len(c)>=3 and c[0]=='OO'}
     models={}
     if named:
@@ -203,11 +246,14 @@ def fbx(path,named=False):
         if name!='Objects':continue
         for k,entries in objects:
             if k!='Geometry':continue
-            if named:meta,entries=entries
+            meta,entries=entries
             g=dict(entries)
             if 'PolygonVertexIndex' not in g:continue
             v=g['Vertices'];pts=list(zip(v[::3],v[1::3],v[2::3]))
-            material='paint'
+            slots=links.get(parents.get(meta[0]),['paint'])
+            layer=dict(g.get('LayerElementMaterial',(0,[]))[1])
+            indices=layer.get('Materials',())
+            per_face=layer.get('MappingInformationType')=='ByPolygon'
             if named:
                 current=parents.get(meta[0]);seen=set()
                 label=meta[1];part=classify(label)
@@ -217,9 +263,8 @@ def fbx(path,named=False):
                     seen.add(current)
                     label,props=models[current]
                     if part=='Body':part=classify(label)
-                    pts=fbx_transform(pts,props)
+                    if named!='surfaces':pts=fbx_transform(pts,props)
                     current=parents.get(current)
-                material=(meta[0],object_name,part,'paint') if named=='objects' else (part,'paint')
             lookup=fbx_uv(entries)
             face=[];uv=[];polygon=0
             for j,index in enumerate(g['PolygonVertexIndex']):
@@ -227,6 +272,9 @@ def fbx(path,named=False):
                 face.append(vertex)
                 if lookup:uv.append(lookup(j,vertex,polygon))
                 if index<0:
+                    idx=indices[polygon if per_face else 0] if indices else 0
+                    mat=slots[idx] if 0<=idx<len(slots) else 'paint'
+                    material=(meta[0],object_name,part,mat) if named in ('objects','surfaces') else (part,mat) if named else mat
                     yield from triangles(pts,uv,face,material)
                     face=[];uv=[];polygon+=1
 def fbx_transform(points,props):

@@ -7,6 +7,19 @@ from cw.collision_core import Document, shape_points, quaternion, rotate
 
 PARTS=('Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield')
 
+def new_profile(settings,changed):
+    """A replacement body invalidates every collision override in its old space."""
+    if not changed:return
+    settings['autoCollision']='Surface'
+    overrides=settings.setdefault('collisionParts',{})
+    reset=set(overrides) if 'Body' in changed else set(changed).intersection(overrides)
+    if reset:
+        settings.setdefault('previousCollision',{}).update({k:overrides.pop(k) for k in reset})
+    if 'Body' in changed:
+        settings['modelCollision']=True
+        settings['collision']=[]
+        settings.pop('boxes',None)
+
 class VehicleAssets:
     def __init__(self,files):
         self.files=files

@@ -42,22 +42,27 @@ def template(groups,path):
             if k!=0:continue
             for p in reversed(f):print('v',*p,file=stream)
             print('f -3 -2 -1',file=stream)
+def view_sign(app):
+    flag=getattr(app,'view_inverted',None)
+    return -1 if flag is not None and flag.get() else 1
+
 class App:
     def refresh(self):self.guard(self.update)
     def guard(self,fn):
         try:fn()
         except Exception as e:messagebox.showerror("Baron's Vehicle Workshop - Under the Sand Edition",str(e) or type(e).__name__)
     def drag(self,e):
-        x,y=self.last;self.last=e.x,e.y;self.angle+=(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012));self.draw(True)
+        x,y=self.last;self.last=e.x,e.y;self.angle+=view_sign(self)*(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012));self.draw(True)
     def wheel(self,e):self.zoom=max(.2,min(6,self.zoom*(1.15 if e.delta>0 else 1/1.15)));self.draw()
     def draw(self,fast=False):
         c=self.c;c.delete('all');w,h=c.winfo_width(),c.winfo_height()
         s=min(w/770,h/540)*self.zoom
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
+        horizontal=view_sign(self)
         origin_x=w/2+getattr(self,"pan_x",0);origin_y=h/2+getattr(self,"pan_y",0)
         def project(p):
             x,y,z=p;x+=45;z-=110;t=x*b+y*a
-            return origin_x+s*(x*a-y*b),origin_y-s*(z*d+t*e),t*d-z*e
+            return origin_x+horizontal*s*(x*a-y*b),origin_y-s*(z*d+t*e),t*d-z*e
         self.project=project
         for i in range(-900,901,50) if not hasattr(self,'grid_visible') or self.grid_visible.get() else ():
             for p,q in [((i,-900,0),(i,900,0)),((-900,i,0),(900,i,0))]:c.create_line(*project(p)[:2],*project(q)[:2],fill='#303840' if i%250 else '#404951')
@@ -67,7 +72,7 @@ class App:
         step=max(1,math.ceil(math.sqrt(w*h/(260000 if fast else 3200000))))
         width,height=(w+step-1)//step,(h+step-1)//step
         # Reuse the depth-tested layer for overlay-only redraws (sockets, tuning, cuts).
-        view=(w,h,step,self.zoom,self.angle,self.pitch,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))
+        view=(w,h,step,self.zoom,self.angle,self.pitch,horizontal,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))
         if getattr(self,'_rendered_scene',None) is not self.scene or self._rendered_view!=view:
             pixels=render_pixels(self.scene,project,width,height,getattr(self,'reference_count',0),step)
             layer=tk.PhotoImage(master=c,data=png(pixels,width,height),format='png')

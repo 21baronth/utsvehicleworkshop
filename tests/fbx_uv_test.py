@@ -11,6 +11,8 @@ from formats import model
 
 
 def prop(value):
+    if isinstance(value, bytes):
+        return b'R' + struct.pack('<I',len(value)) + value
     if isinstance(value, str):
         return b'S' + struct.pack('<I', len(value)) + value.encode('ascii')
     if isinstance(value, int):
@@ -24,7 +26,7 @@ def node(name, *properties, children=()):
     return name, properties, children
 
 
-def binary(layers, version):
+def binary(layers, version, objects=(), connections=()):
     header = struct.Struct('<QQQB' if version >= 7500 else '<IIIB')
     end = bytes(header.size)
     data = bytearray(b'Kaydara FBX Binary  \x00\x1a\x00' + struct.pack('<I', version))
@@ -44,7 +46,8 @@ def binary(layers, version):
         node('PolygonVertexIndex', ('i', (0,1,-3, 0,2,-4))),
         *layers,
     ])
-    write(*node('Objects', children=[geometry]))
+    write(*node('Objects', children=[geometry,*objects]))
+    if connections:write(*node('Connections',children=connections))
     return data + end
 
 

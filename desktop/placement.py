@@ -49,6 +49,8 @@ def steps(s,anchors,include_omitted=False):
         title,text=GUIDE.get(name,(name,'Align the marker with its mounting surface.'))
         if name.endswith('_Rear'):
             text='Use the rear edge for a rear-hinged access door.' if s.get('rearHinges') else 'Use the front edge of the rear door.'
+        if name=='socHood' and s.get('fit',{}).get('Hood',{}).get('rearHood'):
+            title,text='Rear engine cover','Place the hood hinge across the top of the rear opening.'
         if name=='socTrunkDoor' and s.get('dropGate'):title,text='Tailgate','Use the lower edge where the tailgate meets the floor.'
         result.append((name,title,text,name in CABIN))
     return result

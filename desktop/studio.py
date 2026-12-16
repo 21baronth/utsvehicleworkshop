@@ -8,7 +8,7 @@ from fitting import BAY,choices,fit_parts,chassis
 from formats import model,objread
 from assembly import assemble,panel_side,hinge,mesh_box
 from object_manager import catalog
-from panels import projection,sample,suggest,estimate,clearance,clearance_note
+from panels import cut_plane,projection,sample,suggest,estimate,clearance,clearance_note
 from itertools import product
 from copy import deepcopy
 PARTS=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield']
@@ -66,10 +66,23 @@ def rotated(v,r):
         if i==1:x,y=x*c-y*s,x*s+y*c
         if i==2:y,z=y*c+z*s,-y*s+z*c
     return x,y,z
+def fit_cut(body,part,item,previous,auto):
+    plane=cut_plane(part,item)
+    if plane=='RearHood':
+        # A manual trace starts with the donor's front socket. Never use that
+        # position for inward reach, even if the user drew all points by hand.
+        item.setdefault('originalPivot',previous[:])
+        item['fitHinge']=True
+        item.pop('mountPivot',None)
+        auto=True
+    if auto and item['outline']:
+        item['pivot'],_=estimate(body,plane,item['outline'])
+        item.setdefault('originalPivot',previous[:])
+
 def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False,surface=None,path=None):
     """Clip the source skin with the export algorithm without changing project data."""
     from fitting import cut
-    if auto and outline:pivot,_=estimate(body,part,outline)
+    if (auto or part=='RearHood') and outline:pivot,_=estimate(body,part,outline)
     rest,patch=cut(body,part,outline,pivot,depth,gap,follow,surface=surface,path=path)
     scene=[]
     for mesh,color,offset in ((rest,'#82959f',(0,0,0)),(patch,'#39f6c4',pivot)):
@@ -78,21 +91,27 @@ def preview_cut(body,part,outline,pivot,depth,auto,gap=0,follow=False,surface=No
                 scene.append((color,[tuple(a+b for a,b in zip(p,offset)) for p,n,uv in tri]))
     return scene
 
-import interior,engine_bay,fit_checks
+import interior,engine_bay,fit_checks,materials
 def prepare_geometry(obj,files,parts,s):
     """Retain one fitted model. Snapshot mutable editor controls, never the triangle arrays."""
-    inputs=(parts,bool(obj.image and obj.texture_on.get()),
-            {k:s.get(k) for k in ('vehicleBase','fitSurface','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height','AxleShift')},
+    inputs=(parts,bool((obj.image or any('materials' in i for i in parts.values())) and obj.texture_on.get()),s.get('skin'),
+            {k:s.get(k) for k in ('vehicleBase','fitSurface','autoCollision','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height','AxleShift')},
             {k:s['sockets'].get(k) for k in ANCHOR.values()})
     prev=getattr(obj,'_prepared',None)
     if prev and prev[0] is obj.orig and prev[1]==inputs and all(
             obj.cache.get(path) is rows for path,rows in prev[2].items()):
         return prev[3],prev[4]
+    materials.prepare(obj,files,parts,s.get('skin'))
     separated={} if s.get('named') or parts.get('Body',{}).get('objects') else None
     groups={part:Studio.geometry(obj,part,item,separated) for part,item in parts.items()}
     backed=[]
     fit_parts(files,obj.orig,groups,s,ANCHOR,rotated,separated,backed)
     placement.stock_geometry(files,obj.orig,groups,separated,parts,s,ANCHOR,rotated)
+    if 'Body' in parts and s.get('autoCollision')=='Surface':
+        # Frame scaling and alternate chassis can create donor panels which
+        # aren't present in the imported preview. Only fit actual components.
+        active=set(parts)|set(separated or {})|{k for k,v in s.get('fit',{}).items() if v and not v.get('hingeOnly')}
+        groups={k:mesh for k,mesh in groups.items() if k in active}
     report={}
     if 'Body' in parts:
         custom=set(parts)|set(separated or {})|set(s.get('fit',{}))
@@ -185,7 +204,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.4")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -215,10 +234,11 @@ class Studio(App):
         ttk.Checkbutton(a,text='Reverse winding',variable=self.flip).pack(anchor='w')
         button(a,'Apply part',self.apply);button(a,'Restore selected part',self.restore)
         button(a,'Save selected template OBJ',self.save)
+        button(a,'Material Manager',self.material_manager)
         button(a,'Load shared UV texture (PNG / JPG)',self.image_load)
         self.isolate=tk.BooleanVar()
         self.texture_on=tk.BooleanVar(value=True)
-        ttk.Checkbutton(a,text='Apply loaded texture to UVs',variable=self.texture_on,command=self.refresh).pack(anchor='w')
+        ttk.Checkbutton(a,text='Apply texture maps and colors',variable=self.texture_on,command=self.refresh).pack(anchor='w')
         ttk.Checkbutton(a,text='Show selected part only',variable=self.isolate,command=self.refresh).pack(anchor='w')
         button(a,'Side doors and cabin → Frame',lambda:self.tabs.select(5))
         self.socket_tip=ttk.Label(b,wraplength=280,foreground='#ffbf74')
@@ -259,9 +279,10 @@ class Studio(App):
         self.detail=combo(c,list(DETAIL),self.refresh)
         self.cpart=combo(c,PARTS,self.collision_status)
         button(c,'Open Collision Workshop',self.edit_collision,'Build.TButton')
+        button(c,'Rebuild collision from model',self.rebuild_profile)
         self.cstatus=ttk.Button(c,command=self.reset_collision)
         self.cstatus.pack(fill='x')
-        self.oldcollision=ttk.Button(c,text='Review previous frame shapes',command=lambda:self.guard(lambda:self.edit_collision(True)))
+        self.oldcollision=ttk.Button(c,text='Review previous shapes',command=lambda:self.guard(lambda:self.edit_collision(True)))
         self.oldcollision.pack(fill='x')
         self.manual=c=ttk.Frame(c)
         c.pack(fill='x')
@@ -326,6 +347,8 @@ class Studio(App):
 
         panel=ttk.Frame(self.tabs,padding=7);self.tabs.add(panel,text='Fit')
         self.panel=combo(panel,PARTS[1:-1],self.read_panel)
+        self.rear_hood=tk.BooleanVar()
+        self.hood_control=ttk.Checkbutton(panel,text='Rear engine cover (top hinge)',variable=self.rear_hood,command=self.hood_changed)
         self.source=combo(panel,[],lambda:None)
         self.fitfields=[]
         for t,v in [('Size XYZ (%)','100 100 100'),('Pitch / yaw / roll','0 0 0'),('Local offset XYZ','0 0 0')]:
@@ -643,7 +666,7 @@ class Studio(App):
         if not self.marker:return
         x,y,k,v=self.marker
         s=min(self.c.winfo_width()/770,self.c.winfo_height()/540)*self.zoom
-        dx,dy=(event.x-x)/s,(y-event.y)/s
+        dx,dy=view_sign(self)*(event.x-x)/s,(y-event.y)/s
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
         point=[round(t+u,2) for t,u in zip(v,(a*dx+b*e*dy,-b*dx+a*e*dy,d*dy))]
         if isinstance(k,str):
@@ -680,7 +703,7 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision','omittedSockets') if k in s}
+        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
@@ -706,6 +729,11 @@ class Studio(App):
         self.trace=None;self.draft=False;self.vertex=None
         part=self.panel.get();item=self.fit.get(part,{})
         if not part:return
+        self.rear_hood.set(part=='Hood' and bool(item.get('rearHood')))
+        if part=='Hood':
+            self.hood_control.pack(before=self.source,anchor='w')
+            self.hood_control.state(['disabled' if 'outline' in item else '!disabled'])
+        else:self.hood_control.pack_forget()
         self.set(self.depth,item.get('depth',25));self.lining.set(bool(item.get('thickness')))
         self.source.configure(values=['Current']+choices(part))
         self.source.set(item.get('source','Current'))
@@ -794,12 +822,22 @@ class Studio(App):
         self.read_panel();self.update()
     def cancel_trace(self):
         self.read_panel();self.update()
+    def trace_plane(self):
+        return cut_plane(self.panel.get(),{'rearHood':self.rear_hood.get()})
+    def hood_changed(self):
+        if self.trace is not None and (self.trace or self.past or any(self.surface.get(k) for k in ('loop','include','exclude'))):
+            self.rear_hood.set(not self.rear_hood.get())
+            self.guide.configure(text='Cancel this trace before changing the hood surface.')
+            return
+        self.set(self.depth,6 if self.rear_hood.get() else 25)
+        if self.trace is not None:
+            self.skin_points.clear();self.cut_view();self.draw()
     def suggest_cut(self):
         part=self.panel.get()
         if 'Body' not in self.parts:raise ValueError('Import a body first')
         if part in self.parts or part in self.named_parts or self.fit.get(part):
             raise ValueError('This panel is already separate or fitted. Use Move to inspect it.')
-        proposal=suggest(self.groups['Body'],part)
+        proposal=suggest(self.groups['Body'],self.trace_plane())
         self.trace_start()
         self.draft=True;self.trace=proposal['outline']
         self.set(self.depth,proposal['depth']);self.lining.set(True);self.draw()
@@ -818,7 +856,7 @@ class Studio(App):
     def find_seams(self):
         from fitting import detect_seams
         if self.trace is None:return
-        try:points=detect_seams(self.groups['Body'],self.panel.get(),self.trace)
+        try:points=detect_seams(self.groups['Body'],self.trace_plane(),self.trace)
         except ValueError as exc:
             self.guide.configure(text=str(exc));return
         self.remember();self.trace=points;self.draw()
@@ -985,7 +1023,7 @@ class Studio(App):
         if self.vertex is None or key not in ('up','down','left','right'):return
         self.remember()
         step=1 if e.state&1 else .1
-        sign=-1 if self.panel.get().endswith(('Right','Trunk')) else 1
+        sign=view_sign(self)*(-1 if self.trace_plane().endswith(('Right','Trunk','RearHood')) else 1)
         self.trace[self.vertex][0]+=step*sign*((key=='right')-(key=='left'))
         self.trace[self.vertex][1]+=step*((key=='up')-(key=='down'))
         self.draw();return 'break'
@@ -1041,16 +1079,16 @@ class Studio(App):
         self.draw()
     def cut_view(self):
         self.pan_x=self.pan_y=0;self.zoom=1
-        part=self.panel.get()
-        self.angle=math.pi/2 if part=='DoorTrunk' else math.pi if part.endswith('Right') else 0
+        part=self.trace_plane()
+        self.angle=math.pi/2 if part in ('DoorTrunk','RearHood') else math.pi if part.endswith('Right') else 0
         self.pitch=math.pi/2 if part=='Hood' else 0
     def surface_point(self,u,v):
-        part=self.panel.get()
+        part=self.trace_plane()
         if (u,v) not in self.skin_points:
             if len(self.skin_points)>4096:self.skin_points.clear()
             i,j,k,sign=projection(part)
             pt=[0]*3;pt[i]=u;pt[j]=v
-            pt[k]=sign*sample(self.groups['Body'],part,[u],[v]).get((0,0),sign*self.positions[ANCHOR[part]][k])
+            pt[k]=sign*sample(self.groups['Body'],part,[u],[v]).get((0,0),sign*self.positions[ANCHOR[self.panel.get()]][k])
             self.skin_points[u,v]=pt
         return self.skin_points[u,v]
     def draw_axes(self,tab):
@@ -1148,7 +1186,7 @@ class Studio(App):
     def trace_coords(self,e,face_only=False):
         # Pick the visible triangle, then keep its panel coordinates.
         part=self.panel.get()
-        i,j,k,_=projection(part)
+        i,j,k,_=projection(self.trace_plane())
         best=float('inf');point=None
         for n in self.ranges.get('Body',()):
             face=self.scene[n][1]
@@ -1199,9 +1237,8 @@ class Studio(App):
         item=dict(self.fit[part] if 'outline' in self.fit.get(part,{}) else {},outline=self.trace,depth=vec(self.depth.get(),1)[0],pivot=self.positions[ANCHOR[part]][:])
         old=deepcopy(self.fit);key=ANCHOR[part];previous=self.positions[key][:]
         item["surface"]=deepcopy(self.surface)
-        if self.draft and self.trace:
-            item['pivot'],_=estimate(self.groups['Body'],part,self.trace)
-            item.setdefault('originalPivot',previous)
+        if self.trace_plane()=='RearHood':item['rearHood']=True
+        fit_cut(self.groups['Body'],part,item,previous,self.draft)
         item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get())
         item['thickness']=1.5 if self.lining.get() else 0
         self.positions[key]=item['pivot'][:]
@@ -1257,7 +1294,7 @@ class Studio(App):
         import archive_import as archive
         rows=archive.scan(path)
         window=tk.Toplevel(self.root);window.title('Choose ZIP assets')
-        ttk.Label(window,text='Select models and one shared texture. Blank entries keep the current part.').pack(padx=18,pady=12)
+        ttk.Label(window,text='MTL and maps load automatically. Shared texture overrides automatic maps.').pack(padx=18,pady=12)
         fields={}
         for key in PARTS+['skin']:
             line=ttk.Frame(window);line.pack(fill='x',padx=16,pady=3)
@@ -1267,14 +1304,16 @@ class Studio(App):
             combo=ttk.Combobox(line,values=choices,width=64,state='readonly')
             combo.pack(side='left')
             hints=[i+1 for i,r in enumerate(options) if r['hint']==key]
-            combo.current(hints[0] if len(hints)==1 else 1 if key=='Body' and len(options)==1 and not options[0]['hint'] else 0)
+            combo.current(0 if key=='skin' else hints[0] if len(hints)==1 else 1 if key=='Body' and len(options)==1 and not options[0]['hint'] else 0)
             fields[key]=(combo,options)
         def accept():
             mapping={k:items[w.current()-1]['id'] for k,(w,items) in fields.items() if w.current()>0}
             if not mapping:raise ValueError('Choose a model or texture')
             paths=archive.cache(path,mapping)
+            files=materials.source.collect([path])
             parsed={path:model(path) for key,path in paths.items() if key!='skin'}
             old=deepcopy(self.parts),deepcopy(self.fit),self.skin,self.image,self.texture_on.get()
+            profile=deepcopy((self.collisionParts,self.placement_settings,self.collision,self.detail.get()))
             try:
                 if 'Body' in paths:self.preview.current(0);self.isolate.set(False)
                 for model_path in parsed:self.invalidate_model(model_path)
@@ -1284,25 +1323,34 @@ class Studio(App):
                         self.set_image(name);self.texture_on.set(True)
                     else:
                         self.fit.pop(key,None)
-                        self.parts[key]=dict(path=name,axis=4 if name.endswith('.glb') else 0,mode=1,scale='100 100 100',offset='0 0 0',flip=False)
+                        self.parts[key]=dict(path=name,sourceTransforms=True,materials=dict(files=files),axis=4 if name.endswith('.glb') else 0,mode=1,scale='100 100 100',offset='0 0 0',flip=False)
+                        self.parts[key]['axis']=materials.initial_axis(self,self.parts[key],key)
+                self.begin_profile(set(paths)-{'skin'})
                 self.select();self.read_panel()
             except Exception:
                 self.parts,self.fit,self.skin,self.image,enabled=old
+                self.collisionParts,self.placement_settings,self.collision,detail=profile
+                self.detail.set(detail);self.box_list(0)
                 self.texture_on.set(enabled);self.select();self.read_panel();raise
             self.clear_assembly();window.destroy()
         ttk.Button(window,text='Import selected files',command=lambda:self.guard(accept)).pack(pady=12)
     def invalidate_model(self,path):
-        for kind in ('groups','assembly','objects'):self.cache.pop((path,kind),None)
+        self.cache.pop('_material_plan',None)
+        for kind in ('groups','assembly','objects','materials'):self.cache.pop((path,kind),None)
 
     def load(self):
-        path=fd.askopenfilename(filetypes=[('Mesh or archive','*.obj *.glb *.fbx *.zip')])
+        path=fd.askopenfilename(filetypes=[('Mesh or archive','*.obj *.glb *.fbx *.blend *.zip')])
         if path:
             if path.lower().endswith('.zip'):return self.load_zip(path)
+            if path.lower().endswith('.blend'):
+                from blend_import import convert
+                path=convert(path)
             parsed=model(path);self.invalidate_model(path)
             self.cache[path]=parsed;self.clear_assembly()
             if self.part.get()=='Body':self.mode.current(1);self.preview.current(0);self.isolate.set(False)
-            self.fit.pop(self.part.get(),None);self.parts[self.part.get()]={'path':path};self.read_panel()
-            if path.lower().endswith('.glb'):self.axis.current(4)
+            self.fit.pop(self.part.get(),None);self.parts[self.part.get()]={'path':path,'sourceTransforms':True,'materials':materials.source.local(path),'axis':4 if path.lower().endswith('.glb') else self.axis.current()};self.read_panel()
+            self.axis.current(materials.initial_axis(self,self.parts[self.part.get()],self.part.get()))
+            self.begin_profile({self.part.get()})
             self.apply()
     def apply(self):
         part=self.part.get()
@@ -1312,21 +1360,31 @@ class Studio(App):
         self.clear_assembly()
         part=self.part.get()
         self.parts.pop(part,None);self.fit.pop(part,None)
-        if part=='Body':self.fit={k:v for k,v in self.fit.items() if 'outline' not in v}
+        if part=='Body':
+            self.placement_settings.pop('modelCollision',None)
+            self.fit={k:v for k,v in self.fit.items() if 'outline' not in v}
         self.read_panel();self.select()
     def save(self):
         path=fd.asksaveasfilename(initialfile=self.part.get()+'.obj',defaultextension='.obj')
         if path:
             g=self.orig[self.part.get()]
             template(g if self.mode.current()==0 and g.get(0) else {0:sum(g.values(),[])},path)
+    def material_manager(self):
+        from material_ui import Editor
+        if self.part.get() not in self.parts or self.part.get()=='Windshield':
+            raise ValueError('Select an imported mesh. The windshield keeps its game damage material.')
+        self.apply()
+        return Editor(self)
     def image_load(self):
         path=fd.askopenfilename(filetypes=[('Texture','*.png *.jpg *.jpeg')])
-        if path:self.set_image(path);self.update()
+        if path:self.set_image(path);self.texture_on.set(True);self.update()
     def set_image(self,path):
+        self.cache.pop('_material_plan',None)
         self.image=None
         if path:
             from PIL import Image
-            self.image=Image.open(path).convert('RGB').resize((256,256))
+            self.image=materials.source.read_image(Path(path).read_bytes())
+            self._prepared=None
         self.skin=path
     def include_points(self,names,enabled):
         off=placement.omitted_sockets(self.placement_settings)
@@ -1418,10 +1476,32 @@ class Studio(App):
     def box_new(self):self.collision.append([[0,0,90],[50,50,30],[0,0,0]]);self.box_list(len(self.collision)-1);self.checkpoint()
     def box_delete(self):
         if self.collision:self.collision.pop(self.box.current());self.box_list(0);self.checkpoint()
+    def begin_profile(self,changed,importing=True):
+        if not changed:return
+        settings=dict(self.placement_settings,collisionParts=self.collisionParts,collision=self.collision)
+        vc.new_profile(settings,changed)
+        self.detail.set(settings['autoCollision'])
+        self.collisionParts=settings['collisionParts']
+        if 'previousCollision' in settings:self.placement_settings['previousCollision']=settings['previousCollision']
+        if 'Body' in changed:
+            self.placement_settings['modelCollision']=True
+            if importing:
+                self.fit={k:v for k,v in self.fit.items() if k in self.parts and k!='Body' and 'outline' not in v}
+                self.placement_settings.pop('hingeHistory',None)
+            self.collision=settings['collision']
+            self.box_list(0)
+        self.files.__dict__.pop('_surface_cache',None)
+        self._prepared=None
+        self.generated={};self.custom_preview={}
+    def rebuild_profile(self):
+        if not self.parts:raise ValueError('Import a mesh first.')
+        self.begin_profile(set(self.parts),False)
+        self.update()
+        self.status.configure(text='Surface collision rebuilt from imported geometry · Undo restores prior shapes')
     def collision_status(self):
         saved=self.collisionParts.get(self.cpart.get())
         self.oldcollision.config(state='normal' if self.cpart.get() in self.placement_settings.get('previousCollision',{}) else 'disabled')
-        self.cstatus.config(text=('Reset '+str(len(saved['shapes']))+' custom shapes') if saved else 'Using base collision',state='normal' if saved else 'disabled')
+        self.cstatus.config(text=('Reset '+str(len(saved['shapes']))+' custom shapes') if saved else 'Surface from model' if self.detail.get()=='Surface' and self.cpart.get() in self.parts else 'No custom override',state='normal' if saved else 'disabled')
         if 'Body' in self.collisionParts:self.manual.pack_forget()
         else:self.manual.pack(fill='x')
 
@@ -1445,7 +1525,7 @@ class Studio(App):
         if self.trace is not None:raise ValueError('Finish the cut first.')
         self.update()
         part=self.cpart.get()
-        doc=vc.open_document(self.files,self.car.get(),self.uid.get(),self.groups,self.settings(),part)
+        doc=vc.open_document(self.files,self.car.get(),self.uid.get(),self.groups,materials.export_settings(self,self.settings()),part)
         def commit(data):
             self.collisionParts[part]=data
             self.update()
@@ -1492,6 +1572,8 @@ class Studio(App):
         elif auto:
             if (path,'groups') not in self.cache:self.cache[path,'groups']=list(objread(Path(path),True))
             rows=self.cache[path,'groups']
+        if item.get('sourceTransforms') and not assembled and str(path).lower().endswith('.fbx'):
+            rows=[(mat,tri,uv) for _,mat,tri,uv in materials.sources(self,item).faces]
         box=bounds(p for k,f in flatten(orig) if k==0 or mode!=0 or not orig.get(0) for p in f)
         seq=[(str(i),points) for i,(_,points,_) in enumerate(rows)]
         flip=bool(item['flip']) != (item['axis']==8)
@@ -1504,6 +1586,8 @@ class Studio(App):
             def glass_uv(p):
                 return (u0+(u1-u0)*(p[2]-bottom)/max(top-bottom,1e-9),
                         v0+(v1-v0)*(right-p[1])/max(right-left,1e-9))
+        plan=getattr(self,'material_plan',None)
+        assignments=plan.rows.get(part) if plan else None
         for i,tri in geo.items():
             mat,_,uv=rows[int(i)];slot=slots.get(mat,0);face=tri[0]
             dest=g
@@ -1518,6 +1602,14 @@ class Studio(App):
             if part=='Windshield':
                 slot=0
                 face=tuple((p,n,glass_uv(p)) for p,n,_ in face)
+            elif assignments:
+                choice,uv=assignments[int(i)]
+                slot=99 if isinstance(choice,str) else choice
+                panel=target if auto else part
+                if panel!='Body' and (slot in (3,4,5,6) or slot==1 and panel=='Hood'):slot=0
+                if uv:
+                    order=(0,1,2) if flip else (0,2,1)
+                    face=tuple((v[0],v[1],tuple(uv[j])) for j,v in zip(order,face))
             elif uv:
                 if mat in NATIVE:
                     slot=NATIVE[mat]
@@ -1563,7 +1655,7 @@ class Studio(App):
             self.jump.pack_forget()
             self.contact.config(text='')
         notes=fit_checks.messages(self.fit_report,self.interior)
-        self.fit_notes.config(text='\n'.join(notes))
+        self.fit_notes.config(text='\n'.join(notes+(self.material_plan.notes[:3] if self.material_plan else [])))
         if self.fit_report.get('cargo') and not self.interior.get('trunk'):
             self.trunk_fix.pack(after=self.fit_notes,fill='x')
         else:self.trunk_fix.pack_forget()
@@ -1592,7 +1684,7 @@ class Studio(App):
         self.named_parts=set(separated or {})-set(disabled)
         import workspace
         workspace.sync(self,disabled)
-        if self.tabs.index('current')!=1 or not hasattr(self,'generated'):
+        if self.tabs.index('current')!=1 or not getattr(self,'generated',None):
             self.generated=preview_boxes(self.groups,settings,self.files)
             self.custom_preview=vc.overlay({k:v for k,v in self.collisionParts.items() if k not in disabled})
             for key in self.collisionParts:self.generated.pop(key,None)
@@ -1616,13 +1708,13 @@ class Studio(App):
                 if isolate and part!=self.part.get():continue
                 first=len(self.scene)
                 offset=self.positions[ANCHOR[part]] if part!='Body' else [0]*3
+                from depth_view import Textured
                 for slot,tris in mesh.items():
+                    tex=materials.image(self) if slot==99 else materials.native_map(self.files,slot) if self.material_plan else None
                     for tri in tris:
                         color=slot
-                        if slot in (96,97,98):color=native_color(self.files,slot,tri)
-                        if slot==99:
-                            u,v=[int(sum(t[2][i] for t in tri)*256/3)%256 for i in (0,1)]
-                            color='#%02x%02x%02x'%self.image.getpixel((u,v))
+                        if tex is not None:color=Textured(tex,tuple(t[2] for t in tri))
+                        elif slot in (96,97,98):color=native_color(self.files,slot,tri)
                         self.scene.append((color,tuple(tuple(x+y for x,y in zip(t[0],offset)) for t in tri)))
                 self.ranges[part]=range(first,len(self.scene))
             self.closed=self.scene
@@ -1668,14 +1760,14 @@ class Studio(App):
             self.c.delete('all');return
         key=None
         if self.trace is not None and self.live_cut.get() and (len(self.trace)>=3 or self.surface['include'] or len(self.surface['loop'])>=3):
-            key=(id(self.scene),self.panel.get(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)),repr(self.surface))
+            key=(id(self.scene),self.trace_plane(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)),repr(self.surface))
         if key!=self.highlight_key:
             self.highlight=None;self.highlight_key=None;self.edge_path=[]
             if key and not fast:
                 self.highlight_key=key
                 try:
                     part=self.panel.get()
-                    self.highlight=preview_cut(self.groups['Body'],part,self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get(),self.surface,self.edge_path)
+                    self.highlight=preview_cut(self.groups['Body'],self.trace_plane(),self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get(),self.surface,self.edge_path)
                     self.guide.configure(text='Teal shows the cut surface')
                 except ValueError as error:self.guide.configure(text=str(error))
             else:self.guide.configure(text='Vehicle preview')
@@ -1795,7 +1887,7 @@ class Studio(App):
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory','omittedSockets') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))
@@ -1839,7 +1931,7 @@ class Studio(App):
                 if m:priority=max(priority,int(m[1])+1)
         dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')
         if dest.exists() and not messagebox.askyesno('Replace export?',dest.name):return
-        used=export(self.files,self.car.get(),uid,self.groups,settings,dest,paks)
+        used=export(self.files,self.car.get(),uid,self.groups,materials.export_settings(self,settings),dest,paks)
         messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nRuntime test required.')
 if __name__=='__main__':
     root=tk.Tk();root.withdraw()

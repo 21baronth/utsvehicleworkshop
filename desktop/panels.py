@@ -4,9 +4,13 @@ from statistics import median
 from workshop import bounds, sub, cross, unit
 from collections import defaultdict
 
+def cut_plane(part,spec):
+    # RearHood is a projection only. The game item, material slots and socket stay Hood.
+    return 'RearHood' if part=='Hood' and spec.get('rearHood') else part
+
 def projection(part):
     if part=='Hood':return 0,1,2,1
-    if part=='DoorTrunk':return 1,2,0,-1
+    if part in ('DoorTrunk','RearHood'):return 1,2,0,-1
     return 0,2,1,1 if part.endswith('Right') else -1
 
 def sample(body,part,us,vs,layers=None):
@@ -44,7 +48,8 @@ def suggest(body,part):
         return a+(b-a)*t
     hood=part=='Hood'
     hatch=part=='DoorTrunk'
-    if hood:span=(.69,.976,.15,.85)
+    if part=='RearHood':span=(.14,.86,.16,.39)
+    elif hood:span=(.69,.976,.15,.85)
     elif hatch:span=(.12,.88,.26,.92)
     elif part.startswith('DoorFront'):span=(.504,.704,.14,.94)
     else:span=(.316,.496,.14,.94)
@@ -74,7 +79,7 @@ def suggest(body,part):
         if hi-lo<13:raise ValueError('No clear hood surface. Trace manually.')
     left,right=us[lo],us[hi]
     bottom,top=vs[0],vs[-1]
-    inset=0 if hood else (right-left)*(.055 if hatch else .09)
+    inset=0 if hood or part=='RearHood' else (right-left)*(.055 if hatch else .09)
     outline=[[left,bottom],[right,bottom],[right-inset,top],[left+inset,top]]
     pivot,depth=estimate(body,part,outline)
     return dict(outline=outline,pivot=pivot,depth=depth,thickness=1.5)
@@ -86,10 +91,11 @@ def estimate(body,part,outline):
     grid=sample(body,part,us,vs)
     if not grid:raise ValueError('Outline misses the body')
     i,j,k,sign=projection(part)
-    edge=[z for (x,y),z in grid.items() if (x<=1 if part=='Hood' else y>=9 if part=='DoorTrunk' else x>=13 and 1<=y<=6)]
+    upright=part in ('DoorTrunk','RearHood')
+    edge=[z for (x,y),z in grid.items() if (x<=1 if part=='Hood' else y>=9 if upright else x>=13 and 1<=y<=6)]
     z=median(edge or grid.values())
     pivot=[0,0,0]
-    pivot[i],pivot[j],pivot[k]=(a,(c+d)/2,z) if part=='Hood' else ((a+b)/2,d,-z) if part=='DoorTrunk' else (b,c+.32*(d-c),sign*z)
+    pivot[i],pivot[j],pivot[k]=(a,(c+d)/2,z) if part=='Hood' else ((a+b)/2,d,-z) if upright else (b,c+.32*(d-c),sign*z)
     low=sorted(grid.values())[len(grid)//12]
     return pivot,round(max(6,min(18 if part=='Hood' else 38,z-low+4)),2)
 

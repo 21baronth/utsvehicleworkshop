@@ -1,6 +1,7 @@
 """Source object and connected piece editor for the desktop Workshop."""
 from copy import deepcopy
 from math import sin,cos
+from workshop import view_sign
 import tkinter as tk
 from tkinter import ttk
 from depth_view import render_pixels,png
@@ -150,7 +151,7 @@ class ObjectManager:
         if abs(u)+abs(v)<3 and not self.moved:return
         self.moved=True
         if pan:self.dx=dx+u;self.dy=dy+v
-        else:self.yaw=yaw+u*.01;self.pitch=pitch+v*.01
+        else:self.yaw=yaw+view_sign(self.app)*u*.01;self.pitch=pitch+v*.01
         self.draw()
 
     def up(self,e):
@@ -181,9 +182,10 @@ class ObjectManager:
         c,s=cos(self.yaw),sin(self.yaw)
         a,b=cos(self.pitch),sin(self.pitch)
         k=min(width/700,height/400)*self.scale
+        horizontal=view_sign(self.app)
         def project(p):
             x,y,z=p
-            return (width/2+self.dx+k*(c*x-s*y),height/2+self.dy-k*(a*z+b*(s*x+c*y)),a*(s*x+c*y)-b*z)
+            return (width/2+self.dx+horizontal*k*(c*x-s*y),height/2+self.dy-k*(a*z+b*(s*x+c*y)),a*(s*x+c*y)-b*z)
         self.project=project
         chosen=self.selected()
         colors=dict(Body='#da9852',Exclude='#5a5963',Interior='#ab97c9',Trim='#b7bfc5',Wheel='#606e78',Windshield='#7bd4e0')

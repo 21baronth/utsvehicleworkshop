@@ -55,6 +55,7 @@ function updateWorkspace(){
  $('#viewKind').textContent=assets.stock?'Viewport':'Reference'
  $('#connection').textContent=assets.stock?'Game PAK loaded':'Local workspace'
  $('#connection').classList.toggle('loaded',!!assets.stock)
+ $('#materialsLaunch').disabled=!assets.stock||!state.parts[parts[part]]||parts[part]==='Windshield'
  $('#objectsLaunch').disabled=!assets.stock||!state.parts.Body
  $('#objectsLaunch').title=$('#objectsLaunch').disabled?'Load a game PAK and import a body first':'Assign source objects to vehicle parts'
  $('#collisionLaunch').title=$('#collisionHint').textContent
@@ -67,17 +68,18 @@ function setupPanel(load){
  icon(load,'folder')
  const steps=document.createElement('div')
  steps.className='steps'
- steps.innerHTML='<div><b>Import a model</b><p>OBJ, GLB, binary FBX or ZIP</p></div><div><b>Fit the parts</b><p>Align the body and assign panels in Object Manager.</p></div><div><b>Check & export</b><p>Preview movement and collision before building your PAK.</p></div>'
+ steps.innerHTML='<div><b>Import a model</b><p>OBJ, GLB, binary FBX or ZIP. Select MTL and images with your model.</p></div><div><b>Fit the parts</b><p>Align the body and assign panels in Object Manager.</p></div><div><b>Check & export</b><p>Preview movement and collision before building your PAK.</p></div>'
  controls.append(steps)
  button(controls,'Open existing project',()=>$('#open').click())
 }
 function setupImport(){
  const panel=document.createElement('div')
  panel.className='setup'
- panel.innerHTML='<h3>Import the body</h3><p>Select an OBJ, GLB, binary FBX or ZIP to fit to the chassis.</p>'
+ panel.innerHTML='<h3>Import the body</h3><p>Choose a model with its MTL, PNG, JPEG or texture ZIP. For Blender scenes, export GLB or use the Windows editor.</p>'
  button(panel,'Choose model',()=>$('#importer').click(),'gold')
  controls.append(panel)
 }
+$('#materialsLaunch').onclick=()=>requestMaterials(parts[part])
 $('#objectsLaunch').onclick=()=>{
  if(trace)return status('Apply or cancel the cut first.')
  run(false,null,null,false,null,'open')
