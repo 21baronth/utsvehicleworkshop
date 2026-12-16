@@ -116,13 +116,15 @@ def mesh(files,edit,mounts=None,body=None,hood=None,vehicle=None):
         faces=trim_donor(files,faces,mounts)
     if mode=='Custom OBJ':faces=custom(edit)
     if body and edit.get('adaptive'):
-        if mode=='Generated' or edit.get('lining'):
-            x,y,z=edit['center'];a,b,h=edit['size']
-            faces.extend(solid((x,y,z-.75),(a,b,1.5)))
-        faces.extend(front_trim.trim(files,edit,body,hood,vehicle or {}))
+        edit=front_trim.fit_floor(edit,body)
+        sides=front_trim.sections(files,edit,body,hood,vehicle or {})
+        if faces:
+            faces=list(front_trim.trim_shell(faces,files,edit,vehicle or {},sides))
+        faces.extend(front_trim.trim(files,edit,body,hood,vehicle or {},sides))
         return faces
     if mode=='Generated' or edit.get('lining'):
         tub=dict(center=edit['center'],size=edit['size'])
+        if not edit.get('bayFloor',True):tub['omitFloor']=True
         faces.extend(f for _,f in geometry(dict(trunk=tub)))
     if mode=='Generated':
         # Raised inner wheel housings and a lower radiator ledge, open above.
@@ -222,7 +224,7 @@ def lower(g,xs,ys):
 def fit_clearance(files,edit,hood,body,engine):
     # Keep the original socket angles. Constrain the real, unscaled item bounds.
     mounts=fitted(files,edit)
-    (a,b),(l,r),(base,rim)=box(edit)
+    (a,b),(l,r),(base,rim)=box(front_trim.fit_floor(edit,body))
     def clamp(x,lo,hi):return max(lo,min(x,hi)) if hi>=lo else (lo+hi)/2
     custom_shell=custom(edit) if edit['mode']=='Custom OBJ' else []
     ext={}
@@ -361,10 +363,12 @@ def editor(files,body,hood,edit,mounts,selected=0,side=False,click=None,snap=Tru
     if cache is None:cache={}
     if 'target' not in cache:cache['target']=suggest(body,hood)
     target=cache['target']
-    if not edit.get('center') or refit:edit.update(deepcopy(target))
+    reset=not edit.get('center') or refit
+    if reset:edit.update(deepcopy(target))
     edit.setdefault('mode',MODES[0])
     edit.setdefault('donor','Hamster')
     edit.setdefault('adaptive',True)
+    if reset:edit.update(front_trim.fit_floor(edit,body))
     if 'tire' not in edit and getattr(files,'tires',None):
         from tire_fit import specification
         tires=specification(files,vehicle or {})

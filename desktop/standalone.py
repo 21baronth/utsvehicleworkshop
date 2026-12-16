@@ -431,10 +431,11 @@ def compile_car(files,car,uid,groups,settings):
                 if lid:
                     from Build_SIERRA import add_shovel_socket
                     add_shovel_socket(p,'socBedbox',settings['sockets']['socBedbox'],(0,0,0),label)
-                if disabled:
+                from placement import omitted_sockets
+                mounts={PANEL_SOCKETS[k] for k in disabled} | omitted_sockets(settings)
+                if mounts:
                     from Build_SIERRA import remove_mesh_sockets
-                    mounts={PANEL_SOCKETS[k] for k in disabled}
-                    if remove_mesh_sockets(p,label,mounts)!=mounts:raise ValueError('Missing stock door mounts')
+                    if remove_mesh_sockets(p,label,mounts)!=mounts:raise ValueError('Missing stock attachment points')
                 for n,start,d in sockets(p):
                     v=read_vector(p,d,'RelativeLocation')
                     if not v:continue

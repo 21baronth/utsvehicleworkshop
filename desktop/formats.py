@@ -103,6 +103,53 @@ def glb(path,named=False):
                     f=ids[j:j+3];yield mat,tuple(pts[k] for k in f),tuple(uv[k] for k in f) if uv else None
         for child in o.get('children',[]):yield from node(child,tr,seen|{i},part,branch)
     for i in g['scenes'][g.get('scene',0)]['nodes']:yield from node(i,lambda p:p,set())
+def fbx_uv(entries):
+    """Resolve the primary UV set for one geometry, independent of node order."""
+    sets={}
+    primary=None
+    for kind,data in entries:
+        if kind=='LayerElementUV':
+            index,fields=data
+            values=dict(fields)
+            if values.get('UV'):sets[index]=values
+        elif kind=='Layer' and data[0]==0:
+            for name,fields in data[1]:
+                if name!='LayerElement':continue
+                link=dict(fields)
+                if link.get('Type')=='LayerElementUV':
+                    primary=link.get('TypedIndex')
+                    break
+    if not sets:return None
+    # Layer zero can point to a nonzero typed index. Some writers omit
+    # the Layer table entirely. Prefer channel zero in those files.
+    layer=sets.get(primary) or sets.get(0) or next(iter(sets.values()))
+    coords=layer['UV']
+    if len(coords)%2:raise ValueError('Incomplete FBX UV pair')
+    mapping=layer.get('MappingInformationType','ByPolygonVertex')
+    indices=layer.get('UVIndex')
+    reference=layer.get('ReferenceInformationType','IndexToDirect' if indices else 'Direct')
+    if reference=='Direct':indices=None
+    elif reference not in ('IndexToDirect','Index') or indices is None:
+        raise ValueError('Unsupported or missing FBX UV references')
+    if mapping not in ('ByPolygonVertex','ByVertice','ByVertex','ByControlPoint','ByPolygon','AllSame'):
+        raise ValueError('Unsupported FBX UV mapping: '+str(mapping))
+
+    def lookup(corner,vertex,polygon):
+        if mapping=='ByPolygonVertex':i=corner
+        elif mapping=='ByPolygon':i=polygon
+        elif mapping=='AllSame':i=0
+        else:i=vertex
+        if indices is not None:
+            if i>=len(indices):raise ValueError('Incomplete FBX UV index array')
+            i=indices[i]
+        if not isinstance(i,int) or i<0 or 2*i+1>=len(coords):
+            raise ValueError('FBX UV index outside the primary layer')
+        u,v=coords[2*i:2*i+2]
+        if not math.isfinite(u) or not math.isfinite(v):raise ValueError('Non-finite FBX UV')
+        return u,1-v
+    return lookup
+
+
 def fbx(path,named=False):
     s=io.BytesIO(path.read_bytes())
     if not s.read(23).startswith(b'Kaydara FBX Binary'):raise ValueError('Use binary FBX with baked transforms')
@@ -116,7 +163,7 @@ def fbx(path,named=False):
             if length>1024*1024:raise ValueError('Oversized FBX property')
             return s.read(length).split(bytes(1))[0].decode('utf8','replace')
         return read({'L':'q','I':'i','D':'d','F':'f','C':'?','Y':'h'}[kind])[0]
-    def nodes(end):
+    def nodes(end,parent=None):
         while s.tell()<end:
             stop,n,size,l=read('QQQB' if wide else 'IIIB')
             if not stop:return
@@ -128,13 +175,20 @@ def fbx(path,named=False):
                 block=s.read(packed)
                 if enc:block=zlib.decompressobj().decompress(block,count*8+1)
                 value=struct.unpack('<'+str(count)+('q' if kind=='l' else kind),block)
+            elif ((parent=='Geometry' and name in ('Layer','LayerElementUV'))
+                  or (parent=='LayerElementUV' and name in ('MappingInformationType','ReferenceInformationType'))
+                  or (parent=='LayerElement' and name in ('Type','TypedIndex'))):
+                if n>1 or limit>stop:raise ValueError('Invalid FBX layer property')
+                value=prop() if n else None
             elif named and name in ('Geometry','Model','C','P'):
                 if n>64 or limit>stop:raise ValueError('Unsupported FBX properties')
                 value=[prop() for _ in range(n)]
             else:value=None
             s.seek(limit)
-            if named and name in ('Model','Geometry'):value=(value,list(nodes(stop)))
-            elif name in ('Objects','Geometry','LayerElementUV') or named and name in ('Connections','Properties70'):value=list(nodes(stop))
+            if (parent=='Geometry' and name in ('Layer','LayerElementUV')) or named and name in ('Model','Geometry'):
+                value=(value,list(nodes(stop,name)))
+            elif name in ('Objects','Geometry','LayerElement') or named and name in ('Connections','Properties70'):
+                value=list(nodes(stop,name))
             s.seek(stop);yield name,value
     tree=dict(nodes(path.stat().st_size))
     parents={c[1]:c[2] for k,c in (tree.get('Connections') or []) if k=='C' and len(c)>=3 and c[0]=='OO'}
@@ -166,14 +220,15 @@ def fbx(path,named=False):
                     pts=fbx_transform(pts,props)
                     current=parents.get(current)
                 material=(meta[0],object_name,part,'paint') if named=='objects' else (part,'paint')
-            t=dict(g.get('LayerElementUV',[]));u=t.get('UV',());ix=t.get('UVIndex')
-            face=[];uv=[]
+            lookup=fbx_uv(entries)
+            face=[];uv=[];polygon=0
             for j,index in enumerate(g['PolygonVertexIndex']):
-                face.append(index if index>=0 else ~index)
-                if u:
-                    a=2*(ix[j] if ix else j);uv.append((u[a],1-u[a+1]))
+                vertex=index if index>=0 else ~index
+                face.append(vertex)
+                if lookup:uv.append(lookup(j,vertex,polygon))
                 if index<0:
-                    yield from triangles(pts,uv,face,material);face=[];uv=[]
+                    yield from triangles(pts,uv,face,material)
+                    face=[];uv=[];polygon+=1
 def fbx_transform(points,props):
     # Static meshes with ordinary local TRS, composed from child to parent.
     if any(any(props.get(k,[])) for k in ('RotationPivot','ScalingPivot','PreRotation','PostRotation','GeometricRotation','GeometricTranslation')):

@@ -185,7 +185,7 @@ class Studio(App):
         self.files=files;self.root=r;self.angle=-.62;self.pitch=.33;self.zoom=1;self.scene=[];self.ref=[];self.faces=False
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.26.2")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -227,6 +227,9 @@ class Studio(App):
         row=ttk.Frame(b);row.pack(fill='x')
         for name,step in [('Previous',-1),('Next',1)]:
             ttk.Button(row,text=name,command=lambda d=step:self.guard(lambda:self.socket_step(d))).pack(side='left',fill='x',expand=True)
+        self.omit_point=ttk.Button(b,text='Omit this point',command=lambda:self.guard(
+            lambda:self.include_points([self.socket.get()],False)))
+        self.omit_point.pack(fill='x')
         self.socket_view=ttk.Button(b,text='Cabin view',command=self.toggle_socket_view)
         self.socket_view.pack(fill='x')
         button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
@@ -235,6 +238,19 @@ class Studio(App):
         label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
         button(b,'Move socket',self.socket_apply)
         button(b,'Restore original location',self.socket_reset)
+        options=ttk.LabelFrame(b,text='Optional points',padding=7)
+        options.pack(fill='x',pady=6)
+        ttk.Label(options,wraplength=260,text='Unchecked points are skipped during placement and left out of the PAK. Positions are kept in the project.').pack(fill='x')
+        self.holder_button=ttk.Button(options,command=lambda:self.guard(lambda:self.include_points(
+            placement.HOLDERS,all(n in self.off_mounts for n in placement.HOLDERS))))
+        self.holder_button.pack(fill='x',pady=5)
+        grid=ttk.Frame(options);grid.pack(fill='x')
+        self.optional_points={}
+        for i,name in enumerate(placement.OPTIONAL):
+            var=self.optional_points[name]=tk.BooleanVar(value=True)
+            ttk.Checkbutton(grid,text=placement.GUIDE[name][0],variable=var,
+                command=lambda n=name,v=var:self.guard(lambda:self.include_points([n],v.get()))
+                ).grid(row=i//2,column=i%2,sticky='w',padx=3,pady=2)
         label(b,'Fuel cap donor  /  socFuelCap')
         self.fuel_cap=combo(b,['Hamster · round cap','Pickup · hinged door'],self.refresh)
         label(b,'Use Full build to see the closed cap.\nCenter it on the left-side opening.\nThe recess must be part of the body.')
@@ -664,7 +680,7 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision') if k in s}
+        self.placement_settings={k:s[k] for k in ('fitSurface','previousCollision','omittedSockets') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
@@ -1312,6 +1328,30 @@ class Studio(App):
             from PIL import Image
             self.image=Image.open(path).convert('RGB').resize((256,256))
         self.skin=path
+    def include_points(self,names,enabled):
+        off=placement.omitted_sockets(self.placement_settings)
+        if enabled:off.difference_update(names)
+        else:off.update(names)
+        omitted=[n for n in placement.OPTIONAL if n in off]
+        if omitted:self.placement_settings['omittedSockets']=omitted
+        else:self.placement_settings.pop('omittedSockets',None)
+        # Keep hidden coordinates intact. Changing accessory visibility only
+        # changes markers, so there is no need to rebuild the vehicle scene.
+        self.sync_socket_options(self.settings())
+        self.draw();self.checkpoint()
+    def sync_socket_options(self,settings):
+        off=placement.omitted_sockets(settings)
+        self.off_mounts={ANCHOR[k] for k in inactive_doors(settings)} | off
+        self.socket_steps=placement.steps(settings,ANCHOR)
+        for n,var in self.optional_points.items():var.set(n not in off)
+        restore=all(n in off for n in placement.HOLDERS)
+        self.holder_button.configure(text='Restore all holders' if restore else 'Omit all holders')
+        options=[row[0] for row in self.socket_steps]
+        old=self.socket.get()
+        index=self.socket.current()
+        self.socket.configure(values=options)
+        if old not in options:self.socket.current(max(0,min(index,len(options)-1)))
+        self.socket_read(old!=self.socket.get(),redraw=False)
     def socket_step(self,delta):
         self.socket_apply()
         self.socket.current((self.socket.current()+delta)%len(self.socket['values']))
@@ -1326,9 +1366,10 @@ class Studio(App):
         self.positions.update(targets);self.socket_cached=None
         self.update();self.socket_read()
         self.status.config(text='Estimated %d point(s). Check the fit or use Undo edit.'%len(targets))
-    def socket_read(self,automatic=True):
+    def socket_read(self,automatic=True,redraw=True):
         if self.socket.get() not in self.positions:self.socket.set(next(iter(self.positions)))
         k=self.socket.get();self.set(self.loc,fmt(self.positions[k]))
+        self.omit_point.configure(state='normal' if k in placement.OPTIONAL else 'disabled')
         if hasattr(self,'socket_steps'):
             options=[row[0] for row in self.socket_steps]
             if k in options:
@@ -1338,7 +1379,7 @@ class Studio(App):
                 self.socket_view.config(text='Exterior view' if self.cabin_view else 'Cabin view')
         self.rot.configure(state='normal');self.set(self.rot,fmt(self.rotations.get(k,[])))
         if k not in BAY:self.rot.configure(state='disabled')
-        self.draw()
+        if redraw:self.draw()
     def socket_apply(self):
         k=self.socket.get()
         moved=self.loc.get()!=fmt(self.positions[k])
@@ -1516,7 +1557,6 @@ class Studio(App):
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         self.groups,separated=prepare_geometry(self,self.files,self.parts,settings)
         self.separated=separated
-        self.socket_steps=placement.steps(settings,ANCHOR)
         if getattr(self,'checked_groups',None) is not self.groups:
             self.checked_groups=self.groups
             self.contacts={}
@@ -1529,8 +1569,8 @@ class Studio(App):
         else:self.trunk_fix.pack_forget()
         if self.trace is None:self.route_cache.clear()
         disabled=inactive_doors(settings)
-        self.off_mounts={ANCHOR[k] for k in disabled}
-        for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1]),(self.socket,[row[0] for row in self.socket_steps])):
+        self.sync_socket_options(settings)
+        for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1])):
             values=[k for k in options if k not in disabled and k not in self.off_mounts]
             widget.configure(values=values)
             if not values:
@@ -1540,7 +1580,6 @@ class Studio(App):
                 if widget is self.part:
                     self.select();return
                 if widget is self.panel:self.read_panel()
-                if widget is self.socket:self.socket_read()
         self.lift_button.state(['disabled' if 'DoorTrunk' in disabled else '!disabled'])
         self.motion_spec=swings(settings,dict(Bedbox=True))
         for name,slider in self.sliders.items():
@@ -1756,7 +1795,7 @@ class Studio(App):
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','previousCollision','hingeHistory','omittedSockets') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))

@@ -26,6 +26,32 @@ faces=bay.mesh(files,edit,None,body,hood,{})
 assert edit==original
 for key in ('wells','hoodSeal','supports'):
     assert bay.mesh(files,dict(edit,**{key:False}),None,body,hood,{})!=faces
+# A recessed wheel well can sit well inside the requested bay width.
+# The floor must follow the wall feet even when the original wheel clears it.
+recess={0:list(solid((130,0,43),(180,80,2)))}
+for sign in (-1,1):
+    recess[0].extend(solid((130,39*sign,65),(94,2,44)))
+fitted=trim.fit_floor(edit,recess)
+assert fitted['center'][2]==43.5 and fitted['size'][2]==56.5
+assert trim.fit_floor(fitted,recess)==fitted and edit==original
+test=dict(edit,hoodSeal=False,supports=False)
+lined=bay.mesh(files,test,None,recess,hood,{})
+bare=bay.mesh(files,dict(test,bayFloor=False),None,recess,hood,{})
+floor=[f for f in lined if all(v[0][2]==43.5 for v in f)]
+assert floor and len(lined)-len(bare)==len(floor)
+assert min(v[0][2] for f in lined for v in f)>=43.5
+assert all(abs(y)<=38.001 for f in floor for (x,y,z),_,_ in f if 90<x<170)
+# A donor triangle spanning the entire wheel must be cut even when no vertex
+# is inside the well. No input face or texture coordinates should be overwritten.
+sides=trim.sections(files,fitted,recess,hood,{})
+face=tuple((v,(0,1,0),(.125,.375)) for v in [(50,60,40),(210,60,50),(210,60,75)])
+cut=list(trim.trim_shell([face],files,fitted,{},sides))
+assert cut and all(v[2]==(.125,.375) for f in cut for v in f)
+for f in cut:
+    assert min(v[0][2] for v in f)>=43.5
+    assert min(v[0][0] for v in f)>170 or max(v[0][0] for v in f)<90
+assert face[0][0]==(50,60,40)
+print('Recessed wheel wells, fitted floor, floor omission and donor spans passed')
 try:trim.sweep(files,{},dict(edit,tire=[-1,2,3]))
 except ValueError:pass
 else:raise AssertionError('Invalid radius accepted')

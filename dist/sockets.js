@@ -16,6 +16,43 @@ function finishSocket(){
  if(hinges.includes(n)||n==='socFuelCap'||n==='socBedbox'||bayKeys.includes(n)&&state.settings.engineBay)run()
  else draw()
 }
+let socketOptions={}
+function optionalPoints(s,name){
+ const options=Object.keys(socketOptions)
+ if(!options.length)return
+ const off=new Set(s.omittedSockets||[])
+ function include(names,on){
+  if(busy){render();return status('Wait for the preview first.')}
+  for(const k of names)on?off.delete(k):off.add(k)
+  s.omittedSockets=options.filter(k=>off.has(k))
+  if(!s.omittedSockets.length)delete s.omittedSockets
+  const keys=socketKeys(s),index=keys.indexOf(name)
+  selected=index<0?Math.min(selected,keys.length-1):index
+  checkpoint();render()
+ }
+ const box=document.createElement('fieldset');box.className='socketOptions'
+ const legend=document.createElement('legend');legend.textContent='Optional points'
+ box.append(legend)
+ label('Unchecked points are skipped during placement and left out of the PAK. Positions are kept in the project.',box)
+ const holders=options.filter(k=>k.startsWith('socHolder'))
+ if(holders.length){
+  const restore=holders.every(k=>off.has(k))
+  button(box,restore?'Restore all holders':'Omit all holders',()=>include(holders,restore))
+ }
+ const grid=document.createElement('div');box.append(grid)
+ for(const k of options){
+  const row=label(socketOptions[k],grid)
+  const check=document.createElement('input')
+  check.type='checkbox';check.checked=!off.has(k)
+  check.onchange=()=>include([k],check.checked)
+  row.prepend(check)
+ }
+ controls.append(box)
+ if(options.includes(name)){
+  const omit=button(controls,'Omit this point',()=>include([name],false))
+  controls.querySelector('.socketRow').after(omit)
+ }
+}
 function socketUI(s){
  const keys=socketKeys(s)
  selected=Math.max(0,Math.min(selected,keys.length-1))
@@ -53,6 +90,7 @@ function socketUI(s){
   button(controls,'Edit engine bay',openBay)
  }
  label('Auto-place estimates positions. Review the result or use Undo.')
+ optionalPoints(s,name)
  markers=keys.map((k,i)=>[s.sockets[k],null,i===selected])
  const driverView=name==='socDriver'
  seatCache=seatViews.get(driverView)

@@ -38,7 +38,54 @@ def test_hatch():
         assert s['sockets']['socTrunkDoor'][0]==-120
         assert max(v[0][0] for t in groups['DoorTrunk'][0] for v in t)<=0
 
+def active_sockets(files,label):
+    from Build_SIERRA import EXPORT_RECORD_SIZE,export_bytes,property_list,unpack
+    pkg=package(files,label)[1]
+    mesh=export_bytes(pkg,label)
+    array=property_list(pkg,mesh)[0]['Sockets']
+    # Only referenced exports are active. UE4 also reads a second, native list.
+    assert mesh.count(mesh[array.value:array.end],array.end)==1
+    names={start:name for name,start,_ in sockets(pkg)}
+    count=unpack('i',mesh,array.value)[0]
+    result=set()
+    for ref in unpack(f'{count}i',mesh,array.value+4):
+        record=pkg.export_offset+(ref-1)*EXPORT_RECORD_SIZE
+        result.add(names[unpack('q',pkg.header,record+36)[0]-len(pkg.header)])
+    assert len(result)==count
+    return result
+
+def test_optional_points(a,files):
+    a.tabs.select(1)
+    a.socket.set('socHolder2');a.socket_read()
+    a.omit_point.invoke()
+    assert 'socHolder2' not in a.socket['values'] and a.socket.get()=='socHolder3'
+    assert not a.optional_points['socHolder2'].get()
+    a.project_step(False)
+    assert 'socHolder2' in a.socket['values']
+    a.project_step(True)
+    assert 'socHolder2' not in a.socket['values']
+    a.holder_button.invoke()
+    assert set(a.settings()['omittedSockets'])==set(placement.HOLDERS)
+    a.positions['socHolder2']=[-75,11,82]
+    a.auto_place(True)
+    assert a.positions['socHolder2']==[-75,11,82]
+    a.include_points(['socSpoiler'],False)
+    a.holder_button.invoke()
+    assert a.settings()['omittedSockets']==['socSpoiler']
+    assert a.positions['socHolder2']==[-75,11,82]
+    a.include_points(placement.OPTIONAL,True)
+    assert 'omittedSockets' not in a.settings()
+    a.tabs.select(0);a.reset()
+
 def test_dispatch(files,lid):
+    stock=active_sockets(files,'SM_Car_Hamster_Body')
+    assert set(placement.OPTIONAL)<=stock
+    for omit in (['socHolder3'],list(placement.OPTIONAL)):
+        settings=dict(omittedSockets=omit+['socDriver','WheelFL','socEngine'],doorCount=2,
+                      sockets=dict(socBedbox=[-60,0,125]))
+        out=compile_car(files,'Hamster','VWTEST025',{'Bedbox':lid},settings)
+        assert active_sockets(out,'SM_Car_VWTEST025_Body')==(
+            stock.union({'socBedbox'})-set(omit)-{'socDoorLeft_Rear','socDoorRight_Rear'})
     for count in (0,2,4):
         for off in (['Hood'],['DoorTrunk'],['Hood','DoorTrunk']):
             for groups in ({},{'Bedbox':lid}):
@@ -61,6 +108,7 @@ def test_workspace(stock,model=None):
             a=Studio(root,files,stock.parent)
             root.update()
             test_dispatch(files,a.orig['DoorTrunk'])
+            test_optional_points(a,files)
             from standalone import tune
             from Handling import wheel_templates, property_list
             from mesh import export_bytes, unpack

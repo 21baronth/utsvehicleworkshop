@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.26.2   |   Windows   |   Experimental
 
 ## Wheel arches
 
@@ -44,6 +44,7 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Man
 Choose a vehicle base to fit a stock shell or keep your imported body. All bases use the Hamster runtime. After changing the frame, review the new Surface collision and any previous custom edits in Collision.
 Use Move to include or omit a hood or hatch. Refit hinge to open upward corrects an inverted trunk lid and previews the opening. Drop-down tailgate uses the bottom hinge.
 Use Previous and Next in Sockets to check each mount. Cabin points open the seat view. Auto-place estimates positions for one point or all enabled points.
+In Sockets, uncheck accessories under Optional points or choose Omit all holders. This removes their markers, skips them in guided and automatic placement and excludes their mounting points from the exported PAK. Your project keeps the positions for later. Restore individual points by checking them again. Geometry modeled into the body stays visible.
 Select Engine, Battery or Radiator in Edit engine bay. Use R to switch Move and Rotate. Arrows and Page Up/Down follow the axis hints. Shift multiplies the step by ten. Home reverts the selected part. Ctrl+Z and Ctrl+Y undo and redo inside the editor. Apply commits the edits.
 
 ## Version 0.24.0
@@ -53,6 +54,8 @@ In Sockets, select socFuelCap and choose the Hamster round cap or the Pickup hin
 
 ## Version 0.23.0 — Engine bay
 
+Use Refit bay after changing the body. With Adaptive bay, Inner fenders and Wheel housings enabled, the floor follows the underbody and wheel wells. Adaptive fitting can trim donor or custom bay faces. Disable Generated floor to keep only your model's existing floor and the other selected trim.
+
 In Edit engine bay, Adaptive bay adds inner fenders, wheel housings,
 a firewall, a radiator frame and a hood seal in all three modes. Use
 the tire radius, width and safety margin in cm to match the tires.
@@ -60,7 +63,7 @@ The steering and travel estimate uses the Hamster base and Tune settings.
 The clearance report covers visible preview components. Red points flag
 possible intersections with the body, hood, compartment and tire sweep.
 Review both views before applying. These are visual meshes, so check
-collision separately. Existing bays keep their geometry until edited.
+collision separately. Reopen older projects to review the updated adaptive fit before exporting.
 
 ## Version 0.22.0 — Cargo trim
 
@@ -276,7 +279,7 @@ Installed mods is for this PC. It layers the spawn and windshield edits over rec
 Clean game builds directly from stock and ignores all installed mods. Use it for an unmodified game. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
 
 IMPORT
-Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX reads baked mesh geometry and common polygon UV arrays, ignoring scene hierarchy and material assignments. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.
+Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX uses the UV set linked to layer 0. Without that link, it prefers set 0, then the first available UV set. Keep paint on the primary layer and lightmaps on a secondary layer. Reopen older FBX projects and rebuild the PAK to update their mapping. FBX material assignments are ignored. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.
 For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, reverse or brake where supported. Use lighting materials only on the body. A single external PNG or JPEG can be shared by all UV-mapped imported parts. Embedded textures and MTL files are ignored. The preview approximates texture colors per triangle. The export encodes the UV texture as a separate DXT1 atlas with mipmaps. Windshield retains the template material. Preview axes, panel offsets and markers are alignment aids, not a game physics simulation.
 
 VERIFICATION

@@ -51,7 +51,7 @@ def lining(t):
     x,y,z=xyz(t['center'])
     a,b,h=xyz(t['size'])
     if min(a,b,h)<4:raise ValueError('Use a trunk length, width and height of at least 4 cm.')
-    result=[((x,y,z-.75),(a,b,1.5))]
+    result=[] if t.get('omitFloor') else [((x,y,z-.75),(a,b,1.5))]
     if not t.get('floorOnly'):
         for sign in (-1,1):
             result.append(((x,y+sign*(b/2-.75),z+h/2),(a,1.5,h)))

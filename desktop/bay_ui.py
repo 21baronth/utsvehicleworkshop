@@ -78,7 +78,7 @@ class BayEditor:
         self.show=[check(tools,n,True) for n in bay.NAMES]
         switches=row(left)
         self.features={k:check(switches,title,self.edit.get(k,True)) for k,title in (
-            ('adaptive','Adaptive bay'),('fenders','Inner fenders'),('wells','Wheel housings'),
+            ('adaptive','Adaptive bay'),('bayFloor','Generated floor'),('fenders','Inner fenders'),('wells','Wheel housings'),
             ('supports','Firewall + support'),('hoodSeal','Hood seal'))}
         dims=row(left)
         ttk.Label(dims,text='Tire radius / width / clearance (cm)').pack(side='left')

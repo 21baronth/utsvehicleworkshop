@@ -28,6 +28,7 @@ function openBay(){
  <label id="bayFill"><input id="bayLining" type="checkbox">Fill gaps with generated lining</label>
  <label id="bayCut"><input id="bayTrim" type="checkbox">Trim donor around mounts</label>
  <label><input id="adaptive" type="checkbox">Adaptive bay</label>
+ <label><input id="bayFloor" type="checkbox">Generated floor</label>
  <label><input id="fenders" type="checkbox">Fit inner fenders to body</label>
  <label><input id="wells" type="checkbox">Steering and suspension housings</label>
  <label><input id="supports" type="checkbox">Firewall and radiator support</label>
@@ -63,7 +64,7 @@ function openBay(){
   Object.assign(edit,prev.edit);draft.mounts=prev.mounts;draft.selected=prev.selected
   $('#bayMode').value=edit.mode;$('#bayDonor').value=edit.donor;$('#bayAxis').selectedIndex=edit.axis||0
   for(const [id,k] of [['bayLining','lining'],['bayFlip','flip'],['bayTrim','trim']])$('#'+id).checked=!!edit[k]
-  for(const k of ['adaptive','fenders','wells','supports','hoodSeal'])$('#'+k).checked=edit[k]!==false
+  for(const k of ['adaptive','bayFloor','fenders','wells','supports','hoodSeal'])$('#'+k).checked=edit[k]!==false
   $('#bayFile').value='';menus();pose();replaying=true;request()
  }
  function revert(){
@@ -148,7 +149,7 @@ function openBay(){
   for(const [id,k] of [['bayLining','lining'],['bayFlip','flip'],['bayTrim','trim']]){
    const el=$('#'+id);el.checked=!!edit[k];el.onchange=()=>{edit[k]=el.checked;request()}
   }
-  for(const key of ['adaptive','fenders','wells','supports','hoodSeal']){
+  for(const key of ['adaptive','bayFloor','fenders','wells','supports','hoodSeal']){
    const input=$('#'+key)
    input.checked=edit[key]!==false
    input.onchange=()=>{edit[key]=input.checked;request()}

@@ -1,5 +1,5 @@
 """Fit stationary bay trim to the hood, body, front axle and steering sweep."""
-from math import sin,cos,radians,sqrt
+from math import sin,cos,radians,sqrt,hypot,atan2
 from cargo_trim import strip
 from panels import sample
 from interior import solid,xyz
@@ -41,6 +41,22 @@ def reach(wheel,x,z):
         if lo<=hi:best=max(best,abs(lo),abs(hi))
     return best
 
+def fit_floor(edit,body):
+    """Inset the lower shell above the underbody. Ignore wheels, hood and gaps."""
+    if not edit.get('adaptive') or not edit.get('fenders',True):return edit
+    x,y,z=edit['center'];a,b,h=edit['size']
+    xs=[x+a*(i/24-.5) for i in range(25)]
+    ys=[y+b*j/16 for j in range(-4,5)]
+    bottom={}
+    sample(body,'Hood',xs,ys,bottom)
+    # Require broad support near the requested base. The lowest point of the
+    # entire vehicle may instead be an axle stub, rear bumper or exhaust.
+    support=sorted(v for v in bottom.values() if z-h*.4<=v<=z+h*.35)
+    if len(support)<len(xs)*len(ys)//3:return edit
+    level=round(support[int(.95*len(support))]+1.5,2)
+    if level<=z or z+h-level<6:return edit
+    return dict(edit,center=[x,y,level],size=[a,b,round(z+h-level,2)])
+
 def sections(files,edit,body,hood,s):
     from engine_bay import lower
     x,y,z=edit['center'];a,b,h=edit['size']
@@ -55,7 +71,7 @@ def sections(files,edit,body,hood,s):
         return min(z+h,v-1.5) if v>z+h*.65 else z+h
     result={}
     for side,part in ((-1,'DoorFrontLeft'),(1,'DoorFrontRight')):
-        levels=[z+h*i/8 for i in range(9)]
+        levels=[z+h*i/32 for i in range(33)]
         contour=sample(body,part,xs,levels)
         rows=[]
         for i,u in enumerate(xs):
@@ -70,12 +86,15 @@ def sections(files,edit,body,hood,s):
             for j in range(9):
                 v=z+(top-z)*j/8
                 width=b/2
-                edge=contour.get((i,j),0)-side*y
-                if edit.get('fenders',True) and edge>b*.3:
-                    # Blend the upper fender out toward the actual body. Keep
-                    # its lower edge at the requested floor width.
-                    width=min(edge-2,width+min(b*.045,max(0,edge-width-2)*.25)*(j/8)**2)
-                    if i in (0,len(xs)-1):width=min(width,b/2)
+                if edit.get('fenders',True):
+                    # Cover the entire neighboring quad. At a wheel lip, one
+                    # vertex on the outer skin would span the recessed wall.
+                    k=round(32*(v-z)/h)
+                    edge=min((d for ii in range(i-1,i+2) for jj in range(k-4,k+5)
+                              if (d:=contour.get((ii,jj),side*y)-side*y)>b*.15),default=None)
+                    if edge is not None:
+                        width=min(edge-2,width+min(b*.045,max(0,edge-width-2)*.25)*(j/8)**2)
+                        if i in (0,len(xs)-1):width=min(width,b/2)
                 if edit.get('wells',True):
                     extent=reach(wheel,u,v)
                     if extent:width=min(width,track+side*(wy-y)-extent)
@@ -84,10 +103,56 @@ def sections(files,edit,body,hood,s):
         result[side]=rows
     return result
 
-def trim(files,edit,body,hood,s):
+def trim_shell(faces,files,edit,s,sides):
+    """Cut donor and OBJ faces at the floor and wheel wells, including long spans."""
+    from fitting import split,fan
+    from workshop import unit
+    _,y,z=edit['center']
+    wx,wy,wz,track,radius,half,angle,travel=sweep(files,s,edit)
+    length=hypot(radius,half)
+    turn=min(radians(angle),atan2(radius,half))
+    width=radius*sin(turn)+half*cos(turn)
+    cuts=[]
+    for side,rows in sides.items():
+        if not edit.get('wells',True):continue
+        # Preserve space for an existing inset wheel-well wall even if the
+        # steering envelope alone would allow the liner to protrude.
+        top=wz+travel+radius
+        edge=track+side*(wy-y)-width
+        for row in rows:
+            for u,v,w in row:
+                if abs(u-wx)<=length and w<=top:edge=min(edge,side*(v-y))
+        cuts.append((side,max(.1,edge),top))
+    for face in faces:
+        poly,_=split(list(face),lambda p:p[2]-z)
+        if len(poly)<3:continue
+        pieces=[poly]
+        for side,edge,top in cuts:
+            kept=[]
+            for poly in pieces:
+                planes=(lambda p:side*(p[1]-y)-edge,lambda p:top-p[2],
+                        lambda p:length+p[0]-wx,lambda p:length+wx-p[0])
+                if any(all(plane(v[0])<=0 for v in poly) for plane in planes):
+                    kept.append(poly)
+                    continue
+                for plane in planes:
+                    poly,outside=split(poly,plane)
+                    if len(outside)>=3:kept.append(outside)
+                    if len(poly)<3:break
+            pieces=kept
+        for poly in pieces:
+            for tri in fan(poly):
+                yield tuple((p,unit(n),uv) for p,n,uv in tri)
+
+def trim(files,edit,body,hood,s,sides=None):
     from engine_bay import extent,lower
     x,y,z=edit['center'];a,b,h=edit['size']
-    sides=sections(files,edit,body,hood,s)
+    sides=sides or sections(files,edit,body,hood,s)
+    if edit.get('bayFloor',True) and (edit['mode']=='Generated' or edit.get('lining')):
+        # Use the actual wall feet, not a full-width slab through both arches.
+        for i in range(32):
+            yield from strip(sides[-1][i][0],sides[-1][i+1][0],
+                             sides[1][i+1][0],sides[1][i][0])
     if edit.get('fenders',True) or edit.get('wells',True):
         for rows in sides.values():
             for p,q in zip(rows,rows[1:]):
@@ -104,7 +169,8 @@ def trim(files,edit,body,hood,s):
                         p,q=row[j:j+2]
                         def post(v):return (v[0],v[1]+sign*min(5,b*.09),v[2])
                         yield from strip(p,post(p),post(q),q)
-        yield from solid((x+a/2-1,y,z+1),(2,b*.72,2))
+        left,right=sides[-1][-1][0][1],sides[1][-1][0][1]
+        yield from solid((x+a/2-1,(left+right)/2,z+1),(2,(right-left)*.72,2))
     if not edit.get('hoodSeal',True):return
     # Project the inner perimeter outward to the last supported point under
     # the hood. Overlap the fixed body skin but stay below the moving lid.

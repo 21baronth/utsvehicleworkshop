@@ -201,4 +201,6 @@ def run(state,build=False):
   auto=generate(groups,s.get('autoCollision','Stock'),s['sockets'],s.get('fit'),files)
   custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
   for key in custom:auto.pop(key,None)
- return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR),custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))
+ return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR,include_omitted=True),
+  optionalSockets={k:placement.GUIDE[k][0] for k in placement.OPTIONAL if k in s['sockets']},
+  custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=cabin_layout(groups,s),motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

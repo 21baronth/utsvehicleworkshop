@@ -17,7 +17,9 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-[Download version 0.26.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.1) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
+For a textured model, use **Parts → Add UV texture** and choose a shared PNG or JPEG. Binary FBX uses the UV set linked to layer 0, falling back to UV set 0 or the first available set if the link is missing. Put the paint layout on the primary layer and keep lightmaps on a secondary layer. In Blender, export a GLB or binary FBX before importing. Reopen older FBX projects and rebuild the PAK to update their mapping.
+
+[Download version 0.26.2](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.26.2) for the Windows editor or the self-hosted web edition. The 61-page product manual covers both editions. The 80-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks.
 
 For wheel fitting, see [the controls and troubleshooting steps on manual pages 56-60](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.26.0.pdf#page=56) or [the Sierra walkthrough on guide pages 73-80](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=73). If you previously shifted the body to center the wheels, [compare the two projects on page 74](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.26.0.pdf#page=74) before changing offsets.
 
@@ -33,7 +35,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 | Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |
-| Sockets | Place attachments one at a time with Previous and Next. Cabin points use the seat view. Auto-place estimates one point or all enabled points. |
+| Sockets | Place attachments one at a time with Previous and Next. Cabin points use the seat view. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
 | Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
 | Tune | Adjust drivetrain, suspension, steering, braking, torque and mass. |
 
@@ -55,7 +57,9 @@ If detection fails, check the body orientation and separate the tires in Object 
 
 **Fit the moving parts.** Assign a door and its window to the same role in Object Manager. Use Fit when a panel shares continuous geometry with the body. If a trunk lid swings into the cargo space, use **Move → Refit hinge to open upward**. Choose **Drop-down tailgate** for a bottom hinge. Clear **Include hatch / tailgate** to omit the moving part.
 
-**Check attachments and collision.** Review socket estimates and engine clearance. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
+**Fit the engine bay.** Open **Edit engine bay** and use **Refit bay** after changing the body. Leave **Adaptive bay**, **Fit inner fenders to body** and **Steering and suspension housings** enabled to keep the lining inside the existing wheel wells. This also trims stock donor and custom bay geometry around the front tires. Clear **Generated floor** if your model already has a floor. Review the mounts and hood clearance before applying.
+
+**Check attachments and collision.** Review socket estimates and engine clearance. Omitted mounts disappear from the placement steps, markers and exported PAK. Their positions stay in the project, so you can restore them later. This leaves any geometry already modeled into the body intact. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
 
 **Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. For Installed mods, include active patches in load order. Independently built vehicles can override the same game assets.
 

@@ -32,8 +32,17 @@ GUIDE={
  'socSpoiler':('Spoiler','Check the rear deck height and hatch clearance.'),
  **{'socHolder'+('' if i==1 else str(i)):('Cargo holder '+str(i),'Place in a free cargo position. Check clearance with the hatch open.') for i in range(1,5)}}
 
-def steps(s,anchors):
+# Only accessory mounts can be omitted here. Functional sockets stay under
+# their own controls (e.g. door count, panel selection and the bedbox lid).
+HOLDERS=('socHolder','socHolder2','socHolder3','socHolder4')
+OPTIONAL=(*HOLDERS,'socRoofSlot1','socSpoiler','socOrnament','socCarLabel','socBumperFront')
+
+def omitted_sockets(s):
+    return set(OPTIONAL).intersection(s.get('omittedSockets',[]))
+
+def steps(s,anchors,include_omitted=False):
     off={anchors[k] for k in inactive_doors(s)}
+    if not include_omitted:off.update(omitted_sockets(s))
     result=[]
     for name in dict.fromkeys([*GUIDE,*s['sockets']]):
         if name in off or name not in s['sockets']:continue
