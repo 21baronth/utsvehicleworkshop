@@ -184,7 +184,10 @@ you fit again.
 
 ## Version 0.25.0
 Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.25.0.pdf
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.28.0.pdf?rev=3a16006e47a7
+
+Illustrated Sierra guide (PDF)
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.28.0.pdf?rev=10a5d1c80385
 
 Choose a vehicle base to fit a stock shell or keep your imported body. All bases use the Hamster runtime. After changing the frame, review the new Surface collision and any previous custom edits in Collision.
 Use Move to include or omit a hood or hatch. Refit hinge to open upward corrects an inverted trunk lid and previews the opening. Drop-down tailgate uses the bottom hinge.
