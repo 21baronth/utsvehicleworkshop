@@ -11,10 +11,10 @@ on the Workshop site. To use it offline, save the two PDFs in the docs
 folder beside the covers, keeping the original filenames.
 
 Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.28.1.pdf?rev=22276c0df482
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.29.0.pdf?rev=91df64ee508c
 
 Illustrated Sierra guide (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.28.1.pdf?rev=517696c85563
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.29.0.pdf?rev=9f38e4a40265
 
 ## Check the cabin before placing sockets
 
@@ -37,8 +37,9 @@ pose and access zones before exporting. Use Holder Manager to set up to
 current layout. Use Straighten all to level existing mounts without moving
 them. Check panel travel and clearance with the holders in place.
 
-The included book links are for the 0.28.1 editions. For the 0.29.0 tools,
-see https://github.com/21baronth/utsvehicleworkshop/tree/v0.29.0#workspace
+See manual pages 109-118 and Sierra guide pages 139-149 for Game preview,
+Holder Manager, fit inspection and clearance fixes. Use a separate copy of
+the build record on guide page 150 to log test results.
 
 ## Tune a vehicle
 
