@@ -1,5 +1,7 @@
 # Baron's Vehicle Workshop - Under the Sand Edition
 
+> Unofficial community project by 21baronth. Read [IndieMax’s Modding Policy](https://steamcommunity.com/sharedfiles/filedetails/?id=3857664895) and the [project guidelines](MODDING_POLICY.md) before use or distribution.
+
 [**Baron's Mod Hub**](https://21baronth.github.io/utsmods/) · Browse all UNDER the SAND mods and tools
 
 A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
