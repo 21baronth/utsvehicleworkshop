@@ -556,8 +556,8 @@ canvas.onpointerdown=e=>{
  }else if(i>=0&&tab===2)pick(i)
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{
- if(movingAxis){movingAxis=null;render();if(tab===1)finishSocket();else run();return}
- moveStart=null;corner=null;drag=null;if(placement){placement=null;render();if(tab===1)finishSocket();else run()}}
+ if(movingAxis){movingAxis=null;if(tab===1)finishSocket();else{render();run()}return}
+ moveStart=null;corner=null;drag=null;if(placement){placement=null;if(tab===1)finishSocket();else{render();run()}}}
 canvas.onpointermove=e=>{
  if(movingAxis)return moveAxis(e)
  if(trace&&corner!=null&&corner>=0){const q=outlinePoint(e)

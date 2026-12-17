@@ -16,6 +16,7 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
     pixels=bytearray(width*height*4)
     colors=memoryview(pixels).cast('I')
     depth=[math.inf]*(width*height)
+    glass=None
     ceil=math.ceil
     projected={}
     palette={}
@@ -32,6 +33,8 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
         # Shared mesh vertices project once per camera position.
         p,q,r=face
         p,q,r=vertex(p),vertex(q),vertex(r)
+        pane=slot=='preview-glass'
+        if pane and glass is None:glass=[math.inf]*(width*height)
         texture=isinstance(slot,Textured)
         if texture:
             (p,uv0),(q,uv1),(r,uv2)=sorted(zip((p,q,r),slot.uv),key=lambda pair:pair[0][1])
@@ -48,6 +51,7 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
         dx=((w-z)*(b-y)-(v-y)*(c-z))/det
         dy=((u-x)*(c-z)-(w-z)*(a-x))/det
         light=.65+.34*abs((.25*dx+.91*dy-.3*step)/(math.sqrt(dx*dx+dy*dy+step*step)))
+        if pane:slot='#83b9ca'
         rgb=palette.get(slot)
         if rgb is None:
             palette[slot]=rgb=bytes.fromhex((slot if isinstance(slot,str) else PALETTE[slot])[1:])
@@ -73,6 +77,11 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
                 if first>=last:continue
                 value=z+dx*(first-x)+dy*(row-y)
                 offset=row*width
+                if pane:
+                    for index in range(offset+first,offset+last):
+                        if value<glass[index]:glass[index]=value
+                        value+=dx
+                    continue
                 if texture:
                     tu=u0+ux*(first-x)+uy*(row-y);tv=v0+vx*(first-x)+vy*(row-y)
                     for index in range(offset+first,offset+last):
@@ -87,6 +96,15 @@ def render_pixels(scene,project,width,height,guide_count=0,step=1):
                         colors[index]=color
                         depth[index]=value
                     value+=dx
+    if glass is not None:
+        # Resolve the nearest window once against the completed opaque depth buffer.
+        for i,z in enumerate(glass):
+            if z>=depth[i]:continue
+            j=i*4
+            if pixels[j+3]:
+                for offset,channel in enumerate((131,185,202)):
+                    pixels[j+offset]=round(pixels[j+offset]*.72+channel*.28)
+            else:colors[i]=0x5ecab983
     return pixels
 
 def png(pixels,width,height):

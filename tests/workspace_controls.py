@@ -42,9 +42,11 @@ def active_sockets(files,label):
     from Build_SIERRA import EXPORT_RECORD_SIZE,export_bytes,property_list,unpack
     pkg=package(files,label)[1]
     mesh=export_bytes(pkg,label)
-    array=property_list(pkg,mesh)[0]['Sockets']
-    # Only referenced exports are active. UE4 also reads a second, native list.
-    assert mesh.count(mesh[array.value:array.end],array.end)==1
+    props,end=property_list(pkg,mesh)
+    array=props['Sockets']
+    # Empty lists have many byte matches. Check the native array at its
+    # actual offset for these cooked meshes, including count zero.
+    assert mesh[end+42:end+42+array.end-array.value]==mesh[array.value:array.end]
     names={start:name for name,start,_ in sockets(pkg)}
     count=unpack('i',mesh,array.value)[0]
     result=set()
@@ -75,23 +77,73 @@ def test_optional_points(a,files):
     assert a.positions['socHolder2']==[-75,11,82]
     a.include_points(placement.OPTIONAL,True)
     assert 'omittedSockets' not in a.settings()
+    a.socket.set('socShovel');a.socket_read()
+    assert a.shovel_toggle.instate(['!disabled']) and a.rot.instate(['!disabled'])
+    a.set(a.loc,'-215 -64 110');a.set(a.rot,'90 4 85');a.socket_apply()
+    a.shovel_toggle.invoke()
+    assert 'socShovel' not in a.socket['values']
+    a.shovel_toggle.invoke()
+    assert a.positions['socShovel']==[-215,-64,110] and a.rotations['socShovel']==[90,4,85]
+    a.socket.set('socShovel');a.socket_read()
+    a.auto_place(False)
+    assert a.positions['socShovel']!=[-215,-64,110]
+    a.project_step(False)
+    assert a.positions['socShovel']==[-215,-64,110]
     a.tabs.select(0);a.reset()
+
+def test_shovel(files,lid):
+    from math import isclose
+    from shovel import sync
+    s={'sockets':{'socTrunkDoor':[-205,0,110]}}
+    sync(files,{},s)
+    assert s['sockets']['socShovel'][0]<-205
+    s['sockets']['socShovel']=[-215,-64,110]
+    s['rotations']['socShovel']=[90,4,85]
+    s['sockets']['socTrunkDoor'][0]-=15
+    sync(files,{},s)
+    assert s['sockets']['socShovel']==[-230,-64,110]
+    omitted=deepcopy(s)
+    omitted['omittedSockets']=['socShovel']
+    omitted['sockets']['socTrunkDoor'][0]+=20
+    sync(files,{},omitted)
+    assert omitted['sockets']['socShovel']==s['sockets']['socShovel']
+    flat={'sockets':{'socTrunkDoor':[0,0,0]}}
+    deck={0:[tuple((p,(0,0,1),(0,0)) for p in ((-90,-80,3),(-90,80,3),(0,80,3)))]}
+    sync(files,{'DoorTrunk':deck},flat)
+    assert flat['sockets']['socShovel'][2]>3 and flat['rotations']['socShovel']==[0,0,90]
+    for mode in (False,True):
+        s['dropGate']=mode
+        out=compile_car(files,'Hamster','VWTEST028',{'DoorTrunk':lid},s)
+        p=package(out,'SM_Car_VWTEST028_DoorTrunk')[1]
+        data,=[data for key,_,data in sockets(p) if key=='socShovel']
+        assert read_vector(p,data,'RelativeLocation')==(-10,-64,0)
+        assert read_vector(p,data,'RelativeRotation','Rotator')==(90,4,85)
+        assert all(isclose(v,.9,abs_tol=1e-5) for v in read_vector(p,data,'RelativeScale'))
+        assert not any('Shovel' in path for path in out)
+
 
 def test_dispatch(files,lid):
     stock=active_sockets(files,'SM_Car_Hamster_Body')
-    assert set(placement.OPTIONAL)<=stock
+    assert set(placement.BODY_OPTIONAL)<=stock
+    panel=active_sockets(files,'SM_Car_Hamster_DoorTrunk')
+    assert 'socShovel' in panel and 'socShovel' not in stock
     for omit in (['socHolder3'],list(placement.OPTIONAL)):
         settings=dict(omittedSockets=omit+['socDriver','WheelFL','socEngine'],doorCount=2,
                       sockets=dict(socBedbox=[-60,0,125]))
         out=compile_car(files,'Hamster','VWTEST025',{'Bedbox':lid},settings)
         assert active_sockets(out,'SM_Car_VWTEST025_Body')==(
             stock.union({'socBedbox'})-set(omit)-{'socDoorLeft_Rear','socDoorRight_Rear'})
+        remaining=panel-set(omit).intersection({'socShovel'})
+        if set(placement.HOLDERS)<=set(omit):remaining-=set(placement.HOLDERS)
+        assert active_sockets(out,'SM_Car_VWTEST025_DoorTrunk')==remaining
+        assert active_sockets(out,'SM_Car_VWTEST025_Bedbox')==panel-{'socShovel'}-set(placement.HOLDERS)
     for count in (0,2,4):
         for off in (['Hood'],['DoorTrunk'],['Hood','DoorTrunk']):
             for groups in ({},{'Bedbox':lid}):
                 s=dict(sockets=dict(socBedbox=[-60,0,125]),disabledPanels=off,doorCount=count)
                 out=compile_car(files,'Hamster','VWTEST025',groups,s)
                 assert package(out,'CAR_VWTEST025')[1]
+                assert ('socShovel' in active_sockets(out,'SM_Car_VWTEST025_DoorTrunk'))==('DoorTrunk' not in off)
 
 class HiddenDialog(tk.Toplevel):
     def __init__(self,*args,**kwargs):
@@ -107,6 +159,7 @@ def test_workspace(stock,model=None):
         try:
             a=Studio(root,files,stock.parent)
             root.update()
+            test_shovel(files,a.orig['DoorTrunk'])
             test_dispatch(files,a.orig['DoorTrunk'])
             test_optional_points(a,files)
             from standalone import tune
@@ -225,6 +278,7 @@ def test_workspace(stock,model=None):
             a.enabled_panels['DoorTrunk'].set(False);a.panel_enabled('DoorTrunk')
             assert 'DoorTrunk' not in a.groups and 'DoorTrunk' not in a.ranges
             assert ANCHOR['DoorTrunk'] not in a.socket['values']
+            assert 'socShovel' not in a.socket['values'] and a.shovel_toggle.instate(['disabled'])
             a.project_step(False)
             assert 'DoorTrunk' in a.ranges
             a.project_step(True)

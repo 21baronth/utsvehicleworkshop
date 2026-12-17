@@ -480,13 +480,16 @@ def corner_seals(joins,opening):
             yield from strip(a,b,v,u)
             yield from strip(a,b,(b[0],b[1],b[2]+3),(a[0],a[1],a[2]+3))
 
-def returns(body,groups,settings,plan=None):
+def returns(body,groups,settings,plan=None,backings=None):
     """Find open jambs next to a traced panel. Leave unrelated holes alone."""
     seal=settings.get('sealCuts',True)
     inside=settings.get('innerFaces',True)
     if not (seal or inside):return
     edges=None
     seen=set()
+    # Back faces share the original paint or atlas, including its UVs.
+    # A coincident triangle assigned to gray trim can win the depth test.
+    slots={id(face):slot for slot,faces in body.items() for face in faces} if backings is not None else {}
     for part,item in settings.get('fit',{}).items():
         if 'outline' not in item or part not in groups:continue
         pivot=item.get('mountPivot',item['pivot'])
@@ -510,7 +513,16 @@ def returns(body,groups,settings,plan=None):
             points=[p for bucket in bins.values() for p in bucket]
             span=[max(c)-min(c) for c in zip(*points)]
             if span and span[0]>span[2]:axis,sign=2,1
+        # A straight downward return can lie on the outside of a vertical
+        # fender or grille. Tuck its lower edge toward the hood opening.
+        hood_center=None
+        if part=='Hood' and axis==2 and bins:
+            hood_center=[(min(c)+max(c))/2 for c in zip(*(p for ps in bins.values() for p in ps))]
         def inset(p,down=False):
+            if hood_center:
+                dx,dy=hood_center[0]-p[0],hood_center[1]-p[1]
+                k=1.5/max(3,sqrt(dx*dx+dy*dy))
+                return p[0]+dx*k,p[1]+dy*k,p[2]-3
             if down:return (p[0],p[1],p[2]-3)
             return tuple(x-(3*sign if i==axis else 0) for i,x in enumerate(p))
         trunk=settings.get('interior',{}).get('trunk')
@@ -550,11 +562,20 @@ def returns(body,groups,settings,plan=None):
                     # Continue it to the floor even if the lid leans inward.
                     bridge=sill_return(a,b,plan,trunk) if part=='DoorTrunk' and trunk else None
                     u,v=inset(a,bridge),inset(b,bridge)
-                    yield from strip(a,b,v,u)
+                    rim=strip(a,b,v,u)
+                    if hood_center and backings is not None:
+                        # Extend each painted edge's UVs down the return. A
+                        # uniform gray band shows through even a narrow seam.
+                        uv={key(p):tex for p,_,tex in face}
+                        uv[u],uv[v]=uv[a],uv[b]
+                        for triangle in rim:
+                            backings[slots[id(face)]].append(tuple((p,n,uv[p]) for p,n,_ in triangle))
+                    else:yield from rim
                     if bridge:
                         yield from strip(u,v,*bridge)
                         joins.extend(((u,bridge[1]),(v,bridge[0])))
             if inside and single and id(face) not in seen:
                 seen.add(id(face))
-                yield reverse(face)
+                if backings is None:yield reverse(face)
+                else:backings[slots[id(face)]].append(reverse(face))
         if joins:yield from corner_seals(joins,plan['opening'])

@@ -74,7 +74,7 @@ def add_imports(package, imports, graph_name=None):
     return refs
 
 
-def clone_owned_exports(package, owner, clones, new_refs):
+def clone_owned_exports(package, owner, clones, new_refs, templates=None):
     """Append owned exports and preload them before their owning export serializes."""
     def label_parts(label):
         return label if isinstance(label, tuple) else (label, 0)
@@ -100,9 +100,15 @@ def clone_owned_exports(package, owner, clones, new_refs):
     ref_map = {ref: export_count+i for i, (ref, _, _) in enumerate(clones, 1)}
     new_records, payloads = [], bytearray()
     for ref, label, payload in clones:
-        record = records[ref-1].copy()
-        begin, *counts = unpack("5i", record, 84)
-        refs = unpack(f"{sum(counts)}i", header, preload_at+4*begin)
+        if templates and ref in templates:
+            # A new component type (e.g. the first socket on a door) has
+            # no local export to clone. Its import IDs belong to this package.
+            template, refs = templates[ref]
+            record = bytearray(template)
+        else:
+            record = records[ref-1].copy()
+            begin, *counts = unpack("5i", record, 84)
+            refs = unpack(f"{sum(counts)}i", header, preload_at+4*begin)
         struct.pack_into("<i", record, 84, preload_count+len(extra_preloads)//4)
         extra_preloads.extend(pack(f"{len(refs)}i", *(ref_map.get(value, value) for value in refs)))
         outer = unpack("i", record, 12)[0]

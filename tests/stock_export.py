@@ -1,6 +1,6 @@
 """Run with python tests/stock_export.py <path to original WindowsNoEditor.pak>."""
 from pathlib import Path
-import sys, tempfile, zipfile, json
+import sys, tempfile, zipfile, json, re
 from unittest.mock import patch
 
 def test_export(stock, folder):
@@ -90,7 +90,11 @@ f 3/1 2/2 4/3
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        with zipfile.ZipFile(Path(__file__).resolve().parents[1]/'dist/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.20.0.zip') as archive:
+        dist = Path(__file__).resolve().parents[1]/'dist'
+        worker = (dist/'worker.js').read_text(encoding='utf-8')
+        bundle = re.search(r'Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-[0-9.]+(?:-preview)?\.zip', worker)
+        assert bundle, 'Missing worker bundle'
+        with zipfile.ZipFile(dist/bundle.group()) as archive:
             assert archive.testzip() is None
             assert not any(n.endswith('.pak') for n in archive.namelist())
             archive.extractall(folder)

@@ -52,6 +52,9 @@ def notch_band(part,spec):
     if not points:return
     from panels import projection,cut_plane
     axes=projection(cut_plane(part,spec))[:2]
+    # Surface picks also carry signed depth. The notch test uses only the
+    # two cut-plane coordinates, even in a mixed legacy and 3D outline.
+    points=[p[:2] for p in points]
     winding=sum(x*v-y*u for (x,y),(u,v) in zip(points,points[1:]+points[:1]))
     best=4
     band=None
@@ -148,7 +151,6 @@ def generate(groups,level,sockets=None,fit=None,assets=None):
             doors['Left' if k.endswith('Left') else 'Right'].append(
                 [(a+off,b+off) for (a,b),off in zip(spans,sockets[hinge])])
     def fitted(k,v):
-        band=notch_band(k,(fit or {}).get(k,{}))
         if level=='Surface':
             from cw.surface import surface_boxes as shell
             # Surface fitting depends only on ordered local positions and the box budget.
@@ -163,6 +165,7 @@ def generate(groups,level,sockets=None,fit=None,assets=None):
             result=shell(faces,budget,spacing,thickness)[0]
             cache[k]=(key,deepcopy(result))
             return result
+        band=notch_band(k,(fit or {}).get(k,{}))
         if level=='Sloped' and k!='Body' and not band and not (fit or {}).get(k,{}).get('outline'):
             from cw.angled import panel_box
             box=panel_box([[pt[0] for pt in tri] for tris in v.values() for tri in tris])

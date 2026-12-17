@@ -526,7 +526,9 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         wb=(x[2]+x[3]-x[0]-x[1])/2
         track=(y[1]+y[3]-y[0]-y[2])/2
         stock=files.layouts['Hamster']
-        scale=[(stock['wheelbase']+s.get('Wheelbase',0))/wb,(stock['track']+s.get('Track',0))/track,1]
+        # Legacy aligned imports used socket spacing to size the body itself.
+        scale=[(stock.get('socketBase',stock['wheelbase'])+s.get('Wheelbase',0))/wb,
+               (stock.get('socketTrack',stock['track'])+s.get('Track',0))/track,1]
         origin=[stock['center'][0]+s.get('AxleShift',0),stock['center'][1],stock['center'][2]+s.get('Height',0)]
         shift=[a-sum(b)*c/4 for a,b,c in zip(origin,(x,y,z),scale)]
         groups['Body']=transform(groups['Body'],scale,[0]*3,shift,rotate)
@@ -584,9 +586,24 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         if item or factor!=[1,1,1]:
             scale=[a*b/100 for a,b in zip(item.get('size',[100]*3),[1]*3 if auto or 'outline' in item else factor)]
             groups[part]=transform(groups[part] if part in groups else orig[part],scale,item.get('angles',[0]*3),item.get('shift',[0]*3),rotate)
+            if auto and item.get('trimOffsets'):
+                from clearance_fit import trim_offsets
+                groups[part]=trim_offsets(groups[part],item['trimOffsets'])
     if separated and 'Windshield' in separated and 'Windshield' not in groups:
+        from mount_fit import front_glass
         pivot=s['sockets'][anchors['Windshield']]
-        glass=transform(separated['Windshield'],[1]*3 if s.get('align') else factor,[0]*3,[-x for x in pivot],rotate)
+        pane=transform(separated['Windshield'],[1]*3 if s.get('align') else factor,[0]*3,[0]*3,rotate)
+        front,fixed=front_glass(pane[0],groups.get('Body'))
+        if fixed:
+            # Fixed panes must not detach or shatter with the removable front glass.
+            body=groups['Body']
+            groups['Body']={**body,1:[*body.get(1,()),*fixed]}
+            box=bounds(v[0] for t in front for v in t)
+            # Rebase the old all-windows pivot. Preserve adjustments near the actual pane.
+            if any(x<a-10 or x>b+10 for x,(a,b) in zip(pivot,box)):
+                pivot=[(a+b)/2 for a,b in box]
+                s['sockets'][anchors['Windshield']]=pivot
+        glass=transform({0:front},[1]*3,[0]*3,[-x for x in pivot],rotate)
         (_, _),(left,right),(bottom,top)=bounds(v[0] for t in glass[0] for v in t)
         (u0,u1),(v0,v1)=bounds(v[2] for t in orig['Windshield'][0] for v in t)
         def project(v):

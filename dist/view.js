@@ -76,7 +76,7 @@ function reference(){
 const surface=document.createElement('canvas'),surfaceCtx=surface.getContext('2d')
 let depth,frame,lastSurface
 let viewportMaps={}
-function triangle(a,b,c,color,scale,uv,light,diffuseAtlas){
+function triangle(a,b,c,color,scale,uv,light,diffuseAtlas,pane){
  const width=surface.width,height=surface.height
  const x=a[0]*scale,y=a[1]*scale
  const bx=b[0]*scale-x,by=b[1]*scale-y,cx=c[0]*scale-x,cy=c[1]*scale-y
@@ -108,6 +108,7 @@ function triangle(a,b,c,color,scale,uv,light,diffuseAtlas){
    if(u< -1e-8||v< -1e-8||u+v>1.00000001)continue
    const z=a[2]+u*dz+v*ez
    if(z>depth[index])continue
+   if(pane){if(z<pane[index])pane[index]=z;continue}
    depth[index]=z
    const i=index*4
    if(uv&&diffuseAtlas){
@@ -127,6 +128,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  // A marker or control overlay can change without changing the projected vehicle.
  const geometry=source||highlight||scene
  const key=[geometry,W,H,s,panX,panY,yaw,pitch,viewInverted,target===ctx&&socketOrbit?.center]
+ if(assembledView())for(const m of markers)if(m[5])key.push(m[5].yaw,...m[5].center)
  if(tab===6)for(const k of Object.keys(motionSpec)){
   key.push(travel[k]||0)
   if(travel[k])key.push(...state.settings.sockets[motionSocket(k)])
@@ -140,6 +142,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
   surface.width=w;surface.height=h
   frame=surfaceCtx.createImageData(w,h);depth=new Float64Array(w*h)
  }
+ let glass=null
  frame.data.fill(0);depth.fill(Infinity)
  // The chassis guide belongs behind the model regardless of camera angle.
  for(const guide of [true,false]){
@@ -151,11 +154,21 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=(dy*ez-dz*ey)*s,ny=(dz*ex-dx*ez)*s,nz=dx*ey-dy*ex
    const light=.68+.29*Math.abs((.25*nx+.91*ny+.3*nz)/(Math.hypot(nx,ny,nz)||1))
-   const rgb=parseInt(color.slice(1),16)
+   const rgb=color==='preview-glass'?0x83b9ca:parseInt(color.slice(1),16)
    const shaded=((rgb>>16)*light<<16)|(((rgb>>8)&255)*light<<8)|((rgb&255)*light|0)
-   for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale,uv,light,viewportMaps[mapKey])
+   const pane=color==='preview-glass'?(glass??=new Float64Array(depth.length).fill(Infinity)):null
+   for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale,uv,light,viewportMaps[mapKey],pane)
   }
   if(guide&&drawn)depth.fill(Infinity)
+ }
+ // Tint once, even for double-sided or overlapping windows. Opaque depth wins in front.
+ if(glass){
+  const pixels=frame.data
+  for(let i=0;i<glass.length;i++)if(glass[i]<depth[i]){
+   const j=i*4,opaque=pixels[j+3],f=opaque ? .72 : 0
+   pixels[j]=pixels[j]*f+131*(1-f);pixels[j+1]=pixels[j+1]*f+185*(1-f);pixels[j+2]=pixels[j+2]*f+202*(1-f)
+   pixels[j+3]=opaque||94
+  }
  }
  surfaceCtx.putImageData(frame,0,0)
  lastSurface=key
@@ -178,6 +191,13 @@ ctx.lineWidth=.65
 if(gridVisible)for(let i=-1200;i<=1200;i+=50)for(let f of [[[i,-1200,0],[i,1200,0]],[[-1200,i,0],[1200,i,0]]])path(f.map(proj),null,i%250?'#ffffff0d':'#ffffff20')
 let shadow=Array.from({length:48},(_,i)=>proj([Math.cos(i*Math.PI/24)*295-20,Math.sin(i*Math.PI/24)*142,0]));path(shadow,'#0004')
 const poses=Object.fromEntries(Object.keys(motionSpec).map(k=>[k,hingeTransform(k)]))
+if(assembledView()&&tireSpec)for(const marker of markers){
+ const tire=marker[5]
+ if(!tire)continue
+ const [x,y,z]=tire.center,theta=tire.yaw*Math.PI/180,c=Math.cos(theta),d=Math.sin(theta),dz=z-tireSpec.rest
+ if(tire.key.endsWith('L'))poses['PreviewAxle'+tire.key[0]]=([a,b,h])=>[a,b,h+dz]
+ poses['Preview'+tire.key]=([a,b,h])=>[x+c*(a-x)-d*(b-y),y+d*(a-x)+c*(b-y),h+dz]
+}
 scheduleHighlight()
 const geometry=socketGeometry(highlight||scene)
 if(!wire)solid(W,H,s,proj,poses,geometry)
@@ -188,7 +208,10 @@ if(typeof trace!=='undefined'&&trace){
 $('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag to orbit | Drag a marker or axis to move it':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 drawContacts(proj)
-if(tab===1)drawItemPreview(proj)
+if(tab===1){
+ if(fitView)drawFitView(proj,s)
+ else drawItemPreview(proj)
+}
 projected=markers.map(([v,dim,selected,rotation,radius,tire],i)=>{
  if(markers[i].hidden)return [NaN,NaN]
  let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
@@ -218,11 +241,6 @@ drawAxes(proj)
 let drag
 canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(socketOrbit?64:6,zoom*Math.exp(-e.deltaY*.001)));draw()}
 document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(tab===1&&seatActive)socketCamera('orbit');panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];if(!socketOrbit)zoom=1;draw()})
-$('#invertView').onclick=e=>{
- viewInverted=!viewInverted
- e.currentTarget.classList.toggle('active',viewInverted)
- e.currentTarget.setAttribute('aria-pressed',String(viewInverted))
- draw()
-}
+$('#invertView').onclick=()=>{viewInverted=!viewInverted;draw()}
 $('#wire').onclick=e=>{wire=!wire;e.currentTarget.classList.toggle('active',wire);draw()}
 scene=reference();window.addEventListener('DOMContentLoaded',()=>new ResizeObserver(draw).observe(canvas))

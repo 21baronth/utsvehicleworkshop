@@ -100,13 +100,30 @@ def fitted(refs,body,layout,settings,hint=None,focus=None):
             return {WHEEL:list(refs[WHEEL])}
         return {WHEEL:steering(current)}
     driver=list(hint or refs[DRIVER])
+    found=None
     if layout.get('roof') is not None:
         driver[2]=min(refs[DRIVER][2]-layout['drop']*.7,layout['roof']-145)
-        driver=seat(body,driver,layout['roof']) or driver
+        wheel=settings.get('sockets',{}).get(WHEEL)
+        if wheel and dist(wheel,refs[WHEEL])>30:
+            # A forward cab or a camper can put the cushion far from the donor.
+            # Start behind the column and find the underside of the local roof.
+            hint=[wheel[0]-WRISTS[0],wheel[1]-WRISTS[1],wheel[2]-WRISTS[2]]
+            above=[v[0][2] for fs in body.values() for f in fs for v in f
+                   if abs(v[0][0]-hint[0])<85 and abs(v[0][1]-wheel[1])<65 and v[0][2]>wheel[2]+60]
+            ceiling=min(above+[layout['roof']])
+            found=seat(body,hint,ceiling)
+            if found and (abs(found[0]-hint[0])>36 or abs(found[1]-hint[1])>22):found=None
+        driver=found or seat(body,driver,layout['roof']) or driver
     if focus==DRIVER:return {DRIVER:driver}
     if not layout.get('roof') and dist(driver,refs[DRIVER])<.01:
         wheel=translate(refs[WHEEL],offsets[WHEEL])
     else:wheel=steering(driver)
+    if found:
+        # Keep the hub behind manually mounted instruments in a short cab.
+        mounts=settings.get('interior',{}).get('mounts',{})
+        gauge=mounts.get('Speedometer')
+        if gauge and driver[0]+38<gauge[0]<wheel[0]+12:
+            wheel[0]=gauge[0]-12
     return {DRIVER:driver,WHEEL:wheel,TAPE:tape}
 
 def resolve(files,groups,layout,settings):
@@ -130,7 +147,15 @@ def resolve(files,groups,layout,settings):
         points[DRIVER]=suggested[DRIVER]
         if dist(points[WHEEL],translate(refs[WHEEL],offsets[WHEEL]))<.01:
             points[WHEEL]=suggested[WHEEL]
-    frame=dict(offsets,fitted=imported or previous.get('fitted',False))
+    # Keep the user's column adjustment when moving the seat. An explicit
+    # wheel edit (including a bulk fit) wins over the inherited translation.
+    linked=previous.get('linkWheel',True)
+    parent=previous.get('driver')
+    child=previous.get('column')
+    if linked and parent and child and dist(child,points[WHEEL])<.0001:
+        points[WHEEL]=translate(points[WHEEL],points[DRIVER],parent)
+    frame=dict(offsets,fitted=imported or previous.get('fitted',False),
+               driver=points[DRIVER][:],column=points[WHEEL][:],linkWheel=linked)
     return points,frame,eye(refs,points[DRIVER],layout)
 
 def sync(files,groups,layout,settings):

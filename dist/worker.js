@@ -6,10 +6,10 @@ const runtime='https://cdn.jsdelivr.net/pyodide/v0.29.4/full/'
 async function boot(){
  importScripts(runtime+'pyodide.js')
  const p=await loadPyodide({indexURL:runtime})
- const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1.zip')
+ const zip=await fetch('./Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.0.zip')
  p.unpackArchive(await zip.arrayBuffer(),'zip')
  p.FS.mkdir('paks')
- p.runPython(await (await fetch('./bridge.py?v=0.28.1')).text())
+ p.runPython(await (await fetch('./bridge.py?v=0.29.0')).text())
  return p
 }
 onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut,companions}})=>{
@@ -70,8 +70,8 @@ onmessage=async({data:{state,assets,build,archive,mapping,cutId,previewCut,compa
   }
   py.globals.set('request_json',JSON.stringify(state))
   let result=JSON.parse(py.runPython('run(json.loads(request_json),'+(build?'True':'False')+')'))
-  if(build)result.pak=fs.readFile('output.pak')
-  const buffers=build?[result.pak.buffer]:[]
+  if(build&&!result.inspection)result.pak=fs.readFile('output.pak')
+  const buffers=result.pak?[result.pak.buffer]:[]
   if(result.scene){
    result.maps={}
    const sizes=JSON.parse(py.runPython('json.dumps({k:v.size for k,v in session.preview_maps.items()})'))

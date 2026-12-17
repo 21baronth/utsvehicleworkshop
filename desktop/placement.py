@@ -6,16 +6,17 @@ from assembly import mesh_box,hinge
 from panels import sample
 import interior
 import cabin_fit
+import shovel
 from fitting import cabin_layout
 
 GLASS_MODELS={k:'SM_Item_Windshield_'+k for k in ('Bear','Cobra','Sparrow','Wrangel')}
 GLASS_MODELS['Farmer']='SM_CarFarmer_Windshield'
 CABIN=cabin_fit.POINTS
 GUIDE={
- 'socDriver':('Driver','Fit the seat first. The game camera follows this point.'),
+ 'socDriver':('Driver','Use the seated body guide. This pivot is offset from the seat. The entry, exit and camera follow it.'),
  'socSteeringWheel':('Steering wheel','Auto-place uses the current driver and the stock hand pose.'),
  'socCassette':('Cassette','Auto-place restores the tape offset from the radio in Edit interior.'),
- 'socWindshield':('Windshield','Center the glass in the opening. Check its lower edge from the side.'),
+ 'socWindshield':('Windshield','Fit the front glass. Distant side and rear panes in the same imported group stay on the body.'),
  'socEngine':('Engine','Center over the engine cradle. Check the hood in Edit engine bay.'),
  'socAccum':('Battery','Place on the battery tray, clear of the front tire.'),
  'socRadiator':('Radiator','Place behind the grille, clear of the engine and hood.'),
@@ -25,8 +26,9 @@ GUIDE={
  'socDoorLeft_Rear':('Rear left door','Align with the left rear door hinge edge.'),
  'socDoorRight_Rear':('Rear right door','Align with the right rear door hinge edge.'),
  'socTrunkDoor':('Hatch','Place at the upper edge of the rear opening.'),
+ shovel.NAME:('Shovel','Mount on the closed hatch or tailgate. The shovel moves with it. Check the blade and handle clearance.'),
  'socBedbox':('Bedbox lid','Use the upper edge nearest the cab.'),
- 'socFuelCap':('Fuel opening','Center on the left filler. Increasing Y moves the cap inward.'),
+ 'socFuelCap':('Fuel opening','Place the cap just outside the left skin. Check any manual collision boxes around the latch.'),
  'socBumperFront':('Front bumper','Center at the front bumper attachment.'),
  'socOrnament':('Ornament','Place on the centerline near the nose.'),
  'socCarLabel':('Vehicle badge','Align with the front badge on the grille.'),
@@ -37,13 +39,17 @@ GUIDE={
 # Only accessory mounts can be omitted here. Functional sockets stay under
 # their own controls (e.g. door count, panel selection and the bedbox lid).
 HOLDERS=('socHolder','socHolder2','socHolder3','socHolder4')
-OPTIONAL=(*HOLDERS,'socRoofSlot1','socSpoiler','socOrnament','socCarLabel','socBumperFront')
+BODY_OPTIONAL=(*HOLDERS,'socRoofSlot1','socSpoiler','socOrnament','socCarLabel','socBumperFront')
+
+OPTIONAL=(*BODY_OPTIONAL,shovel.NAME)
 
 def omitted_sockets(s):
     return set(OPTIONAL).intersection(s.get('omittedSockets',[]))
 
 def steps(s,anchors,include_omitted=False):
     off={anchors[k] for k in inactive_doors(s)}
+    if shovel.HINGE in off:off.add(shovel.NAME)
+    if 'holders' in s:off.update(HOLDERS)
     if not include_omitted:off.update(omitted_sockets(s))
     result=[]
     for name in dict.fromkeys([*GUIDE,*s['sockets']]):
@@ -124,7 +130,8 @@ def frame_change(files,s,parts,key,dims=None,base=False):
     if traced and any(abs(a-b)>.001 for a,b in zip(old,size)):
         if base:size=old[:]  # Keep cut vertices in their original coordinates.
         else:raise ValueError('Reset traced panels before resizing the shell.')
-    for v in s['sockets'].values():
+    for name,v in s['sockets'].items():
+        if name==shovel.NAME:continue  # Reposition from the fitted hatch once it is rebuilt.
         for j in range(2):v[j]*=size[j]/old[j]
     if base or key!=s.get('frame','Hamster'):
         s['AxleShift']=0
@@ -168,7 +175,11 @@ def suggestions(files,initial,orig,groups,sep,parts,s,anchors,focus=None):
             defaults[k]=[c+(x-a)*(d-c)/max(.001,b-a) for x,(a,b),(c,d) in zip(initial[k],ham,target)]
     for part,name in anchors.items():
         if part not in groups:continue
-        if part=='DoorTrunk' and s.get('fit',{}).get(part,{}).get('shift'):
+        if part=='Windshield' and part in (sep or {}):
+            # The prepared group contains the removable front pane only.
+            box=mesh_box(groups[part])
+            defaults[name]=[v+(a+b)/2 for v,(a,b) in zip(s['sockets'][name],box)]
+        elif part=='DoorTrunk' and s.get('fit',{}).get(part,{}).get('shift'):
             # A rebased panel already contains the compensating local offset.
             defaults[name]=s['sockets'][name][:]
         elif part in (sep or {}) and part not in parts and not s.get('fit',{}).get(part,{}).get('source'):

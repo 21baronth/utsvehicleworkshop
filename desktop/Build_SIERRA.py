@@ -824,7 +824,8 @@ def remove_mesh_sockets(package, mesh_name, names):
     # Unreal lists sockets from this array. Keep the orphaned exports so
     # the cooked export indices and preload dependencies stay valid.
     payload = pack(f"{len(kept)+1}i", len(kept), *kept)
-    if mesh_name=='SM_Car_Hamster_Body':sync_native_sockets(mesh,array,payload)
+    if mesh_name in ('SM_Car_Hamster_Body','SM_Car_Hamster_DoorTrunk'):
+        sync_native_sockets(mesh,array,payload)
     mesh[array.value:array.end] = payload
     struct.pack_into("<i", mesh, array.start+16, len(payload))
     replace_export(package, mesh_name, mesh)

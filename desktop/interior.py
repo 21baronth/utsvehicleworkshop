@@ -126,7 +126,11 @@ def decorate(groups,stock,settings,files=None,panels=None):
         lids=cargo_trim.closures(groups if panels is None else panels,settings)
         plan=cargo_trim.fit(source,trunk,wheel,lids,settings.get('dropGate'))
         body[2].extend(cargo_trim.sheets(plan,trunk))
-    body[2].extend(cargo_trim.returns(source,groups,settings,plan))
+    from collections import defaultdict
+    backings=defaultdict(list)
+    body[2].extend(cargo_trim.returns(source,groups,settings,plan,backings))
+    for slot,faces in backings.items():
+        body[slot]=[*body[slot],*faces]
     return dict(groups,Body=body)
 
 def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=True,guide=False,vehicle=None,groups=None,trunk_view='Overhead',refit=False,show_lid=True):

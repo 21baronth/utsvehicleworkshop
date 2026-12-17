@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.28.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.29.0   |   Windows   |   Experimental
 
 ## Quick guide
 
@@ -28,6 +28,17 @@ Assign and Apply objects. Hide only changes the preview.
 See the manual on pages 106-108 and the illustrated guide on pages 136-138.
 For trunk lining and the two save tests, see manual pages 103-105 and
 guide pages 132-135.
+
+## Check the fit and arrange holders
+
+In Sockets, choose Inspect fit to review mounting points. Check the driver
+pose and access zones before exporting. Use Holder Manager to set up to
+10 mounts on the body, separate doors or hatch. Arrange all replaces the
+current layout. Use Straighten all to level existing mounts without moving
+them. Check panel travel and clearance with the holders in place.
+
+The included book links are for the 0.28.1 editions. For the 0.29.0 tools,
+see https://github.com/21baronth/utsvehicleworkshop/tree/v0.29.0#workspace
 
 ## Tune a vehicle
 

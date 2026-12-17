@@ -55,7 +55,16 @@ assert not trim({1:[face]})
 assert not trim({0:[face,reverse(face)]})
 original=deepcopy(groups)
 a=decorate(groups,{},s)
-assert a==decorate(groups,{},s) and groups==original and len(a['Body'][2])==5
+assert a==decorate(groups,{},s) and groups==original and len(a['Body'][2])==0
+assert len(a['Body'][0])==6 and reverse(face) in a['Body'][0]
+# Atlas paint on a vertical fender must survive cut backing. Its recessed
+# return must head into the hood opening, never straight down the skin.
+painted={**groups,'Body':{99:[face]}}
+out=decorate(painted,{},s)['Body']
+assert len(out[99])==6 and reverse(face) in out[99] and painted['Body'][99]==[face]
+assert all(p[0]>0 for tri in out[99] for p,_,_ in tri if p[2]<80)
+assert 2 not in {k for k,fs in decorate(painted,{},dict(s,sealCuts=False))['Body'].items() if fs}
+assert len(decorate(painted,{},dict(s,innerFaces=False))['Body'][99])==5
 print('Tapered rim, axle alignment, wheel caps, cut returns, glass and two-sided checks passed')
 
 # Long deck and a narrower vertical face between the taillights.

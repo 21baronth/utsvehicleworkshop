@@ -1,8 +1,23 @@
 const parts=['Body','DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight','Hood','DoorTrunk','Windshield'],labels=['Body','Front left door','Front right door','Rear left door','Rear right door','Hood','Hatch','Windshield'],tabs=['Parts','Sockets','Collision','Tune','Frame','Fit','Move'],dialog=$('dialog'),controls=$('#controls'),id=()=> 'VW'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase()
 let fitted=[]
 const preview=$('#preview')
-preview.onchange=()=>{if(assets.stock)run()}
-let state={uid:id(),car:'Hamster',parts:{},settings:{doorCount:4,cabin:'minimal',autoCollision:'Surface',key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
+const assembledView=()=>['Game preview','Cabin cutaway'].includes(preview.value)
+let exteriorPose=null
+preview.onchange=()=>{
+ if(!assets.stock)return
+ if(assembledView()&&!trace){
+  endSocketOrbit();seatActive=false
+  if(wire)$('#wire').click()
+ }
+ if(preview.value==='Cabin cutaway'&&!trace){
+  exteriorPose=[yaw,pitch,zoom,panX,panY]
+  yaw=1.26;pitch=1;zoom=2.1;panX=panY=0
+ }else if(exteriorPose){
+  [yaw,pitch,zoom,panX,panY]=exteriorPose;exteriorPose=null
+ }
+ run()
+}
+let state={uid:id(),car:'Hamster',parts:{},settings:{doorCount:4,uprightHolders:true,cabin:'minimal',autoCollision:'Surface',key:'F7',drive:'Default',active:false}},assets={mods:[]},tab=0,part=0,selected=0,worker,busy=false,pending=false
 function status(t){$('#status').textContent=t}
 function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=accept;f.multiple=multiple;f.onchange=()=>{if(f.files.length)cb(multiple?[...f.files]:f.files[0])};f.click()}
 function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
@@ -126,12 +141,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.28.1'),fetch('./collision/workspace.html?v=0.28.1')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.29.0'),fetch('./collision/workspace.html?v=0.29.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.28.1'
+ css.href='./collision/web/style.css?v=0.29.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -181,15 +196,16 @@ function mediaId(f){
  return mediaIds.get(f)
 }
 function run(build=false,assemble=null,panelAction=null,checkClearance=false,collisionEdit=null,objectAction=null,hingeMode=null,extra={}){
- if(state.settings.sockets)checkpoint()
+ if(state.settings.sockets&&!extra.socketEdit)checkpoint()
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
- busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.28.1')}
+ busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.29.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
  worker.onmessage=({data})=>{
+ if(String(data.cutId).startsWith('holders-')){receiveHolders(data);return}
  if(String(data.cutId).startsWith('socketItem-')){receiveItemPreview(data);return}
  if(String(data.cutId).startsWith('seatView-')){receiveSeat(data);return}
  if(String(data.cutId).startsWith('tires-')){receiveTires(data);return}
@@ -203,6 +219,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  }
  else if(data.materialView&&!pending){status('');openMaterials(extra.materialPart,data.materialView,extra.materialDraft)}
  else if(data.manager&&!pending){status('');openObjects(data.manager)}
+ else if(data.inspection&&!pending){status('');showFitReport(data.inspection,build)}
  else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
  else if(!pending){
@@ -229,6 +246,13 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(data.scene){resetItemPreview();viewportMaps=data.maps||{};materialNotes=data.materialNotes||[];scene=data.scene;displayedScene=data.sceneId}
  if(data.scene||extra.placeSocket||['socDriver','socSteeringWheel','socCassette'].some(k=>JSON.stringify(state.settings.sockets?.[k])!==JSON.stringify(data.sockets[k])))clearSeat()
  socketSteps=data.steps;socketOptions=data.optionalSockets
+ fitWarnings=data.fitWarnings||[];fitZones=data.zones||[]
+ if(data.rig)driverFrames=data.rig
+ if(data.shovelFrame){
+  state.settings.shovelFrame=data.shovelFrame
+  state.settings.rotations??={}
+  state.settings.rotations.socShovel=data.shovelRotation
+ }
  if(hingeMode||extra.frameChange)travel=extra.liftHatch?{DoorTrunk:100}:{}
  fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()
  if(extra.frameChange)status(data.assembly.note+(state.settings.previousCollision?' · Review prior shapes in Collision':''))
@@ -237,7 +261,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  }
  finish()}
  const revisions=Object.fromEntries(mediaKeys.filter(k=>assets[k]).map(k=>[k,mediaId(assets[k])]))
- worker.postMessage({state:{...state,...extra,socketTab:tab===1,revisions,displayedScene,hingeMode,objectAction,collisionEdit,checkClearance,panelAction,assemble,detect,archClearance,tracing:trace?parts[part]:false,preview:preview.value,frameTab:tab===4},assets,build})
+ worker.postMessage({state:{...state,...extra,reviewedFit:extra.reviewedFit,inspectFit:!!extra.inspectFit,requestRig:!driverFrames,socketTab:tab===1,revisions,displayedScene,hingeMode,objectAction,collisionEdit,checkClearance,panelAction,assemble,detect,archClearance,tracing:trace?parts[part]:false,preview:preview.value,previewEngine:guideEngine,frameTab:tab===4},assets,build})
 }
 function pick(i){selected=i;render()}
 let cabinInfo
@@ -245,7 +269,7 @@ function enabledPart(i){return !state.settings.disabledPanels?.includes(parts[i]
 function socketKeys(s){
  const order=socketSteps.map(x=>x[0])
  const off=new Set((s.omittedSockets||[]).filter(n=>Object.hasOwn(socketOptions,n)))
- return [...new Set([...order,...Object.keys(s.sockets)])].filter(n=>s.sockets[n]&&!off.has(n)&&enabledPart(hinges.indexOf(n)))
+ return [...new Set([...order,...Object.keys(s.sockets)])].filter(n=>s.sockets[n]&&!(s.holders&&n.startsWith('socHolder'))&&!off.has(n)&&enabledPart(hinges.indexOf(n==='socShovel'?'socTrunkDoor':n)))
 }
 function layoutUI(s){
  const modes=['fit','minimal','stock']
@@ -261,7 +285,7 @@ function layoutUI(s){
  }
 }
 let handlingProfiles
-fetch('./tune-profiles.json?v=0.28.1').then(response=>{
+fetch('./tune-profiles.json?v=0.29.0').then(response=>{
  if(!response.ok)throw Error('Missing handling profiles')
  return response.json()
 }).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
@@ -311,7 +335,7 @@ function profileControls(s){
 }
 
 function render(){
- if(tab!==1||!socketFocus)endSocketOrbit()
+ if(tab!==1||!socketFocus){endSocketOrbit();stopFitView()}
  if(!enabledPart(part))part=tab===5?[1,2,3,4,5,6].find(enabledPart)??0:0
  if(!enabledPart(collisionIndex))collisionIndex=0
  const available=parts.map((_,i)=>i).filter(enabledPart)
@@ -453,6 +477,8 @@ $('#build').onclick=()=>{
  function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
  const enabled=parts.filter((_,i)=>enabledPart(i))
  const edited=enabled.filter(k=>s.collisionParts?.[k]).length
+ button(m,'Inspect fit',()=>{dialog.close();inspectFit()})
+ label('Export checks sockets, access, glass and moving panels. Review any warnings before downloading.',m)
  button(m,'Review collision · '+edited+' of '+enabled.length+' customized',()=>{dialog.close();launchCollision()},'active')
  source('stock','Stock WindowsNoEditor')
  select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
@@ -466,7 +492,7 @@ $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
-  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.0-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
@@ -492,7 +518,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.28.1')
+ const w=new Worker('./worker.js?v=0.29.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

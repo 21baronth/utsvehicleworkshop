@@ -60,16 +60,27 @@ def stock_assets(path):
     wind=set(GLASS_MODELS.values())
     def tire_file(key):
         return '/_ITEMS/Wheels/' in key and key.rsplit('/',1)[-1].startswith(('ITEM_WheelTire_','SM_Item_WheelTire_'))
-    extras=MESHES|wind|DONORS|PANEL_PARENTS|set(POWER.values())|set(CAP_MESHES.values())
+    from game_preview import EXTRAS
+    extras=EXTRAS|MESHES|wind|DONORS|PANEL_PARENTS|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
     data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and (Path(k).stem in extras or tire_file(k))) or k in street_files)
     # Preview-only meshes never enter the export package or the donor library.
     guides={k:data.pop(k) for k in list(data) if Path(k).stem in MESHES}
+    # Keep the tire available to tire_fit.measure as well as the assembled preview.
+    guides.update({k:v for k,v in data.items() if Path(k).stem in EXTRAS})
     import tire_fit
-    result=Assets({k:v for k,v in data.items() if Path(k).stem not in PANEL_PARENTS and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    result=Assets({k:v for k,v in data.items() if k not in guides and Path(k).stem not in PANEL_PARENTS and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
     # The spoiler's mesh and item blueprint share a filename.
     result.guide_assets={k:v for k,v in guides.items() if Path(k).stem!='ITEM_Spoiler_1' or '/Meshes/' in k}
     result.tires=tire_fit.measure(data,package(result,'CAR_Hamster')[1])
+    # The attachment sockets are inboard of the simulated hubs. Frame dimensions
+    # and named-wheel assembly must use the same centers as Fit wheel arches.
+    from wheel_arch import stock_mounts
+    hubs=stock_mounts(result)
+    layout=result.layouts['Hamster']
+    layout['socketTrack']=layout['track']
+    layout['socketBase']=layout['wheelbase']
+    layout.update(track=hubs['FR'][1]-hubs['FL'][1],wheelbase=hubs['FL'][0]-hubs['RL'][0])
     result.library.update({k:v for k,v in data.items() if Path(k).stem in wind or Path(k).stem in PANEL_PARENTS})
     result.caps={}
     for donor,label in CAP_MESHES.items():
@@ -193,13 +204,8 @@ def fit_fuel_cap(p,settings):
 
 def tune(p,settings):
     fit_fuel_cap(p,settings)
-    for label in p.names:
-        if label.startswith(('meshBrakePad','meshSuspension')) and label.endswith('_GEN_VARIABLE'):
-            d=export_bytes(p,label);v=read_vector(p,d,'RelativeLocation')
-            if v:
-                pos=wheel(v,'F' if v[0]>0 else 'R',settings)
-                struct.pack_into('<fff',d,property_list(p,d)[0]['RelativeLocation'].value,*pos)
-                replace_export(p,label,d)
+    from mount_fit import fit_running_gear
+    fit_running_gear(p,settings)
     default='Default__CAR_Hamster_C'
     d=export_bytes(p,default);fields=property_list(p,d)[0];gears=fields['Gears'];at=gears.value+53
     for _ in range(unpack('i',d,gears.value)[0]):
@@ -381,6 +387,9 @@ def spawn_lid(p,path,with_gate=True):
 def automatic_boxes(groups,settings,files,plan=None):
     """Keep the lining out of the outer shell fit and its mass calculation."""
     generated=generate(groups,settings.get('autoCollision','Stock'),settings.get('sockets'),settings.get('fit'),files)
+    if 'Body' in generated and settings.get('modelCollision'):
+        from mount_fit import fuel_clearance
+        generated['Body']=fuel_clearance(generated['Body'],settings)
     trunk=settings.get('interior',{}).get('trunk')
     if 'Body' not in generated or not trunk:return generated,[]
     import cargo_trim
@@ -418,7 +427,12 @@ def rear_hood_parent(files,out,uid,paths):
 def compile_car(files,car,uid,groups,settings):
     if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
     if car not in names:raise ValueError('Select the stock Hamster base')
+    import shovel
+    from placement import omitted_sockets
     disabled=inactive_doors(settings)
+    omitted=omitted_sockets(settings)
+    import holders
+    holder_plan=holders.for_export(files,settings)
     layout=cabin_layout(groups,settings)
     import cabin_fit
     cabin,_,camera=cabin_fit.resolve(files,groups,layout,settings)
@@ -470,6 +484,8 @@ def compile_car(files,car,uid,groups,settings):
                 if lid:spawn_lid(p,lid_path)
             shifts=cabin_fit.controls(cabin_fit.stock(files),layout,cabin[cabin_fit.WHEEL])
             fit_cabin(p,layout,settings.get('cabin','stock'),edit,camera,shifts)
+            from mount_fit import fit_access
+            fit_access(p,groups,settings,cabin[cabin_fit.DRIVER],cabin_fit.stock(files)[cabin_fit.DRIVER])
             import tire_fit
             tire_fit.apply(p,settings,files)
             tune(p,settings)
@@ -481,8 +497,7 @@ def compile_car(files,car,uid,groups,settings):
                 if lid:
                     from Build_SIERRA import add_shovel_socket
                     add_shovel_socket(p,'socBedbox',settings['sockets']['socBedbox'],(0,0,0),label)
-                from placement import omitted_sockets
-                mounts={PANEL_SOCKETS[k] for k in disabled} | omitted_sockets(settings)
+                mounts={PANEL_SOCKETS[k] for k in disabled} | (omitted - {shovel.NAME} - set(holders.NAMES))
                 if mounts:
                     from Build_SIERRA import remove_mesh_sockets
                     if remove_mesh_sockets(p,label,mounts)!=mounts:raise ValueError('Missing stock attachment points')
@@ -498,6 +513,11 @@ def compile_car(files,car,uid,groups,settings):
                         struct.pack_into('<fff',p.exports,start+tag.value,*settings['rotations'][n])
                 if 'collision' in settings and part not in generated:replace_boxes(p,settings['collision'])
                 if settings.get('boxes'):add_collision_boxes(p,settings['boxes'])
+            if label==shovel.MESH:
+                # The bedbox is cloned from the hatch, but must not get a second mount.
+                shovel.apply(p,settings,is_lid or 'DoorTrunk' in disabled or shovel.NAME in omitted)
+            if part in holders.OWNERS or is_lid:
+                holders.write_mesh(files,p,label,holder_plan.get(part,[]))
             if is_lid and part not in generated:
                 from motion import surface_boxes
                 generated[part]=surface_boxes(groups[part],1)

@@ -3,6 +3,7 @@ tk=types.ModuleType('tkinter')
 tk.ttk=tk.filedialog=tk.messagebox=None
 sys.modules['tkinter']=tk
 from studio import *
+import inspection, driver_pose
 from types import SimpleNamespace
 from js import stockRead,stockLength
 class Stock:
@@ -28,7 +29,14 @@ bay_cache={}
 route_cache={}
 tire_source=None
 def preview_json(args):
- global tire_source
+ global tire_source,holder_manager
+ if 'holderEdit' in args:
+  import holders
+  op=args['holderEdit']
+  if op['op']=='open':
+   _,_,_,groups=cabin_source
+   holder_manager=holders.Manager(files,groups,session.orig,op.pop('settings'),ANCHOR)
+  return json.dumps(holder_manager.action(op))
  if 'tirePose' in args:
   if tire_source is None:tire_source=tire_fit.preview_source(files,*session.tire_inputs)
   return json.dumps(tire_fit.preview(tire_source,*args['tirePose']))
@@ -37,7 +45,7 @@ def preview_json(args):
   _,_,s,groups=cabin_source
   name=args['socketItem']
   if name not in s['sockets']:return 'null'
-  settings=dict(rotations=args.get('rotations',{}),fuelCap=s.get('fuelCap','Hamster'))
+  settings=dict(rotations=args.get('rotations',{}),fuelCap=s.get('fuelCap','Hamster'),uprightHolders=s.get('uprightHolders'))
   return json.dumps(socket_preview.model(files,groups,session.orig,ANCHOR,settings,name,args.get('engine','VRUM')))
  if 'seatView' in args:
   if cabin_source is None:raise ValueError('Wait for the body to load.')
@@ -85,6 +93,7 @@ def run(state,build=False):
  disabled=inactive_doors(s)
  if not s.get('sockets'):s['sockets']=deepcopy(positions)
  s['sockets'].setdefault('socFuelCap',positions['socFuelCap'][:])
+ inspection.validate_points(s)
  if s.get('collision') is None:s['collision']=deepcopy(coll)
  s['skin']='skin.png' if state.get('skin', False) else ''
  axes={}
@@ -178,7 +187,19 @@ def run(state,build=False):
    data=json.loads(run(state))
    data['approved']=spec
    return json.dumps(data)
- if build:
+ reset_shovel=(state.get('placeSocket') in ('all',shovel.NAME) and 'DoorTrunk' not in disabled
+                and shovel.NAME not in placement.omitted_sockets(s))
+ shovel.sync(files,groups,s,reset_shovel)
+ if build or state.get('inspectFit'):
+  if editing:raise ValueError('Apply or cancel the cut before inspecting the vehicle.')
+  cabin_fit.sync(files,groups,cabin_layout(groups,s),s)
+  report=inspection.inspect(files,groups,orig,s,ANCHOR,rotated,obj,state.get('previewEngine'))
+  if not build and state.get('planClearance'):
+   import clearance_fit
+   report['repairs']=clearance_fit.plans(files,groups,orig,s,ANCHOR,rotated,state['parts'],separated,
+                                        report['issues'],state.get('previewEngine'))
+  if not build or (report['issues'] and report['issues']!=state.get('reviewedFit')):
+   return json.dumps(dict(inspection=report))
   export(files,car,state['uid'],groups,materials.export_settings(obj,s),Path('output.pak'),Path('paks'))
   return '{}'
  tire_source=None
@@ -190,23 +211,23 @@ def run(state,build=False):
  cabin_source=(groups.get("Body",orig["Body"]),layout,s,groups)
  cut_body=groups.get('Body') if editing or proposal else None
  if cut_body is None:route_cache.clear()
- view_key=(state.get('preview'),state.get('frameTab'),bool(editing or proposal),scene_inputs(s))
+ view_key=(state.get('preview'),state.get('frameTab'),bool(editing or proposal),scene_inputs(s,state.get('preview'),state.get('previewEngine','VRUM')))
  if getattr(obj,'rendered',None) is groups and obj.view_key==view_key and state.get('displayedScene')==scene_id:
   scene=None
  else:
-  visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal)
+  visible,frame=preview_parts(obj,files,state['parts'],groups,s,separated,state.get('preview','Auto'),state.get('frameTab'),state.get('tracing') or proposal,state.get('previewEngine','VRUM'))
   scene=[['#489e9c',face,'Chassis'] for face in frame]
   obj.preview_map=obj.material_plan.image if obj.material_plan else materials.source.read_image(Path('skin.png').read_bytes()) if obj.image else None
   obj.preview_maps={}
   for part,mesh in visible.items():
-   off=s['sockets'][ANCHOR[part]] if part!='Body' else [0]*3
+   off=s['sockets'][ANCHOR[part]] if part in ANCHOR else [0]*3
    for k,tris in mesh.items():
     tex=obj.preview_map if k==99 else materials.native_map(files,k) if obj.material_plan else None
     if tex is not None:obj.preview_maps[k]=tex
     for tri in tris:
      if tex is not None:col='#bbbbbb'
      elif k in (96,97,98):col=native_color(files,k,tri)
-     else:col=palette[k]
+     else:col=k if isinstance(k,str) else palette[k]
      scene.append([col,[[round(x+y,3) for x,y in zip(t[0],off)] for t in tri],part]+([[t[2] for t in tri],k] if tex is not None else []))
   obj.rendered=groups
   obj.view_key=view_key
@@ -217,6 +238,9 @@ def run(state,build=False):
   auto=preview_boxes(groups,s,files)
   custom=vc.overlay({k:v for k,v in s.get('collisionParts',{}).items() if k not in disabled})
   for key in custom:auto.pop(key,None)
- return json.dumps(dict(tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR,include_omitted=True),
+ return json.dumps(dict(fitWarnings=inspection.quick(files,groups,orig,s,ANCHOR,obj,layout),
+  zones=inspection.zones(files,groups,s),rig=driver_pose.frames() if state.get('requestRig') else None,
+  tires=tire_fit.specification(files,s) if files.tires else None,steps=placement.steps(s,ANCHOR,include_omitted=True),
   optionalSockets={k:placement.GUIDE[k][0] for k in placement.OPTIONAL if k in s['sockets']},
+  shovelFrame=s.get('shovelFrame'),shovelRotation=s.get('rotations',{}).get(shovel.NAME),
   axes=axes,materialNotes=obj.material_plan.notes if obj.material_plan else [],custom=custom,contact=obj.note,contacts=obj.contacts,notes=notes,cargo=cargo,proposal=proposal,assembly=result,scene=scene,sceneId=scene_id,reference=obj.reference,fitted=list(groups),automatic=auto,cabinInfo=dict(layout,camera=camera),cabinFrame=s['cabinFrame'],motion={k:v for k,v in motion.items() if k not in disabled},layouts=files.layouts,choices={p:choices(p) for p in PARTS[1:-1]},sockets=s['sockets'],collision=s['collision']))

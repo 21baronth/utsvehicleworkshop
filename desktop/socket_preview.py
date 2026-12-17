@@ -2,6 +2,7 @@
 from math import cos, sin, pi, isfinite
 import re
 import struct
+import shovel
 
 from cabin_fit import DRIVER, PELVIS, WRISTS, GRIP
 from cw.collision_core import quaternion, rotate
@@ -17,9 +18,12 @@ ITEMS={
     'socRoofSlot1':('Roof rack 1','SM_Item_CarRoof_1'),
     'socSpoiler':('Spoiler 1','ITEM_Spoiler_1'),
     'socOrnament':('Ornament 1','SM_Item_CarOrnament_1_full'),
+    shovel.NAME:('Long shovel','SM_Item_Shovel_2'),
     'socHolder':('Fuel can holder','SM_Item_Holder_GasCanister'),
 }
-MESHES={item[1] for item in ITEMS.values()}
+MESHES={item[1] for item in ITEMS.values()} | {
+    'SM_Item_Holder_OilCanister','SM_Item_Holder_WaterCanister',
+    'SM_Item_GasCanister_Full','SM_Item_OilCanister_Full','SM_Item_WaterCanister'}
 ZERO=(0,0,0)
 
 def transforms(files):
@@ -120,7 +124,10 @@ def model(files,groups,original,anchors,settings,name,engine='VRUM'):
     mesh=groups.get(part,original.get(part))
     stock=transforms(files)
     rotation,scale=stock.get(name,(ZERO,(1,1,1)))
-    if name in BAY:rotation=settings.get('rotations',{}).get(name,rotation)
+    if name==shovel.NAME:_,rotation,scale=shovel.stock(files)
+    if name.startswith('socHolder') and settings.get('uprightHolders'):rotation=(0,rotation[1],0)
+    if name in BAY or name==shovel.NAME or name.startswith('socHolder'):
+        rotation=settings.get('rotations',{}).get(name,rotation)
     donor=settings.get('fuelCap','Hamster')
     key=(tuple(rotation),donor if name=='socFuelCap' else None,engine if name=='socEngine' else None)
     cache=files.__dict__.setdefault('socket_guides',{})

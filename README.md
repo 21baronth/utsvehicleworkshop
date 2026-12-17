@@ -39,7 +39,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.28.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.28.1) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.28.1.zip)
+[Version 0.29.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.29.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.29.0.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
@@ -49,7 +49,7 @@ In **Sockets**, choose **Orbit point** or right-drag from **Cabin view**. Drag t
 
 ### Manual and Sierra guide
 
-Select a cover to open the PDF. The **product manual** (112 pages) covers setup, editing, specifications, backups and troubleshooting. The **illustrated guide** (139 pages) walks through an SUV build and an advanced Sierra pickup, with a fillable record on the final page for the Tune profile, test load and reload results.
+Select a cover to open either PDF. Both books are the 0.28.1 editions. For Holder Manager, fit inspection and Game preview in 0.29.0, see [Workspace](#workspace) below. The **product manual** (112 pages) covers setup, editing, specifications, backups and troubleshooting. The **illustrated guide** (139 pages) walks through an SUV build and an advanced Sierra pickup, with a fillable record on the final page for the Tune profile, test load and reload results.
 
 <p align="center">
   <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.28.1.pdf?rev=22276c0df482"><img src="dist/docs/product-manual-cover.png" width="30%" alt="Open the Vehicle Workshop product manual (PDF, 112 pages)"></a>
@@ -90,13 +90,54 @@ The **left panel** selects a vehicle base and component. The **tool strip** choo
 
 In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto** shows an imported body against a teal chassis reference. **Full build** also shows stock parts included in the export.
 
+### Fit cargo holders
+
+Open **Sockets → Holder Manager**. New projects start with four upright body mounts. The manager reads the saved positions of older projects and includes any inherited hatch mounts. Use **Straighten all** to remove the old tilt while keeping the facing direction.
+
+1. Set **Count** from 0 to 10. For automatic placement choose Pickup, Car, Van, Camper or Truck and use **Arrange all**. This replaces the current layout. Reducing the count removes mounts from the end of the list.
+2. Select a numbered mount. Choose **Body**, an enabled door or the hatch. Drag the marker onto the panel or enter vehicle coordinates in centimeters and press **Set**. **Snap to surface** measures the outer skin. Choose **Custom** and clear **Keep upright** to adjust pitch and roll.
+3. **Mirror** adds an opposite mount. **Distribute evenly** aligns the row on the selected panel and face. Inspect the ends and avoid wheel arches, windows and fuel access.
+4. Preview gasoline, oil or water cans, or show the empty bracket. These are fitting guides. Install the actual holders and containers in game.
+5. Use **Check clearance**, then **Apply holders**. Check the doors in **Game preview** with the **Move** controls. **Inspect fit** and export also check approximate clearance against tires, other mounts and sampled panel motion.
+
+Once applied, Holder Manager replaces the four original holder checkboxes. Apply a count of zero to remove all holder sockets, including those on the hatch. Undo restores the preceding layout.
+
+### Inspect the fit before export
+
+1. Open **Sockets → Inspect fit**. Select a warning to jump to its mounting point. In Windows, use **Inspect selected point** or double-click a row.
+2. Choose **Driver pose**. The blue figure uses measured seated joints. The orange ring follows the steering wheel socket. Play the estimated steering sweep to check reach, then center and pause to adjust the wheel. The overlay is visible through the body.
+3. Leave **Move wheel with driver** checked to preserve your column adjustment when moving the seat. Clear it to keep the wheel fixed. The camera, entry target, exit target and landing point follow the driver. Moving the radio shifts the cassette by the same amount.
+4. Choose **Access zones** to see the entry and exit boxes, the landing point and the estimated fuel clearance. Rotate under the body to check for obstructions. Click the active view again to close it.
+5. Check suggested panel crossings in **Move** and engine component conflicts in **Edit engine bay**. The equipment check uses the selected preview engine, battery and radiator. Installed components can differ.
+
+If inspection flags a door, low rear flap or radiator, choose **Review clearance fixes**. Check the proposed changes one by one, clear any you want to skip and choose **Apply selected fixes**. One **Undo** restores the previous fit, including the shovel mount. Run **Inspect fit** again before export.
+
+- For named front doors, the tool tests a hinge near the outer edge, a small seam and an adjustment to any loose inner trim catching on the body. Glass stays with the door.
+- For a shallow flap below the rear floor, confirm you want it to open downward before accepting the change.
+- For a radiator overlap, check the selected engine first. The tool tests the rotated components against each other, the hood, body and liner. It can resize a generated adaptive bay.
+- If no adjustment passes, the warning remains. Check the panel in **Move** or adjust the mounts in **Edit engine bay**. The tool skips custom panel collision, existing panel fits and separate replacement files.
+
+**Export PAK** runs the inspection again. Use **Back to editor** to make changes or **Export with warnings** after reviewing the findings. The tests sample geometry and possible interaction paths. Always try entry, exit, refueling and panel movement on a test save.
+
+### Inspect the assembled vehicle
+
+Open the **Auto** menu in the viewport and choose **Game preview**. The Workshop adds wheels at their calculated ride height, tinted glass, the engine, battery, radiator and cabin controls. The preview uses representative stock equipment from your game PAK. **View inverted** starts on for these views to match the game’s left and right sides. Leaving the preview restores your previous setting.
+
+- Rotate the view under the vehicle after changing the track width. Both axle ends should sit inside the wheels. Re-export older builds to apply the new shaft length and brake placement.
+- In **Frame**, enable **Live tire clearance**. Try **Left lock** and **Right lock** to check full steering and compression together. Use the sliders to test them separately. Red marks show possible contact with fixed geometry.
+- In **Move**, open the hood and doors. If a donor hatch floats above your model, fit a replacement or clear **Include hatch / tailgate** if you want a fixed rear panel.
+- Choose **Cabin cutaway** for a closer look at the steering wheel, pedals, dashboard and center console. The roof and side doors are hidden for inspection. Orbit, pan and zoom as usual.
+- **Sockets** also offers **Shovel** on an enabled main hatch or tailgate. Select the point to inspect its item guide or clear it under **Optional points**.
+
+The preview leaves the saved mesh and PAK unchanged. Check the actual equipment loadout, lighting, glass and suspension behavior in game.
+
 | Tool | Purpose |
 | --- | --- |
 | Parts | Import OBJ, GLB, binary FBX or ZIP files. Windows can also open Blender projects through Blender. Adjust orientation, size and offsets. Use Material Manager to assign textures. |
 | Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |
-| Sockets | Place attachments one at a time with Previous and Next. Use **Frame item** to inspect a part up close or **Orbit point** to rotate around the mount. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
+| Sockets | Place attachments one at a time with Previous and Next. Use **Frame item** to inspect a part up close or **Orbit point** to rotate around the mount. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Use **Holder Manager** for cargo mounts and **Optional points** for other accessories. |
 | Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
 | Tune | Preview a handling profile or adjust drivetrain, suspension, steering, braking, torque and mass individually. |
 

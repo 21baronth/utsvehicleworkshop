@@ -52,7 +52,7 @@ function updateWorkspace(){
   el.title=el.classList.contains('attached')?'Fitted component':'Template component'
  })
  $('#context').textContent=tab?['','Mounting points','Collision shapes','Vehicle tuning','Chassis & axles','Panel fitting','Articulation'][tab]:labels[part]
- $('#viewKind').textContent=assets.stock?'Viewport':'Reference'
+ $('#viewKind').textContent=!assets.stock?'Reference':assembledView()&&!trace?preview.value+' · Stock equipment':'Viewport'
  $('#connection').textContent=assets.stock?'Game PAK loaded':'Local workspace'
  $('#connection').classList.toggle('loaded',!!assets.stock)
  $('#materialsLaunch').disabled=!assets.stock||!state.parts[parts[part]]||parts[part]==='Windshield'
@@ -84,7 +84,18 @@ $('#objectsLaunch').onclick=()=>{
  if(trace)return status('Apply or cancel the cut first.')
  run(false,null,null,false,null,'open')
 }
+let editorInversion=null
 function syncCamera(){
+ const assembled=assembledView()&&assets.stock&&!trace
+ if(assembled&&editorInversion===null){
+  editorInversion=viewInverted
+  viewInverted=true
+ }else if(!assembled&&editorInversion!==null){
+  viewInverted=editorInversion
+  editorInversion=null
+ }
+ $('#invertView').classList.toggle('active',viewInverted)
+ $('#invertView').setAttribute('aria-pressed',String(viewInverted))
  const dirs={iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]}
  for(const el of document.querySelectorAll('[data-view]')){
   const [y,p]=dirs[el.dataset.view]

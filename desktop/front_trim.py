@@ -83,17 +83,21 @@ def sections(files,edit,body,hood,s):
                 ceiling=tops.get((i,0 if side<0 else 16),top)-1.5
                 top=max(top,min(crown,ceiling))
             row=[]
-            for j in range(9):
-                v=z+(top-z)*j/8
+            # A finer wall above the tire crown lets the tray use the ledge
+            # under the battery without bridging the recessed wheel arch.
+            steps=16 if edit.get('tightLiner') else 8
+            for j in range(steps+1):
+                v=z+(top-z)*j/steps
                 width=b/2
                 if edit.get('fenders',True):
                     # Cover the entire neighboring quad. At a wheel lip, one
                     # vertex on the outer skin would span the recessed wall.
                     k=round(32*(v-z)/h)
-                    edge=min((d for ii in range(i-1,i+2) for jj in range(k-4,k+5)
+                    margin=1 if steps==16 and v-h/16>wheel[2]+wheel[7]+wheel[4] else 4
+                    edge=min((d for ii in range(i-1,i+2) for jj in range(k-margin,k+margin+1)
                               if (d:=contour.get((ii,jj),side*y)-side*y)>b*.15),default=None)
                     if edge is not None:
-                        width=min(edge-2,width+min(b*.045,max(0,edge-width-2)*.25)*(j/8)**2)
+                        width=min(edge-2,width+min(b*.045,max(0,edge-width-2)*.25)*(j/steps)**2)
                         if i in (0,len(xs)-1):width=min(width,b/2)
                 if edit.get('wells',True):
                     extent=reach(wheel,u,v)
@@ -156,13 +160,13 @@ def trim(files,edit,body,hood,s,sides=None):
     if edit.get('fenders',True) or edit.get('wells',True):
         for rows in sides.values():
             for p,q in zip(rows,rows[1:]):
-                for j in range(8):yield from strip(p[j],p[j+1],q[j+1],q[j])
+                for j in range(len(p)-1):yield from strip(p[j],p[j+1],q[j+1],q[j])
     if edit.get('supports',True):
         for i in (0,-1):
             left,right=sides[-1][i],sides[1][i]
-            for j in range(8):
+            for j in range(len(left)-1):
                 # Leave the radiator face open, with a sill and side posts.
-                if i==0 or j in (0,7):
+                if i==0 or min(j,len(left)-2-j)<(len(left)-1)//8:
                     yield from strip(left[j],right[j],right[j+1],left[j+1])
                 else:
                     for row,sign in ((left,1),(right,-1)):
@@ -172,8 +176,8 @@ def trim(files,edit,body,hood,s,sides=None):
         left,right=sides[-1][-1][0][1],sides[1][-1][0][1]
         yield from solid((x+a/2-1,(left+right)/2,z+1),(2,(right-left)*.72,2))
     if not edit.get('hoodSeal',True):return
-    # Project the inner perimeter outward to the last supported point under
-    # the hood. Overlap the fixed body skin but stay below the moving lid.
+    # Stop inside the last supported hood sample. A nearest-grid sample
+    # may already be half a cell outside a sloped fender.
     loop=[r[-1] for r in sides[-1]]+[r[-1] for r in reversed(sides[1])]
     for i in (33,0):
         p,q=loop[i-1],loop[i]
@@ -197,7 +201,7 @@ def trim(files,edit,body,hood,s,sides=None):
         def hem(p):
             dx,dy=p[0]-x,p[1]-y
             distance=max(1,(dx*dx+dy*dy)**.5)
-            return (p[0]+dx*.35/distance,p[1]+dy*.35/distance,p[2]-min(h*.25,10))
+            return (p[0]-dx*2/distance,p[1]-dy*2/distance,p[2]-min(h*.25,10))
         for p,q,_,_ in boundaries(body):
             # A long edge can extend past the corner where a shorter
             # triangle meets it. Clip the span before testing the ends.
@@ -224,7 +228,9 @@ def trim(files,edit,body,hood,s,sides=None):
             if level<z+h*.6:break
             last=(u,v,level-1.2)
             if not hood and j>=6:break
-        return (last[0]+dx*2/distance,last[1]+dy*2/distance,last[2]-.35)
+        if last is p:return p
+        inset=min(j-1,1+hypot(x1-x0,y1-y0)/128)
+        return (last[0]-dx*inset/distance,last[1]-dy*inset/distance,last[2]-.35)
     rim=list(map(outer,loop))
     for i,p in enumerate(loop):
         yield from strip(loop[i-1],p,rim[i],rim[i-1])

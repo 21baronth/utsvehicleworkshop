@@ -1,7 +1,10 @@
 import vehicle_collision as vc
 import placement
+import shovel
 import cabin_fit
 import socket_preview
+import game_preview
+import inspection
 import wheel_arch
 import tire_fit
 from standalone import *
@@ -124,23 +127,27 @@ def prepare_geometry(obj,files,parts,s):
     return groups,separated
 
 
-def scene_inputs(s):
-    keys=['frame','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','tireStop','dropGate','interior','engineBay','fuelCap']
+def scene_inputs(s,view=None,engine="VRUM"):
+    keys=['frame','holders','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','tireStop','dropGate','interior','engineBay','fuelCap']
+    if view in game_preview.VIEWS:
+        return {**{k:s.get(k) for k in [*keys,'rotations','sockets','cabin']},'previewEngine':engine}
     if s.get('engineBay'):keys+=['rotations']
     return {**{k:s.get(k) for k in keys},'mounts':{k:v for k,v in s.get('sockets',{}).items() if k in ANCHOR.values() or k=='socFuelCap' or k in BAY and s.get('engineBay')}}
 
 
-def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
-    visible,frame=raw_parts(obj,files,parts,groups,s,separated,view,frame_tab,tracing)
+def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False,engine='VRUM'):
+    assembled=view in game_preview.VIEWS and not tracing
+    visible,frame=raw_parts(obj,files,parts,groups,s,separated,'Full build' if assembled else view,frame_tab,tracing)
     if not tracing and view!='Chassis only' and ('Body' in visible or 'Body' not in parts and view=='Auto'):
         plain=visible
         visible=interior.decorate(visible,obj.orig['Body'],s,files,panels=groups)
         visible=engine_bay.decorate(files,visible,obj.orig['Body'],s,plain)
         # Preview the closed child actor without baking it into cuts or collision.
-        show_stock = view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab)
+        show_stock = assembled or view=='Full build' or (view=='Auto' and 'Body' not in parts and not frame_tab)
         if 'Body' in visible and show_stock and 'socFuelCap' in s.get('sockets',{}):
             body=visible['Body']
             visible={**visible,'Body':{**body,0:[*body.get(0,()),*preview_fuel_cap(files,s)]}}
+    if assembled:visible=game_preview.assemble(files,visible,groups,s,view,engine)
     return visible,frame
 
 def raw_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracing=False):
@@ -210,7 +217,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.28.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -271,13 +278,17 @@ class Studio(App):
         self.frame_item.pack(side='right')
         self.item_note=ttk.Label(b,wraplength=275,foreground='#8ae6d0')
         self.item_note.pack(fill='x')
-        self.preview_engine=combo(b,['VRUM','SATAMA'],self.draw)
+        self.preview_engine=combo(b,['VRUM','SATAMA'],lambda:self.refresh() if self.preview.get() in game_preview.VIEWS else self.draw())
         self.preview_engine.pack_forget()
+        from holder_ui import edit_holders
+        button(b,'Holder Manager',lambda:edit_holders(self),'Build.TButton')
+        from inspection_ui import FitTools
+        self.fit_tools=FitTools(self,b)
         button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
         button(b,'Fit driver, wheel and cassette',lambda:self.auto_place('cabin'))
         button(b,'Auto-place all enabled points',lambda:self.auto_place(True))
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
-        label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
+        label(b,'Pitch / yaw / roll (degrees)');self.rot=entry(b,'')
         button(b,'Move socket',self.socket_apply)
         button(b,'Restore original location',self.socket_reset)
         options=ttk.LabelFrame(b,text='Optional points',padding=7)
@@ -288,11 +299,16 @@ class Studio(App):
         self.holder_button.pack(fill='x',pady=5)
         grid=ttk.Frame(options);grid.pack(fill='x')
         self.optional_points={}
+        self.holder_checks=[]
         for i,name in enumerate(placement.OPTIONAL):
             var=self.optional_points[name]=tk.BooleanVar(value=True)
-            ttk.Checkbutton(grid,text=placement.GUIDE[name][0],variable=var,
+            check=ttk.Checkbutton(grid,text=placement.GUIDE[name][0],variable=var,
                 command=lambda n=name,v=var:self.guard(lambda:self.include_points([n],v.get()))
-                ).grid(row=i//2,column=i%2,sticky='w',padx=3,pady=2)
+                )
+            check.grid(row=i//2,column=i%2,sticky='w',padx=3,pady=2)
+            if name in placement.HOLDERS:self.holder_checks.append(check)
+            if name==shovel.NAME:self.shovel_toggle=check
+        ttk.Label(options,text='Shovel requires a main hatch or tailgate.',wraplength=260).pack(fill='x')
         label(b,'Fuel cap donor  /  socFuelCap')
         self.fuel_cap=combo(b,['Hamster · round cap','Pickup · hinged door'],self.refresh)
         label(b,'Use Full build to see the closed cap.\nCenter it on the left-side opening.\nThe recess must be part of the body.')
@@ -452,7 +468,7 @@ class Studio(App):
             field.bind('<FocusOut>',lambda e:self.checkpoint(),add='+')
         for combo_field in (self.drive,self.profile,self.key):
             combo_field.bind('<<ComboboxSelected>>',lambda e:self.checkpoint(),add='+')
-        self.preview=combo(bar,['Auto','Chassis only','Custom only','Full build'],self.refresh)
+        self.preview=combo(bar,['Auto','Chassis only','Custom only','Full build',*game_preview.VIEWS],self.choose_preview)
         self.preview.configure(width=15);self.preview.pack_configure(side='left',padx=8)
         self.guide=ttk.Label(bar,wraplength=290);self.guide.pack(side='left')
         workspace.cameras(self,r)
@@ -672,8 +688,23 @@ class Studio(App):
                     col,face=self.closed[i]
                     self.scene[i]=(col,tuple(tuple(x+y for x,y in zip(rotated(sub(v,pivot),r),pivot)) for v in face))
         self.draw(fast)
+    def choose_preview(self):
+        view=self.preview.get()
+        if view in game_preview.VIEWS and self.trace is None:
+            self.end_socket_orbit()
+            self.cabin_view=False
+            self.socket_labels()
+        if view=='Cabin cutaway' and self.trace is None:
+            self._exterior_pose=(self.angle,self.pitch,self.zoom,getattr(self,'pan_x',0),getattr(self,'pan_y',0))
+            self.angle,self.pitch,self.zoom,self.pan_x,self.pan_y=1.26,1,2.1,0,0
+        elif getattr(self,'_exterior_pose',None):
+            self.angle,self.pitch,self.zoom,self.pan_x,self.pan_y=self._exterior_pose
+            self._exterior_pose=None
+        self.update()
     def change_tab(self,event):
-        if self.tabs.index('current')!=1:self.end_socket_orbit()
+        if self.tabs.index('current')!=1:
+            self.fit_tools.stop()
+            self.end_socket_orbit()
         self.scroll.yview_moveto(0)
         self.stop_play()
         self.trace=None
@@ -765,7 +796,7 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame') if k in s}
+        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
@@ -1339,7 +1370,7 @@ class Studio(App):
     def reset(self):
         self.project_past.clear();self.project_future.clear();self.current_edit=None
         self.vehicle_base.set('Hamster')
-        self.placement_settings={}
+        self.placement_settings={'uprightHolders':True}
         self.tire_fit=None
         self.tire_stop=None
         self.show_tires.set(False);self.tire_steer.set(0);self.tire_bump.set(0)
@@ -1486,8 +1517,17 @@ class Studio(App):
     def sync_socket_options(self,settings):
         off=placement.omitted_sockets(settings)
         self.off_mounts={ANCHOR[k] for k in inactive_doors(settings)} | off
+        if shovel.HINGE in self.off_mounts:self.off_mounts.add(shovel.NAME)
+        self.shovel_toggle.configure(state='disabled' if shovel.HINGE in self.off_mounts else 'normal')
         self.socket_steps=placement.steps(settings,ANCHOR)
-        for n,var in self.optional_points.items():var.set(n not in off)
+        for n,var in self.optional_points.items():var.set(n not in self.off_mounts)
+        if 'holders' in settings:
+            self.off_mounts.update(placement.HOLDERS)
+            self.holder_button.pack_forget()
+            for check in self.holder_checks:check.grid_remove()
+        else:
+            if not self.holder_button.winfo_manager():self.holder_button.pack(fill='x',pady=5)
+            for check in self.holder_checks:check.grid()
         restore=all(n in off for n in placement.HOLDERS)
         self.holder_button.configure(text='Restore all holders' if restore else 'Omit all holders')
         options=[row[0] for row in self.socket_steps]
@@ -1514,6 +1554,7 @@ class Studio(App):
         self.socket_center=tuple(self.positions[k])
         self.pan_x=self.pan_y=0
     def socket_camera(self,mode):
+        self.fit_tools.stop()
         if mode=='orbit':self.focus_socket()
         else:self.end_socket_orbit()
         self.cabin_view=mode=='seat'
@@ -1529,11 +1570,17 @@ class Studio(App):
         focus='cabin' if all_points=='cabin' else 'all' if all_points else self.socket.get()
         targets=placement.suggestions(self.files,self.initial,self.orig,self.groups,self.separated,self.parts,s,ANCHOR,focus)
         self.positions.update(targets);self.socket_cached=None
+        if focus in ('all',shovel.NAME) and shovel.NAME not in self.off_mounts:
+            shovel.sync(self.files,self.groups,s,reset=True)
+            self.placement_settings['shovelFrame']=s['shovelFrame']
+            targets[shovel.NAME]=self.positions[shovel.NAME]
         self.update();self.socket_read()
         self.status.config(text='Estimated %d point(s). Check the fit or use Undo edit.'%len(targets))
     def socket_read(self,automatic=True,redraw=True):
         if self.socket.get() not in self.positions:self.socket.set(next(iter(self.positions)))
         k=self.socket.get();self.set(self.loc,fmt(self.positions[k]))
+        if k!=self.socket_focus:self.fit_tools.stop()
+        self.fit_tools.labels()
         self.omit_point.configure(state='normal' if k in placement.OPTIONAL else 'disabled')
         if hasattr(self,'socket_steps'):
             options=[row[0] for row in self.socket_steps]
@@ -1549,27 +1596,27 @@ class Studio(App):
                 self.socket_focus=k
                 self.socket_labels()
         self.rot.configure(state='normal');self.set(self.rot,fmt(self.rotations.get(k,[])))
-        if k not in BAY:self.rot.configure(state='disabled')
+        if k not in BAY and k!=shovel.NAME:self.rot.configure(state='disabled')
         if redraw:self.draw()
     def socket_apply(self):
         k=self.socket.get()
         moved=self.loc.get()!=fmt(self.positions[k])
-        turned=k in BAY and self.rot.get()!=fmt(self.rotations[k])
+        turned=(k in BAY or k==shovel.NAME) and self.rot.get()!=fmt(self.rotations[k])
         if not (moved or turned):return
         if moved:self.positions[k]=vec(self.loc.get(),3)
         if turned:self.rotations[k]=vec(self.rot.get(),3)
         self.finish_socket()
     def finish_socket(self):
         k=self.socket.get()
-        if k in set(ANCHOR.values())|{'socFuelCap'} or k in BAY and self.engine_bay:self.update()
+        if self.preview.get() in game_preview.VIEWS or k in set(ANCHOR.values())|{'socFuelCap'} or k in placement.CABIN or k in BAY and self.engine_bay:
+            self.update()
         else:
-            if k=='socDriver':
-                eye=cabin_fit.eye(cabin_fit.stock(self.files),self.positions[k],cabin_layout(self.groups,self.settings()))
-                self.cabin_note.configure(text='Driver camera XYZ (cm) · '+fmt(eye))
+            self.fit_tools.refresh(self.settings(),None)
             self.checkpoint();self.draw()
     def socket_reset(self):
         k=self.socket.get()
         if k in BAY:self.rotations[k]=self.files.layouts['Hamster']['bay'][k][1][:]
+        if k==shovel.NAME:return self.auto_place(False)
         if k=='socBedbox':
             box=mesh_box(self.groups['Bedbox'])
             self.positions[k]=[v+x for v,x in zip(self.positions[k],hinge('Bedbox',box))]
@@ -1664,7 +1711,8 @@ class Studio(App):
 
     def settings(self):
         s={k:vec(w.get(),1)[0] for k,w in self.tune.items()}
-        if any(not 1<=s[k]<=400 for k in list(s)[4:]):raise ValueError('Use 1 to 400 percent')
+        if not 1<=s['Mass']<=500:raise ValueError('Use 1 to 500 percent for mass')
+        if any(not 1<=s[k]<=400 for k in list(s)[4:] if k!='Mass'):raise ValueError('Use 1 to 400 percent')
         if any(abs(s[k])>150 for k in list(s)[:4]):raise ValueError('Wheel adjustments limited to 150 cm')
         if not self.link_damping.get():
             s['rearDamping']=vec(self.rear_damping.get(),1)[0]
@@ -1781,7 +1829,10 @@ class Studio(App):
         info=cabin_layout(self.groups,settings)
         camera=cabin_fit.sync(self.files,self.groups,info,settings)
         self.placement_settings['cabinFrame']=settings['cabinFrame']
+        shovel.sync(self.files,self.groups,settings)
+        if 'shovelFrame' in settings:self.placement_settings['shovelFrame']=settings['shovelFrame']
         self.sync_socket_options(settings)
+        self.fit_tools.refresh(settings,info)
         for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1])):
             values=[k for k in options if k not in disabled and k not in self.off_mounts]
             widget.configure(values=values)
@@ -1810,23 +1861,31 @@ class Studio(App):
         self.collision_status()
         tab=self.tabs.index('current')
         view=self.preview.get()
+        if view in game_preview.VIEWS and self.trace is None:
+            if getattr(self,'_editor_inversion',None) is None:
+                self._editor_inversion=self.view_inverted.get()
+                self.view_inverted.set(True)
+        elif getattr(self,'_editor_inversion',None) is not None:
+            self.view_inverted.set(self._editor_inversion)
+            self._editor_inversion=None
         isolate=self.isolate.get() and tab==0 and view in ('Auto','Full build')
-        view_key=(view,tab==5,self.trace is not None,self.part.get() if isolate else None,scene_inputs(settings))
+        view_key=(view,tab==5,self.trace is not None,self.part.get() if isolate else None,scene_inputs(settings,view,self.preview_engine.get()))
         prev=getattr(self,'_view',None)
         if prev and prev[0] is self.groups and prev[1] is self.image and prev[2]==view_key:
             self.guide.config(text=prev[3])
         else:
             self._view=None
+            self._wheel_view=None
             self.ranges={};self.scene=[];self.colors={}
             visible,frame=preview_parts(self,self.files,self.parts,self.groups,settings,separated,
-                                        'Full build' if isolate else view,tab==5,self.trace is not None)
-            self.guide.config(text=self.frame+' chassis reference   /   Full build shows exported parts' if frame else 'Vehicle preview')
+                                        'Full build' if isolate else view,tab==5,self.trace is not None,self.preview_engine.get())
+            self.guide.config(text=self.frame+' chassis reference   /   Full build shows exported parts' if frame else view+' · Stock equipment for fit checks' if view in game_preview.VIEWS else 'Vehicle preview')
             self.reference_count=len(frame)
             self.scene.extend(('#489e9c',face) for face in frame)
             for part,mesh in visible.items():
                 if isolate and part!=self.part.get():continue
                 first=len(self.scene)
-                offset=self.positions[ANCHOR[part]] if part!='Body' else [0]*3
+                offset=self.positions[ANCHOR[part]] if part in ANCHOR else [0]*3
                 from depth_view import Textured
                 for slot,tris in mesh.items():
                     tex=materials.image(self) if slot==99 else materials.native_map(self.files,slot) if self.material_plan else None
@@ -1861,7 +1920,8 @@ class Studio(App):
             if not self.preview_engine.winfo_manager():
                 self.preview_engine.pack(after=self.item_note,fill='x',pady=3)
         else:self.preview_engine.pack_forget()
-        settings=dict(rotations=self.rotations,fuelCap=FUEL_CAPS[self.fuel_cap.current()])
+        settings=dict(rotations=self.rotations,fuelCap=FUEL_CAPS[self.fuel_cap.current()],
+                      uprightHolders=self.placement_settings.get('uprightHolders',False))
         item=socket_preview.model(self.files,self.groups,self.orig,ANCHOR,settings,name,self.preview_engine.get()) if enabled else None
         self.current_item=item
         self.frame_item.state(['!disabled' if item else 'disabled'])
@@ -1938,6 +1998,12 @@ class Studio(App):
         original=self.scene
         try:
             if self.highlight:self.scene=self.highlight
+            elif self.tire_pose and 'PreviewFL' in self.ranges:
+                cache=getattr(self,'_wheel_view',None)
+                if not cache or cache[0] is not original or cache[1] is not self.tire_pose:
+                    posed=game_preview.wheel_pose(original,self.ranges,self.tire_pose,self.tire_spec['rest'])
+                    self._wheel_view=(original,self.tire_pose,posed)
+                self.scene=self._wheel_view[2]
             elif self.tabs.index('current')==1 and self.socket.get() in placement.CABIN:
                 # Reuse the filtered render layer until the closed scene changes.
                 # The original ranges still belong to collision, articulation and export.
@@ -1985,7 +2051,8 @@ class Studio(App):
                                   fill='#fc414d' if hot else '',width=2)
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
-            self.draw_socket_item(proj)
+            if self.fit_tools.mode:self.fit_tools.draw()
+            else:self.draw_socket_item(proj)
             for name,v in self.positions.items():
                 if not self.socket_visible(name):continue
                 x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'
@@ -2053,6 +2120,8 @@ class Studio(App):
         self.current_edit=None;self.checkpoint()
     def load_state(self,obj):
         s=obj['settings']
+        inspection.validate_points(s)
+        self.fit_tools.stop()
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         if self.tire_fit and self.tire_stop is None and self.files.tires:
@@ -2060,7 +2129,7 @@ class Studio(App):
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))
@@ -2073,6 +2142,7 @@ class Studio(App):
         self.doors.current(s.get('doorCount',4))
         self.cabin.current(CABIN_MODES.index(s.get('cabin','stock')))
         self.detail.set(s.get('autoCollision','Stock'))
+        self.rotations.pop(shovel.NAME,None)
         self.align.set(s.get('align',False));self.named.set(s.get('named',False));self.fit=s.get('fit',{});self.shell=s.get('shell',[100,100]);self.rotations.update(s.get('rotations',{}))
         self.frame=s.get('frame','Hamster');self.bay_name=s.get('bay','Hamster')
         self.base.set(self.frame);self.bay.set(self.bay_name)
@@ -2093,6 +2163,7 @@ class Studio(App):
             if not p:return
             paks=Path(p).parent
         if not re.fullmatch('VW[A-Z0-9]{6,16}',uid):raise ValueError('Use VW followed by 6 to 16 uppercase letters or digits')
+        if not self.fit_tools.review(exporting=True):return
         path=fd.askdirectory(title='Choose export folder outside the game Paks directory')
         if not path:return
         folder=Path(path).resolve()
