@@ -44,7 +44,9 @@ function finishSocket(){
  if(!n)return
  checkpoint()
  // Marker-only changes are local. The next full preview or export receives all edits.
- if(hinges.includes(n)||n==='socFuelCap'||n==='socBedbox'||bayKeys.includes(n)&&state.settings.engineBay)run()
+ if(n==='socDriver'){run();return}
+ if(n==='socSteeringWheel'){clearSeat();render();return}
+ else if(hinges.includes(n)||n==='socFuelCap'||n==='socBedbox'||bayKeys.includes(n)&&state.settings.engineBay)run()
  else draw()
 }
 let socketOptions={}
@@ -116,13 +118,14 @@ function socketUI(s){
  cameraButton(views,'Cabin view','seat',seatActive)
  cameraButton(views,'Exterior view','exterior',!seatActive&&!socketOrbit)
  cameraButton(controls,socketOrbit?'Recenter on point':'Orbit point','orbit',!!socketOrbit)
- if(inside)label('Side doors hidden for interior placement.')
+ if(inside)label('Doors hidden. XYZ includes cabin fit and matches the exported PAK.')
  if(socketOrbit)label('Drag to orbit · Shift-drag to pan · Scroll to zoom. Drag the point or its axes to move it.')
  const auto=key=>{
   if(busy)return status('Wait for the preview first.')
   run(false,null,null,false,null,null,null,{placeSocket:key})
  }
  button(controls,'Auto-place this point',()=>auto(name),'gold')
+ if(inside)button(controls,'Fit driver, wheel and cassette',()=>auto('cabin'))
  button(controls,'Auto-place all enabled points',()=>auto('all'))
  numbers('Location XYZ (cm)',s.sockets[name],finishSocket)
  if(name==='socFuelCap'){
@@ -143,7 +146,7 @@ function socketUI(s){
  seatCache=seatViews.get(driverView)
  if(seatActive&&!seatCache&&!seatPending&&worker){
   seatPending={driverView,rev:seatRevision}
-  worker.postMessage({cutId:'seatView-'+seatRevision,previewCut:{seatView:true,driverView}})
+  worker.postMessage({cutId:'seatView-'+seatRevision,previewCut:{seatView:true,driverView,points:{socDriver:s.sockets.socDriver,socSteeringWheel:s.sockets.socSteeringWheel}}})
  }
 }
 function receiveSeat(data){

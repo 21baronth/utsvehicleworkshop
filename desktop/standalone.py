@@ -273,7 +273,7 @@ def door_sequence(p,disabled,lid_target=None):
     replace_export(p,name,data)
 
 
-def fit_cabin(p,layout,mode,edit=None):
+def fit_cabin(p,layout,mode,edit=None,camera=None,adjustments=None):
     from interior import CONTROLS,BASE,TRIM,xyz
     from Build_SIERRA import property_tag
     drop=layout['drop']
@@ -281,11 +281,13 @@ def fit_cabin(p,layout,mode,edit=None):
     targets={v:xyz(mounts[k]) for k,v in CONTROLS.items() if k in mounts}
     def stock(component):
         return read_vector(p,export_bytes(p,component+'_GEN_VARIABLE'),'RelativeLocation')
+    for label,offset in (adjustments or {}).items():
+        key=CONTROLS[label]
+        if key not in targets:targets[key]=[x+d for x,d in zip(stock(key),offset)]
     if 'meshHandbrake' in targets:
         targets[BASE]=[a+b-c for a,b,c in zip(targets['meshHandbrake'],stock(BASE),stock('meshHandbrake'))]
-    radio=targets.get('childMagnitola')
-    shift=[a-b for a,b in zip(radio,stock('childMagnitola'))] if radio else [0,0,-drop*.7]
-    if not targets and not drop and not layout['trim']:return shift
+    if camera is not None and list(stock('armInside'))!=camera:targets['armInside']=camera
+    if not targets and not drop and not layout['trim']:return
     for component in ('armInside','childSunVisorLeft','childSunVisorRight',*CONTROLS.values(),BASE):
         if component not in targets:
             if not layout['trim'] and not drop:continue
@@ -313,7 +315,6 @@ def fit_cabin(p,layout,mode,edit=None):
             delta=drop if component=='armInside' else drop*.7
             struct.pack_into('<f',data,tags['RelativeLocation'].value+8,pos[2]-delta)
         replace_export(p,label,data)
-    return shift
 
 
 def panel_defaults(p,label,settings,lid=False):
@@ -412,6 +413,8 @@ def compile_car(files,car,uid,groups,settings):
     if car not in names:raise ValueError('Select the stock Hamster base')
     disabled=inactive_doors(settings)
     layout=cabin_layout(groups,settings)
+    import cabin_fit
+    cabin,_,camera=cabin_fit.resolve(files,groups,layout,settings)
     groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
     generated,trim=automatic_boxes(groups,settings,files)
@@ -443,8 +446,7 @@ def compile_car(files,car,uid,groups,settings):
                 extra[source]=target.replace('ITEM_CarTrunkDoor_', 'ITEM_CarBedbox_').replace('_DoorTrunk','_Bedbox')
                 items.append((source,extra[source]))
                 if leaf(source).startswith('ITEM_'):lid_path=extra[source]
-    # Resolve the radio displacement before editing its cassette socket.
-    for source,target in sorted(items,key=lambda item:leaf(item[0])!='CAR_Hamster'):
+    for source,target in items:
         label=leaf(source)
         _,p=package(files,label)
         is_lid=target!=paths[source]
@@ -459,7 +461,8 @@ def compile_car(files,car,uid,groups,settings):
             else:
                 door_sequence(p,disabled)
                 if lid:spawn_lid(p,lid_path)
-            cassette=fit_cabin(p,layout,settings.get('cabin','stock'),edit)
+            shifts=cabin_fit.controls(cabin_fit.stock(files),layout,cabin[cabin_fit.WHEEL])
+            fit_cabin(p,layout,settings.get('cabin','stock'),edit,camera,shifts)
             import tire_fit
             tire_fit.apply(p,settings,files)
             tune(p,settings)
@@ -481,9 +484,7 @@ def compile_car(files,car,uid,groups,settings):
                     if not v:continue
                     if n.startswith('Wheel'):v=wheel(v,n[-2:],settings)
                     v=settings.get('sockets',{}).get(n,v)
-                    if n=='socCassette':v=[a+b for a,b in zip(v,cassette)]
-                    if n=='socSteeringWheel':
-                        v=[v[0],v[1],v[2]-layout['drop']*.7]
+                    if n in cabin:v=cabin[n]
                     struct.pack_into('<fff',p.exports,start+property_list(p,d)[0]['RelativeLocation'].value,*v)
                     if n in ('socEngine','socAccum','socRadiator') and n in settings.get('rotations',{}):
                         tag=property_list(p,d)[0]['RelativeRotation']

@@ -1,5 +1,6 @@
 import vehicle_collision as vc
 import placement
+import cabin_fit
 import wheel_arch
 import tire_fit
 from standalone import *
@@ -208,7 +209,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.2")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -262,6 +263,7 @@ class Studio(App):
             control.pack(side='top' if parent is b else 'left',fill='x',expand=True)
             self.socket_views[mode]=control
         button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
+        button(b,'Fit driver, wheel and cassette',lambda:self.auto_place('cabin'))
         button(b,'Auto-place all enabled points',lambda:self.auto_place(True))
         label(b,'Location XYZ (cm)');self.loc=entry(b,'')
         label(b,'Bay pitch / yaw / roll (degrees)');self.rot=entry(b,'')
@@ -739,7 +741,7 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets') if k in s}
+        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
@@ -1477,8 +1479,8 @@ class Studio(App):
         self.socket_views['orbit'].configure(text='Recenter on point' if mode=='orbit' else 'Orbit point')
     def auto_place(self,all_points):
         s=self.settings()
-        targets=placement.suggestions(self.files,self.initial,self.orig,self.groups,self.separated,self.parts,s,ANCHOR)
-        if not all_points:targets={self.socket.get():targets[self.socket.get()]}
+        focus='cabin' if all_points=='cabin' else 'all' if all_points else self.socket.get()
+        targets=placement.suggestions(self.files,self.initial,self.orig,self.groups,self.separated,self.parts,s,ANCHOR,focus)
         self.positions.update(targets);self.socket_cached=None
         self.update();self.socket_read()
         self.status.config(text='Estimated %d point(s). Check the fit or use Undo edit.'%len(targets))
@@ -1490,7 +1492,7 @@ class Studio(App):
             options=[row[0] for row in self.socket_steps]
             if k in options:
                 i=options.index(k);_,title,tip,inside=self.socket_steps[i]
-                if inside:tip+=' Side doors hidden for interior placement.'
+                if inside:tip+=' Doors hidden. XYZ includes cabin fit.'
                 self.socket_tip.config(text=f'{i+1} / {len(options)}   {title}\n{tip}')
                 if self.socket_center is not None:
                     if k!=self.socket_focus:self.focus_socket()
@@ -1511,14 +1513,18 @@ class Studio(App):
     def finish_socket(self):
         k=self.socket.get()
         if k in set(ANCHOR.values())|{'socFuelCap'} or k in BAY and self.engine_bay:self.update()
-        else:self.checkpoint();self.draw()
+        else:
+            if k=='socDriver':
+                eye=cabin_fit.eye(cabin_fit.stock(self.files),self.positions[k],cabin_layout(self.groups,self.settings()))
+                self.cabin_note.configure(text='Driver camera XYZ (cm) · '+fmt(eye))
+            self.checkpoint();self.draw()
     def socket_reset(self):
         k=self.socket.get()
         if k in BAY:self.rotations[k]=self.files.layouts['Hamster']['bay'][k][1][:]
         if k=='socBedbox':
             box=mesh_box(self.groups['Bedbox'])
             self.positions[k]=[v+x for v,x in zip(self.positions[k],hinge('Bedbox',box))]
-        else:self.positions[k]=self.initial[k][:]
+        else:self.positions[k]=cabin_fit.translate(self.initial[k],self.placement_settings.get('cabinFrame',{}).get(k,cabin_fit.ZERO))
         self.socket_read();self.update()
     def box_list(self,i):
         self.box.configure(values=['Body box  %02d'%(j+1) for j in range(len(self.collision))])
@@ -1723,6 +1729,9 @@ class Studio(App):
         else:self.trunk_fix.pack_forget()
         if self.trace is None:self.route_cache.clear()
         disabled=inactive_doors(settings)
+        info=cabin_layout(self.groups,settings)
+        camera=cabin_fit.sync(self.files,self.groups,info,settings)
+        self.placement_settings['cabinFrame']=settings['cabinFrame']
         self.sync_socket_options(settings)
         for widget,options in ((self.part,PARTS),(self.cpart,PARTS),(self.panel,PARTS[1:-1])):
             values=[k for k in options if k not in disabled and k not in self.off_mounts]
@@ -1738,9 +1747,7 @@ class Studio(App):
         self.motion_spec=swings(settings,dict(Bedbox=True))
         for name,slider in self.sliders.items():
             slider.state(['disabled' if name in disabled or name=='Bedbox' and name not in self.groups else '!disabled'])
-        info=cabin_layout(self.groups,settings)
-        text='Stock cabin' if settings['cabin']=='stock' or 'Body' not in self.parts else (
-            f"Camera lowered by {info['drop']:g} cm" if info['roof'] else 'Roof unclear · original camera')
+        text='Driver camera XYZ (cm) · '+fmt(camera)
         if info['trim']:text+=' · visors off'
         self.cabin_note.configure(text=text)
         self.named_parts=set(separated or {})-set(disabled)
@@ -1797,7 +1804,7 @@ class Studio(App):
         s=self.settings()
         body=self.groups.get('Body',self.orig['Body'])
         driver_view=self.socket.get()=='socDriver'
-        token=(id(body),w,h,self.interior,s['cabin'],driver_view)
+        token=(id(body),w,h,self.interior,s['cabin'],driver_view,tuple(self.positions['socDriver']),tuple(self.positions['socSteeringWheel']))
         if getattr(self,'socket_cached',None)!=token or not c.find_withtag('cabin'):
             data=placement.cabin_scene(self.files,body,cabin_layout(self.groups,s),s,driver_view)
             self.cabin_eye=data['eye']
@@ -1958,7 +1965,7 @@ class Studio(App):
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))

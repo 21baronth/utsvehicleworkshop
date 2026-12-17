@@ -126,12 +126,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.1'),fetch('./collision/workspace.html?v=0.27.1')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.2'),fetch('./collision/workspace.html?v=0.27.2')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.27.1'
+ css.href='./collision/web/style.css?v=0.27.2'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -185,7 +185,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.1')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.2')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -217,7 +217,8 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
   for(let item of Object.values(items))delete item.path
   state.parts=items;state.settings=settings;fitNote=note
  }
- cabinInfo=data.cabinInfo;contactNote=data.contact||''
+ if(JSON.stringify(cabinInfo)!==JSON.stringify(data.cabinInfo))clearSeat()
+ cabinInfo=data.cabinInfo;state.settings.cabinFrame=data.cabinFrame;contactNote=data.contact||''
  fitNotes=data.notes||[];cargoAlert=data.cargo;contacts=data.contacts||{}
  if(checkClearance){contactIndex=-1;if(Object.keys(contacts).length)nextCrossing(false)}
  if(data.axes)for(const [key,axis] of Object.entries(data.axes)){
@@ -225,7 +226,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
   if(item?.initialAxis){item.axis=axis;delete item.initialAxis}
  }
  if(data.scene){viewportMaps=data.maps||{};materialNotes=data.materialNotes||[];scene=data.scene;displayedScene=data.sceneId}
- if(data.scene||extra.placeSocket)clearSeat()
+ if(data.scene||extra.placeSocket||['socDriver','socSteeringWheel','socCassette'].some(k=>JSON.stringify(state.settings.sockets?.[k])!==JSON.stringify(data.sockets[k])))clearSeat()
  socketSteps=data.steps;socketOptions=data.optionalSockets
  if(hingeMode||extra.frameChange)travel=extra.liftHatch?{DoorTrunk:100}:{}
  fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()
@@ -254,8 +255,8 @@ function layoutUI(s){
   s.cabin=modes[i];cabinInfo=null;render();run()
  })
  if(state.parts.Body&&cabinInfo&&s.cabin&&s.cabin!=='stock'){
-  const {roof,drop,trim}=cabinInfo
-  label((roof?'Camera lowered by '+drop+' cm':'Roof unclear · original camera')+(trim?' · visors off':'')+(s.cabin==='minimal'?' · unplaced shifter and handbrake hidden':''))
+  const {trim}=cabinInfo
+  label(('Driver camera XYZ (cm) · '+cabinInfo.camera.map(v=>v.toFixed(1)).join(' / '))+(trim?' · visors off':'')+(s.cabin==='minimal'?' · unplaced shifter and handbrake hidden':''))
  }
 }
 function render(){
@@ -414,7 +415,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.27.1')
+ const w=new Worker('./worker.js?v=0.27.2')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

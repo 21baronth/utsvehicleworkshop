@@ -1,4 +1,18 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.2   |   Windows   |   Experimental
+
+## Fit the cabin
+
+In Sockets, choose Driver and use Fit driver, wheel and cassette to update only
+those three points. Start here when upgrading a project with displaced cabin
+parts. The seat estimate looks for a cushion and backrest under the roof.
+Inspect the result with Orbit point. If the seat is missing or hard to detect,
+position Driver manually and use Auto-place this point on Steering wheel.
+
+Cabin XYZ values include the roof adjustment. Moving the driver moves the
+first-person camera, with a height limit under a detected roof. The steering
+estimate uses the stock seated animation and standard wheel. Moving Radio in
+Edit interior carries the cassette with it. Auto-place Cassette restores its
+factory offset from the radio. Review the fit with other wheel types.
 
 ## Import and collision
 

@@ -35,7 +35,9 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.1) for the Windows editor or the self-hosted web edition. The 83-page product manual explains the controls in both editions. The 108-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+[Download version 0.27.2](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.2) for the Windows editor or the self-hosted web edition. The bundled PDFs cover 0.27.1. The 83-page product manual explains the controls in both editions. The 108-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+
+To refit an existing cabin, open **Sockets**, select **Driver** and choose **Fit driver, wheel and cassette**. If the model lacks a distinct seat, position **Driver** manually, then select the steering wheel and choose **Auto-place this point**. Moving **Radio** in **Edit interior** also moves the cassette, preserving its offset.
 
 In **Sockets**, choose **Orbit point** or right-drag from **Cabin view**. Drag to orbit, Shift-drag to pan and scroll to zoom. Drag an axis to position the mount, then choose **Recenter on point**. Separate side doors return when you select an exterior mount or leave Sockets. For doors fused to the body, separate them first with Object Manager or Fit.
 

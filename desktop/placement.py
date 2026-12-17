@@ -5,14 +5,16 @@ from fitting import BASES,choices,transform,body_triangles,package,mesh_info,soc
 from assembly import mesh_box,hinge
 from panels import sample
 import interior
+import cabin_fit
+from fitting import cabin_layout
 
 GLASS_MODELS={k:'SM_Item_Windshield_'+k for k in ('Bear','Cobra','Sparrow','Wrangel')}
 GLASS_MODELS['Farmer']='SM_CarFarmer_Windshield'
-CABIN=('socDriver','socSteeringWheel','socCassette')
+CABIN=cabin_fit.POINTS
 GUIDE={
- 'socDriver':('Driver','Center the seated driver over the seat base. Check the steering column in front.'),
- 'socSteeringWheel':('Steering wheel','Center the column in front of the driver, below the gauges.'),
- 'socCassette':('Cassette','Line up the tape slot with the radio in the center stack.'),
+ 'socDriver':('Driver','Fit the seat first. The game camera follows this point.'),
+ 'socSteeringWheel':('Steering wheel','Auto-place uses the current driver and the stock hand pose.'),
+ 'socCassette':('Cassette','Auto-place restores the tape offset from the radio in Edit interior.'),
  'socWindshield':('Windshield','Center the glass in the opening. Check its lower edge from the side.'),
  'socEngine':('Engine','Center over the engine cradle. Check the hood in Edit engine bay.'),
  'socAccum':('Battery','Place on the battery tray, clear of the front tire.'),
@@ -146,7 +148,7 @@ def frame_change(files,s,parts,key,dims=None,base=False):
         s['collisionParts']={}
     return 'Surface refitted'+(' · retained shell size for traced cuts' if traced and base else '')
 
-def suggestions(files,initial,orig,groups,sep,parts,s,anchors):
+def suggestions(files,initial,orig,groups,sep,parts,s,anchors,focus=None):
     key=s.get('frame','Hamster')
     body=groups.get('Body',orig['Body'])
     raw,pos=donor(files,key)
@@ -154,6 +156,10 @@ def suggestions(files,initial,orig,groups,sep,parts,s,anchors):
     def map_point(point):
         return [c+(x-a)*(d-c)/max(.001,b-a) for x,(a,b),(c,d) in zip(point,source,target)]
     defaults={k:map_point(pos[k]) if k in pos else list(v) for k,v in initial.items()}
+    def cabin_targets():
+        return cabin_fit.fitted(cabin_fit.stock(files),body,cabin_layout(groups,s),s,defaults.get('socDriver'),focus)
+    if focus in CABIN or focus=='cabin':
+        return {k:[round(n,4) for n in v] for k,v in cabin_targets().items() if k in s['sockets']}
     if 'socTrunkDoor' in pos and not s.get('fit',{}).get('DoorTrunk',{}).get('source'):
         defaults['socTrunkDoor']=map_point([a+b for a,b in zip(pos['socTrunkDoor'],stock_lift_origin(files,key))])
     if key!='Hamster':
@@ -185,7 +191,9 @@ def suggestions(files,initial,orig,groups,sep,parts,s,anchors):
             v=defaults[name]
             hit=sample(body,panel,[v[i]],[v[j]]).get((0,0))
             if hit is not None:v[k]=sign*hit
-    return {n:[round(x,4) for x in defaults[n]] for n,_,_,_ in steps(s,anchors) if n in defaults}
+    if focus in (None,'all'):defaults.update(cabin_targets())
+    return {n:[round(x,4) for x in defaults[n]] for n,_,_,_ in steps(s,anchors)
+            if n in defaults and focus in (None,'all',n)}
 
 def cabin_scene(files,body,layout,s,driver_view=False):
     edit=deepcopy(s.get('interior',{}))
@@ -193,8 +201,8 @@ def cabin_scene(files,body,layout,s,driver_view=False):
     driver=s['sockets'].get('socDriver',[-42,0,52])
     if driver_view:
         edit['eye']=[driver[0]-65,0,round(max(173-layout['drop'],driver[2]+91),1)]
-    elif 'eye' not in edit:
-        edit['eye']=[driver[0]-26,0,round(max(173-layout['drop'],driver[2]+91),1)]
+    else:
+        edit['eye']=cabin_fit.eye(cabin_fit.stock(files),driver,layout)
     # Cut away the rear wall and seat backs in this view only. A short cab
     # would otherwise hide every marker behind the truck bed.
     cutoff=driver[0]-8

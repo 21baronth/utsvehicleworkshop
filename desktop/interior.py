@@ -20,12 +20,17 @@ def xyz(v):
         raise ValueError('Enter three valid coordinates in cm.')
     return list(v)
 
-def anchors(files,layout):
+def anchors(files,layout,vehicle=None):
     p=package(files,'CAR_Hamster')[1]
     result={}
+    shifts={}
+    if vehicle and 'socSteeringWheel' in vehicle.get('sockets',{}):
+        import cabin_fit
+        shifts=cabin_fit.controls(cabin_fit.stock(files),layout,vehicle['sockets'][cabin_fit.WHEEL])
     for name,key in CONTROLS.items():
         v=list(read_vector(p,export_bytes(p,key+'_GEN_VARIABLE'),'RelativeLocation'))
-        if name not in FLOOR:v[2]-=layout['drop']*.7
+        if name in shifts:v=[x+d for x,d in zip(v,shifts[name])]
+        elif name not in FLOOR:v[2]-=layout['drop']*.7
         result[name]=[round(x,3) for x in v]
     result[BADGE]=[33,42,round(134-layout['drop']*.7,2)]
     return result
@@ -136,7 +141,7 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
         import cargo_clearance
         check=cargo_clearance.inspect(body,groups or {},files,s,t,plan,lids)
         return dict(edit=edit,cargo=check,**cargo_trim.cutaway(body,t,plan,wheel,lids,trunk_view,show_lid,check))
-    defaults=anchors(files,layout)
+    defaults=anchors(files,layout,vehicle)
     mounts=edit.setdefault('mounts',{})
     camera=[-70,0,round(173-layout['drop'],1)]
     eye=xyz(edit.get('eye',camera))
@@ -218,7 +223,7 @@ def editor(body,files,layout,edit,mode='cabin',selected='Radio',click=None,snap=
             pos=[round(e+best*r,2) for e,r in zip(eye,ray)]
         placements[selected]=mounts[selected]=pos
         if selected==BADGE and edit.get('name'):
-            result=editor(body,files,layout,edit,mode,selected)
+            result=editor(body,files,layout,edit,mode,selected,vehicle=vehicle)
             result['note']=note
             return result
     pins=[[k,*screen(v),k in mounts] for k,v in placements.items()]
