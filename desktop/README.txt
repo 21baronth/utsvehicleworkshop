@@ -10,6 +10,25 @@ The offline edition includes both PDFs. The standard download opens them
 on the Workshop site. To use it offline, save the two PDFs in the docs
 folder beside the covers, keeping the original filenames.
 
+Product manual (PDF)
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.28.1.pdf?rev=22276c0df482
+
+Illustrated Sierra guide (PDF)
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.28.1.pdf?rev=517696c85563
+
+## Check the cabin before placing sockets
+
+After assembly, turn off Show item preview. Look for a built-in steering
+wheel, shifter or handbrake. If the game will supply a working copy,
+open Object Manager and use Pick connected piece to select the imported
+one. Ctrl-click additional pieces. Use Isolate to check that the column,
+dashboard and console are clear. Choose Show all, Exclude from export,
+Assign and Apply objects. Hide only changes the preview.
+
+See the manual on pages 106-108 and the illustrated guide on pages 136-138.
+For trunk lining and the two save tests, see manual pages 103-105 and
+guide pages 132-135.
+
 ## Tune a vehicle
 
 In Tune, select a handling profile to preview its percentages. Apply profile
@@ -188,12 +207,6 @@ shell or steering range. Older fitted projects use their current limit until
 you fit again.
 
 ## Version 0.25.0
-Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.28.0.pdf?rev=3a16006e47a7
-
-Illustrated Sierra guide (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.28.0.pdf?rev=10a5d1c80385
-
 Choose a vehicle base to fit a stock shell or keep your imported body. All bases use the Hamster runtime. After changing the frame, review the new Surface collision and any previous custom edits in Collision.
 Use Move to include or omit a hood or hatch. Refit hinge to open upward corrects an inverted trunk lid and previews the opening. Drop-down tailgate uses the bottom hinge.
 Use Previous and Next in Sockets to check each mount. Cabin points open the seat view. Select Orbit point or right-drag from Cabin view to inspect a mount in 3D. Drag to orbit, Shift-drag to pan and scroll to zoom. Drag an axis or right-drag the marker to move it. Recenter on point follows the edited position. Use Exterior view to return to the whole vehicle.
