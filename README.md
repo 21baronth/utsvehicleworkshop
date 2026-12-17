@@ -37,13 +37,23 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.3) for the Windows editor or the self-hosted web edition. The 90-page product manual explains the controls in both editions. The 116-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+[Download version 0.27.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.3) for the Windows editor or the self-hosted web edition.
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
 To refit an existing cabin, open **Sockets**, select **Driver** and choose **Fit driver, wheel and cassette**. If the model lacks a distinct seat, position **Driver** manually, then select the steering wheel and choose **Auto-place this point**. Moving **Radio** in **Edit interior** also moves the cassette, preserving its offset.
 
 In **Sockets**, choose **Orbit point** or right-drag from **Cabin view**. Drag to orbit, Shift-drag to pan and scroll to zoom. Drag an axis to position the mount, then choose **Recenter on point**. Separate side doors return when you select an exterior mount or leave Sockets. For doors fused to the body, separate them first with Object Manager or Fit.
+
+### Manual and Sierra guide
+
+Select a cover to open the PDF. The **product manual** (90 pages) explains the controls in both editions. The **illustrated guide** (116 pages) follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+
+<p align="center">
+  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.3.pdf"><img src="docs/product-manual-cover.png" width="30%" alt="Open the Vehicle Workshop product manual (PDF, 90 pages)"></a>
+  &nbsp;
+  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.3.pdf"><img src="docs/sierra-guide-cover.png" width="62%" alt="Open the illustrated Sierra guide (PDF, 116 pages)"></a>
+</p>
 
 | Topic | Product manual | Illustrated guide |
 | --- | --- | --- |
