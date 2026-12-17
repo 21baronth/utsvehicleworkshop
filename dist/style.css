@@ -81,6 +81,12 @@ input[type=checkbox]{width:auto}
 label{display:block;color:#c9cdd3;font-size:13px;margin-top:8px}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 dialog{background:var(--panel);color:#eee;border:1px solid #474d54;border-radius:12px;width:min(465px,94vw);padding:24px;box-shadow:0 20px 85px #0008}
+dialog:has(.guideBooks){width:min(620px,94vw);padding:clamp(14px,4vw,24px);overflow-wrap:anywhere}
+.guideBooks{display:grid;grid-template-columns:566fr 1168fr;gap:clamp(10px,3vw,18px);clear:both;margin:20px 0}
+.guideBooks a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 0 8px;overflow:hidden;font-weight:600;text-align:center}
+.guideBooks img{width:100%;height:auto;aspect-ratio:1168/800}
+.guideBooks a:first-child img{aspect-ratio:566/800}
+.guideBooks a:is(:hover,:focus-visible){color:var(--gold);border-color:var(--gold);background:var(--tint)}
 dialog::backdrop{background:#06080acc}
 .close{float:right;font-size:20px;padding:3px 10px}
 h2{margin:4px 0 16px}

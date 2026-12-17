@@ -50,9 +50,9 @@ In **Sockets**, choose **Orbit point** or right-drag from **Cabin view**. Drag t
 Select a cover to open the PDF. The **product manual** (90 pages) explains the controls in both editions. The **illustrated guide** (116 pages) follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
 
 <p align="center">
-  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.3.pdf"><img src="docs/product-manual-cover.png" width="30%" alt="Open the Vehicle Workshop product manual (PDF, 90 pages)"></a>
+  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.27.3.pdf"><img src="dist/docs/product-manual-cover.png" width="30%" alt="Open the Vehicle Workshop product manual (PDF, 90 pages)"></a>
   &nbsp;
-  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.3.pdf"><img src="docs/sierra-guide-cover.png" width="62%" alt="Open the illustrated Sierra guide (PDF, 116 pages)"></a>
+  <a href="https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.27.3.pdf"><img src="dist/docs/sierra-guide-cover.png" width="62%" alt="Open the illustrated Sierra guide (PDF, 116 pages)"></a>
 </p>
 
 | Topic | Product manual | Illustrated guide |
