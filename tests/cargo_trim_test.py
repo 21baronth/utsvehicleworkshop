@@ -129,6 +129,34 @@ for option in ({},{'rearWall':'Open'},{'floorOnly':True},{'omitFloor':True},{'ad
     assert not sample({2:unsealed},'Hood',[-55],[0])
 print('Recessed floor joins the sill below a raked lid and respects the trim controls')
 
+# The Crown Victoria has a split sill. Its short end edges run from the
+# cut jambs to points inside the lining. The tub is inset 1.5 cm per side.
+from cargo_trim import corner_seals,sill_return
+plan=dict(opening=(-59.5,60.5,67),wall='Auto',rims=[98],
+          left=[[(-281,-56.5,67)]],right=[[(-281,57.5,67)]])
+for y,sign in ((-58,-1),(59,1)):
+    base=(-291,y,68.9)
+    inner=(-291,y-sign*3,68.9)
+    top=(-283,y,100.8)
+    side=y-sign*1.5
+    trunk=dict(size=[100,114,31])
+    assert sill_return(base,inner,plan,trunk)==((-281,inner[1],67),(-281,side,67))
+    assert sill_return(base,top,plan,trunk)==((-281,side,97.8),(-281,side,67))
+    assert not sill_return((-291,y+sign,68.9),inner,plan,trunk)
+    assert not sill_return(base,top,dict(plan,wall='Open'),trunk)
+    # An inner fold and an outer crease do not share a vertex with the sill.
+    floor=(-281,side,67)
+    joins=[((-291.2,y,65.9),floor),((-290.8,y,67),floor),
+           ((-292.4,y,69.2),(-281,side,69.2))]
+    seals=list(corner_seals(joins,plan['opening']))
+    assert seals and seals==list(corner_seals(joins[::-1]+joins,plan['opening']))
+    assert any({v[0] for v in face}=={joins[0][0],joins[1][0],floor} for face in seals)
+    assert all(abs(v[0][1]-y)<=1.5 for face in seals for v in face)
+    assert not list(corner_seals([joins[0],((-270,y,67),floor)],plan['opening']))
+assert not sill_return((-283,-58,96),(-283,59,96),plan,trunk)
+assert not sill_return(base,top,dict(plan,right=[[(-281,40,67)]]),trunk)
+print('Inset tub joins both split sill corners without spanning the aperture')
+
 # Physics has to support a loose item at the visible floor height while
 # leaving space to move it in through the cut between the taillights.
 from cargo_trim import collision_boxes

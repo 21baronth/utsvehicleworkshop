@@ -121,7 +121,7 @@ function motionUI(){
   button(controls,motionLabel(key)+' '+degrees+'° · Next ('+(contactIndex+1)+'/'+items.length+')',()=>nextCrossing(),'gold')
   label('Gold rings mark sampled crossings. Red marks contact near the current angle.')
  }
- label('Preview only. Panels reload closed in game.')
+ label('Preview only. Open or close a custom trunk lid in game to save its position.')
 }
 let overlay=false
 function hingeTransform(key){

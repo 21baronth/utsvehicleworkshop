@@ -7,6 +7,7 @@ from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry,graph_script
 from Build_SIERRA import sockets,read_vector,add_collision_boxes
 from Handling import wheel_templates
 from CookedEdits import Graph
+import hatch_state
 import re,json,uuid
 PAKS=BASE.parent/'UnderTheSandREDUX/Content/Paks'
 STOCK='UnderTheSandREDUX-WindowsNoEditor.pak'
@@ -14,6 +15,7 @@ from Build_SIERRA import property_tag
 ROOT='UnderTheSandREDUX/Content/'
 GLASS='SM_Item_Windshield_Hamster'
 HOOD_PARENT='_ITEM_CarHood_parent'
+PANEL_PARENTS={HOOD_PARENT,hatch_state.PARENT}
 SKIN={'MAT_':'PolygonFarm/Materials/Mat_PolygonFarm_01_A',
       'T_':'PolygonFarm/Textures/T_PolygonFarm_01_A_clean'}
 
@@ -58,17 +60,17 @@ def stock_assets(path):
     wind=set(GLASS_MODELS.values())
     def tire_file(key):
         return '/_ITEMS/Wheels/' in key and key.rsplit('/',1)[-1].startswith(('ITEM_WheelTire_','SM_Item_WheelTire_'))
-    extras=MESHES|wind|DONORS|{HOOD_PARENT}|set(POWER.values())|set(CAP_MESHES.values())
+    extras=MESHES|wind|DONORS|PANEL_PARENTS|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
     data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and (Path(k).stem in extras or tire_file(k))) or k in street_files)
     # Preview-only meshes never enter the export package or the donor library.
     guides={k:data.pop(k) for k in list(data) if Path(k).stem in MESHES}
     import tire_fit
-    result=Assets({k:v for k,v in data.items() if Path(k).stem!=HOOD_PARENT and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    result=Assets({k:v for k,v in data.items() if Path(k).stem not in PANEL_PARENTS and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
     # The spoiler's mesh and item blueprint share a filename.
     result.guide_assets={k:v for k,v in guides.items() if Path(k).stem!='ITEM_Spoiler_1' or '/Meshes/' in k}
     result.tires=tire_fit.measure(data,package(result,'CAR_Hamster')[1])
-    result.library.update({k:v for k,v in data.items() if Path(k).stem in wind or Path(k).stem==HOOD_PARENT})
+    result.library.update({k:v for k,v in data.items() if Path(k).stem in wind or Path(k).stem in PANEL_PARENTS})
     result.caps={}
     for donor,label in CAP_MESHES.items():
         result.caps[donor]=body_triangles(package(data,label)[1],label)[0]
@@ -521,6 +523,16 @@ def compile_car(files,car,uid,groups,settings):
                     mats.append((slot,path,'Material'))
                 if max(g)>=count+len(mats):raise ValueError('Unsupported material on '+part)
                 render(p,label,g,mats)
+        if label=='ITEM_CarTrunkDoor_Hamster' and not is_lid and groups.get('DoorTrunk'):
+            # Only the custom main hatch inherits the saved-state behavior.
+            # A bedbox shares this donor but must keep its own stock timeline.
+            stem,parent=package(files.library,hatch_state.PARENT)
+            hatch_state.remember_hatch(parent)
+            private='_ITEMS/Doors/'+uid+'/_ITEM_Trunk_'+uid
+            redirect={stem[len(ROOT):]:private}
+            remap(parent,redirect)
+            put(out,ROOT+private,parent)
+            remap(p,redirect)
         remap(p,extra if is_lid else paths)
         if label.startswith('SM_') and 'BodySetup' in p.names:fix_physics_bulk_offset(p)
         put(out,ROOT+target,p)

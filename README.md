@@ -39,7 +39,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.28.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.28.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.28.0.zip)
+[Version 0.28.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.28.1) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.28.1.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 

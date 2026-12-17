@@ -452,8 +452,12 @@ def sill_return(a,b,plan,trunk):
         if abs(y-(r-1.5))<.1:return min(r,hi)
     def join(p):
         _,y,h=p
-        if not max(l,lo)<=y<=min(r,hi):return
         side=corner(y)
+        # The tub can sit just inside the cut. Allow the two actual jambs
+        # to reach its side walls without drawing across a wheel well.
+        if side is None:
+            if not max(l,lo)<=y<=min(r,hi):return
+        elif abs(side-y)>3:return
         if abs(h-(lip+1.5))<=2:
             top=min(lip,rim,z+3 if plan['wall']=='Low sill' else rim)
             return rear,y if side is None else side,top
@@ -462,6 +466,19 @@ def sill_return(a,b,plan,trunk):
         if side is not None and lip<h<=rim+4:return rear,side,min(h-3,rim)
     u,v=join(a),join(b)
     if u and v and (max(u[2],v[2])<=lip or u[1]==v[1]):return v,u
+
+def corner_seals(joins,opening):
+    """Join separate sill and jamb edges at a stepped lower corner."""
+    left,right,lip=opening
+    for y in (left+1.5,right-1.5):
+        # Only link short offsets on the same jamb. Some models have an
+        # extra fold between the exterior panel and the inner sill.
+        local=sorted({(p,q) for p,q in joins if abs(p[1]-y)<.1 and abs(p[2]-lip)<=3},
+                     key=lambda pair:(pair[0][2],pair[0][0]))
+        for (a,u),(b,v) in zip(local,local[1:]):
+            if not .01<dist(a,b)<=4 or abs(u[1]-v[1])>.1:continue
+            yield from strip(a,b,v,u)
+            yield from strip(a,b,(b[0],b[1],b[2]+3),(a[0],a[1],a[2]+3))
 
 def returns(body,groups,settings,plan=None):
     """Find open jambs next to a traced panel. Leave unrelated holes alone."""
@@ -516,6 +533,7 @@ def returns(body,groups,settings,plan=None):
             if not x-length*.68<=p[0]<=x+length*.5:return
             if abs(p[1]-y)>width*.82:return
             return u,max(lo,min(hi,p[1])),rim
+        joins=[]
         for a,b,face,single in edges:
             if not close(a) or not close(b):continue
             if seal:
@@ -533,7 +551,10 @@ def returns(body,groups,settings,plan=None):
                     bridge=sill_return(a,b,plan,trunk) if part=='DoorTrunk' and trunk else None
                     u,v=inset(a,bridge),inset(b,bridge)
                     yield from strip(a,b,v,u)
-                    if bridge:yield from strip(u,v,*bridge)
+                    if bridge:
+                        yield from strip(u,v,*bridge)
+                        joins.extend(((u,bridge[1]),(v,bridge[0])))
             if inside and single and id(face) not in seen:
                 seen.add(id(face))
                 yield reverse(face)
+        if joins:yield from corner_seals(joins,plan['opening'])

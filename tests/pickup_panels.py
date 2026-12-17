@@ -80,6 +80,7 @@ def check_assets(stock):
     check_fuel_cap(files)
     name='SM_Car_Hamster_DoorTrunk'
     hatch=body_triangles(package(files,name)[1],name)
+    check_saved_hatch(files,hatch)
     s=dict(sockets=dict(socTrunkDoor=[-250,0,115],socBedbox=[-60,0,125]),dropGate=True,rearHinges=True)
     change_hinges({},dict(DoorTrunk=hatch),s,None,'dropGate')
     assert [round(a+b,4) for a,b in zip(s['sockets']['socTrunkDoor'],s['fit']['DoorTrunk']['shift'])]==[-250,0,115]
@@ -104,6 +105,44 @@ def check_assets(stock):
                 for key,offset in [('ToSocket',0),('CanAttachTo_Sockets',4)]:
                     start=tags[key].value+offset
                     assert data[start:start+8]==p.fname('socBedbox')
+
+
+def check_saved_hatch(files,hatch):
+    from hatch_state import PARENT,MARKER,remember_hatch
+    from copy import deepcopy
+    uid='VWTEST024'
+    private='_ITEM_Trunk_'+uid
+    donor=deepcopy(files.library)
+    opts=dict(sockets=dict(socTrunkDoor=[-250,0,115],socBedbox=[-60,0,125]))
+    for groups,overrides,enabled in [
+            ({},{},False), (dict(Bedbox=hatch),{},False),
+            (dict(DoorTrunk=hatch),dict(disabledPanels=['DoorTrunk']),False),
+            (dict(DoorTrunk=hatch),{},True),
+            (dict(DoorTrunk=hatch,Bedbox=hatch),dict(dropGate=True),True)]:
+        out=compile_car(files,'Hamster',uid,groups,dict(opts,**overrides))
+        assert files.library==donor
+        assert not any(Path(path).stem in {PARENT,'BP_SaveController'} for path in out)
+        assert any(Path(path).stem==private for path in out)==enabled
+        child=package(out,'ITEM_CarTrunkDoor_'+uid)[1]
+        assert (private+'_C' in child.imports)==enabled
+        assert (PARENT+'_C' in child.imports)!=enabled
+        if 'Bedbox' in groups:
+            lid=package(out,'ITEM_CarBedbox_'+uid)[1]
+            assert PARENT+'_C' in lid.imports and private+'_C' not in lid.imports
+        if enabled:
+            parent=package(out,private)[1]
+            script=export_bytes(parent,'ExecuteUbergraph_'+private)
+            assert script.count(MARKER.encode()+b'\0')==2
+            assert {'Map_Add','Map_Remove','Map_Find'}<=set(parent.imports)
+            assert script[24:40]==parent.fname('IntProperty')+parent.fname('EntryPoint')
+    # Refuse an unknown script before changing its names, imports or exports.
+    parent=package(files.library,PARENT)[1]
+    parent.exports[parent.export_entry('ExecuteUbergraph_'+PARENT)[2]+2406]^=1
+    before=bytes(parent.header),bytes(parent.exports)
+    try:remember_hatch(parent)
+    except ValueError as err:assert 'Unsupported stock trunk timeline' in str(err)
+    else:raise AssertionError('Unexpected stock script was accepted')
+    assert (parent.header,parent.exports)==before
 
 
 if __name__=='__main__':

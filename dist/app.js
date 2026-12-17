@@ -126,12 +126,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.28.0'),fetch('./collision/workspace.html?v=0.28.0')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.28.1'),fetch('./collision/workspace.html?v=0.28.1')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.28.0'
+ css.href='./collision/web/style.css?v=0.28.1'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -185,7 +185,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.28.0')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.28.1')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -261,7 +261,7 @@ function layoutUI(s){
  }
 }
 let handlingProfiles
-fetch('./tune-profiles.json?v=0.28.0').then(response=>{
+fetch('./tune-profiles.json?v=0.28.1').then(response=>{
  if(!response.ok)throw Error('Missing handling profiles')
  return response.json()
 }).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
@@ -466,7 +466,7 @@ $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
-  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.1-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
@@ -492,7 +492,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.28.0')
+ const w=new Worker('./worker.js?v=0.28.1')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

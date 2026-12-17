@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.28.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.28.1   |   Windows   |   Experimental
 
 ## Quick guide
 
@@ -33,6 +33,11 @@ Apply cut and check the opening in Move.
 Existing cuts keep their saved depth. To upgrade a flat trace, turn on
 Whole panel, then drag the corners onto the actual surfaces or retrace.
 Turn it off to set the inward reach from the hinge or exterior by hand.
+
+Rebuild the PAK to save a custom trunk lid's open or closed position.
+Open or close it in the game, wait for the motion to finish, then save.
+Move sliders only preview the movement. Stock lids, other panels and
+older saves without a recorded opening keep the game's normal behavior.
 
 ## Preview a mounted item
 
@@ -435,4 +440,4 @@ For OBJ usemtl or GLB material names, use paint, glass, headlight, indicator, re
 VERIFICATION
 The archive writer reopens the PAK, checks its index, payloads, class tag, vehicle asset imports, mesh decoding and spawn reference. Actual spawn, save persistence, game handling and compatibility still require gameplay tests.
 
-Spawn checks the ground ahead and then behind you. If all six spots are blocked or uneven, move to open ground and try again. Re-export older projects to update the shortcut. Like the stock Hamster, the SUV reloads with its panels closed.
+Spawn checks the ground ahead and then behind you. If all six spots are blocked or uneven, move to open ground and try again. Re-export older projects to update the shortcut. Stock panels reload closed. A rebuilt custom trunk lid remembers its last in-game opening or closing action.

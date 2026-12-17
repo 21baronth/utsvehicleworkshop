@@ -210,7 +210,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.28.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.28.1")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -443,7 +443,8 @@ class Studio(App):
         button(motion,'Check body clearance',self.check_clearance)
         self.contact=ttk.Label(motion,wraplength=275);self.contact.pack(anchor='w')
         self.jump=ttk.Button(motion,text='Next crossing',command=self.next_contact)
-        label(motion,'Preview only. Panels reload closed in game.')
+        ttk.Label(motion,wraplength=275,foreground='#ddb078',
+                  text='Preview only. Open or close a custom trunk lid in game to save its position.').pack(anchor='w',pady=(7,3))
         self.project_past=[];self.project_future=[];self.current_edit=None;self.replaying=False
         bar=ttk.Frame(r);bar.pack(fill='x')
         self.root.bind('<KeyPress>',self.project_key,add='+')
