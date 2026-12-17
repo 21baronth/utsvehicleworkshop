@@ -147,17 +147,61 @@ def inset_polygon(points,gap):
     list(convex_pieces(result))
     return result
 
-def skin_depth(body,part,depth):
+def outline_frame(body,part,points):
+    """Fit a common viewing direction to the picked rim, including folded lids.
+
+    Points store U, V and optionally the signed outward distance at the click.
+    The third coordinate mirrors with the door. Older planar points still work.
+    """
+    i,j,k,sign=projection(part)
+    def local(p):return p[i],p[j],sign*p[k]
+    if not 3<=len(points)<=128:raise ValueError('Mark 3 to 128 points')
+    if not all(len(p) in (2,3) and all(isfinite(v) for v in p) for p in points):
+        raise ValueError('Invalid outline coordinates')
+    sampled=[p for p in points if len(p)==3]
+    if len(sampled)<3:
+        return local,[p[:2] for p in points],None
+    if len(sampled)!=len(points):
+        # Recover old 2D points from the visible skin. Interpolate only for
+        # clicks off the mesh so the other picks still define the fold.
+        distance=skin_depth(body,part,0,minimum=-inf)
+        def fill(n,p):
+            if len(p)==3:return p
+            origin=[0,0,0]
+            origin[i],origin[j]=p
+            surface=-distance(origin)
+            if isfinite(surface):return (*p,surface)
+            left=next(d for d in range(1,len(points)) if len(points[n-d])==3)
+            right=next(d for d in range(1,len(points)) if len(points[(n+d)%len(points)])==3)
+            value=(right*points[n-left][2]+left*points[(n+right)%len(points)][2])/(left+right)
+            return (*p,value)
+        points=[fill(n,p) for n,p in enumerate(points)]
+    # Newell normal. Orient it toward the outside independently of winding.
+    area=[cross(a,b) for a,b in zip(points,points[1:]+points[:1])]
+    a,b,c=unit(tuple(sum(axis) for axis in zip(*area)))
+    if (c if abs(c)>1e-6 else (a if part=='Hood' else b))<0:
+        a,b,c=-a,-b,-c
+    # Rotate the normal to +Z. Keep the original geometry and UVs in world space.
+    def rotate(x,y,z):
+        offset=(a*x+b*y)/(1+c)+z
+        return x-a*offset,y-b*offset,a*x+b*y+c*z
+    def project(p):return rotate(*local(p))
+    rim=[rotate(*p) for p in points]
+    return project,[p[:2] for p in rim],min(p[2] for p in rim)
+
+
+def skin_depth(body,part,depth,project=None,minimum=None):
     """Measure depth behind the exterior at each clipped vertex using indexed rays."""
     i,j,k,sign=projection(part)
     bins=defaultdict(list)
     # Keep the index bounded on imports that still need unit conversion.
     box=bounds(v[0] for tris in body.values() for tri in tris for v in tri)
-    cell=max(16,*[(box[n][1]-box[n][0])/48 for n in (i,j)])
+    cell=max(16,*[(hi-lo)/48 for lo,hi in box])
+    if project:i,j,k,sign=0,1,2,1
     lo=inf;hi=-inf
     for group in body.values():
         for face in group:
-            a,b,c=[v[0] for v in face]
+            a,b,c=[project(v[0]) if project else v[0] for v in face]
             lo=min(lo,a[k],b[k],c[k]);hi=max(hi,a[k],b[k],c[k])
             u,v=b[i]-a[i],b[j]-a[j]
             r,s=c[i]-a[i],c[j]-a[j]
@@ -170,8 +214,9 @@ def skin_depth(body,part,depth):
             for x in cells(i):
                 for y in cells(j):bins[x,y].append(entry)
     cache={}
-    mid=sign*(lo+hi)/2
+    mid=sign*(lo+hi)/2 if minimum is None else minimum
     def distance(p):
+        if project:p=project(p)
         x,y=p[i],p[j]
         if (x,y) not in cache:
             front=-inf
@@ -186,6 +231,8 @@ def skin_depth(body,part,depth):
 
 def detect_seams(body,part,outline):
     """Move outline edges onto nearby parallel boundaries, material seams or creases."""
+    original=outline
+    outline=[p[:2] for p in original]
     list(convex_pieces(outline))
     i,j,k,sign=projection(part)
     edges=defaultdict(list)
@@ -228,7 +275,7 @@ def detect_seams(body,part,outline):
     list(convex_pieces(result))
     if all(hypot(a-x,b-y)<.01 for (x,y),(a,b) in zip(outline,result)):
         raise ValueError('No stronger seam within 8 cm. Outline unchanged.')
-    return result
+    return [p+list(old[2:]) for p,old in zip(result,original)]
 
 def vertex_key(point):
     # Match web preview precision. OBJ UV seams duplicate vertex indices.
@@ -364,23 +411,41 @@ def surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path):
     return dict(rest),dict(panel)
 
 
-def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=None,path=None,_partial=False,_skin_body=None):
+def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=None,path=None,_partial=False,_skin_body=None,_project=None):
     if surface and any(surface.get(k) for k in ('loop','include','exclude')):
         return surface_cut(body,part,outline,hinge,depth,gap,follow,surface,path)
     i,j,axis,direction=projection(part)
-    # Exclude the cabin and far skin beyond the hinge's inward reach.
-    if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
     if not 0<=gap<=5:raise ValueError('Set a panel gap from 0 to 5 cm')
-    skin=skin_depth(_skin_body or body,part,depth) if follow else None
+    if depth is None:
+        _project,outline,lowest=outline_frame(_skin_body or body,part,outline)
+        # Allow recesses and inner trim, but stop at the exterior layer instead
+        # of extruding the selection through the boot floor or the opposite door.
+        reach=max(3,min(12,.08*min(hi-lo for lo,hi in bounds(outline))))
+        skin=skin_depth(_skin_body or body,part,reach,_project,None if lowest is None else lowest-reach)
+    else:
+        if not 0<depth<=500:raise ValueError('Set a cut depth between 0 and 500 cm')
+        outline=[p[:2] for p in outline]
+        skin=skin_depth(_skin_body or body,part,depth) if follow else None
+    def edge(x,y,u,v,sign):
+        if not _project:
+            return lambda p:sign*((u-x)*(p[j]-y)-(v-y)*(p[i]-x))
+        # Compile each tilted clipping plane once, outside the triangle loop.
+        a,b,c=(sign*((u-x)*t-(v-y)*s) for s,t,_ in axes)
+        offset=sign*(v*x-u*y)
+        def test(p):
+            d=a*p[0]+b*p[1]+c*p[2]+offset
+            return 0 if abs(d)<1e-7 else d
+        return test
+    if _project:axes=[_project(v) for v in ((1,0,0),(0,1,0),(0,0,1))]
     panel=defaultdict(list)
     for piece,sign in convex_pieces(outline):
         planes=[] if skin or _trim else [lambda p:direction*(p[axis]-hinge[axis])+depth]
         for (x,y),(u,v) in zip(piece,piece[1:]+piece[:1]):
-            planes.append(lambda p,x=x,y=y,u=u,v=v:sign*((u-x)*(p[j]-y)-(v-y)*(p[i]-x)))
+            planes.append(edge(x,y,u,v,sign))
         if skin:
             # An opening such as a wheel arch can expose the cabin as the next
             # visible surface. Restrict door cuts to a band behind the hinge.
-            if axis==1:
+            if axis==1 and depth is not None:
                 planes.append(lambda p:direction*(p[axis]-hinge[axis])+max(25,2*depth))
             planes.append(skin)
         rest=defaultdict(list)
@@ -392,6 +457,14 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
                 poly=list(tri)
                 for plane in planes:
                     if not poly:break
+                    if plane is skin and depth is None:
+                        # A floor or bulkhead can touch the rim and immediately
+                        # turn into the cabin. Do not shave a strip off that face.
+                        center=tuple(sum(v[0][n] for v in poly)/len(poly) for n in range(3))
+                        if skin(center)<0:
+                            rest[slot].extend(fan(poly))
+                            poly=[]
+                            break
                     if all(plane(v[0])>=0 for v in poly):continue
                     poly,off=split(poly,plane)
                     rest[slot].extend(fan(off))
@@ -402,8 +475,9 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
         body=rest
     if not _partial and (not any(panel.values()) or (not _trim and not any(rest.values()))):raise ValueError('Outline must select part of the body')
     if gap and any(panel.values()):
-        inset=[[x-hinge[i],y-hinge[j]] for x,y in inset_polygon(outline,gap)]
-        _,panel=cut(panel,part,inset,[0,0,0],_trim=True)
+        u,v=_project(hinge)[:2] if _project else (hinge[i],hinge[j])
+        inset=[[x-u,y-v] for x,y in inset_polygon(outline,gap)]
+        _,panel=cut(panel,part,inset,[0,0,0],_trim=True,_project=_project)
     return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
 
 SIDE_DOORS=('DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight')
@@ -483,7 +557,8 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
         plane=cut_plane(part,item)
         if 'outline' in item:
             if not imported:raise ValueError('Import a body to trace a panel')
-            groups['Body'],groups[part]=cut(groups['Body'],plane,item['outline'],item['pivot'],item.get('depth',25),item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
+            depth=None if item.get('whole') else item.get('depth',25)
+            groups['Body'],groups[part]=cut(groups['Body'],plane,item['outline'],item['pivot'],depth,item.get('gap',0),item.get('follow',False),surface=item.get('surface'))
             groups[part]=backing(groups[part],plane,item.get('thickness',0))
             if (part=='DoorTrunk' or plane=='RearHood') and item.get('fitHinge'):
                 # Keep the cut plane independent of the moving panel's origin.

@@ -1,0 +1,34 @@
+{
+  "Stock handling": {
+    "description": "Restore factory suspension, braking, steering, torque and shift speeds.",
+    "values": {"SpringStrength":100, "ShockAbsorption":100, "WheelTravel":100, "BrakePressure":100, "MaxSteeringAngle":100, "Torque":100, "GearSpeed":100}
+  },
+  "Road comfort": {
+    "description": "Softer springs and slightly more travel for uneven roads.",
+    "values": {"SpringStrength":92, "ShockAbsorption":105, "WheelTravel":108, "BrakePressure":100, "MaxSteeringAngle":100, "Torque":100, "GearSpeed":100}
+  },
+  "Street sport": {
+    "description": "Firmer suspension, shorter travel and stronger brakes for paved roads.",
+    "values": {"SpringStrength":120, "ShockAbsorption":115, "WheelTravel":85, "BrakePressure":118, "MaxSteeringAngle":100, "Torque":112, "GearSpeed":105}
+  },
+  "Rally": {
+    "description": "Extra damping, travel and torque for fast dirt sections.",
+    "values": {"SpringStrength":110, "ShockAbsorption":125, "WheelTravel":115, "BrakePressure":112, "MaxSteeringAngle":105, "Torque":115, "GearSpeed":95}
+  },
+  "Off-road trail": {
+    "description": "More suspension travel and earlier shifts for rough trails.",
+    "values": {"SpringStrength":105, "ShockAbsorption":120, "WheelTravel":125, "BrakePressure":108, "MaxSteeringAngle":105, "Torque":118, "GearSpeed":88}
+  },
+  "Rock crawler": {
+    "description": "Higher torque, tighter turns and lower shift speeds for slow climbs.",
+    "values": {"SpringStrength":100, "ShockAbsorption":115, "WheelTravel":120, "BrakePressure":115, "MaxSteeringAngle":110, "Torque":130, "GearSpeed":72}
+  },
+  "Heavy cargo": {
+    "description": "Stiffer springs, extra rear damping and more braking for a loaded pickup.",
+    "values": {"SpringStrength":125, "ShockAbsorption":115, "rearDamping":135, "WheelTravel":100, "BrakePressure":120, "MaxSteeringAngle":100, "Torque":120, "GearSpeed":90}
+  },
+  "City bus": {
+    "description": "More steering lock, firmer rear damping and earlier shifts for long vehicles.",
+    "values": {"SpringStrength":115, "ShockAbsorption":112, "rearDamping":125, "WheelTravel":100, "BrakePressure":115, "MaxSteeringAngle":112, "Torque":112, "GearSpeed":85}
+  }
+}

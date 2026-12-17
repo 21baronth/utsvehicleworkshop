@@ -85,7 +85,7 @@ def suggest(body,part):
     return dict(outline=outline,pivot=pivot,depth=depth,thickness=1.5)
 
 def estimate(body,part,outline):
-    (a,b),(c,d)=bounds(outline)
+    (a,b),(c,d)=bounds(p[:2] for p in outline)
     us=[a+(b-a)*(x+.5)/15 for x in range(15)]
     vs=[c+(d-c)*(y+.5)/11 for y in range(11)]
     grid=sample(body,part,us,vs)

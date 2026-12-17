@@ -126,12 +126,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.3'),fetch('./collision/workspace.html?v=0.27.3')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.28.0'),fetch('./collision/workspace.html?v=0.28.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.27.3'
+ css.href='./collision/web/style.css?v=0.28.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -185,7 +185,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.3')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.28.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
@@ -207,7 +207,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
  else if(!pending){
  if(panelAction&&(tab!==5||parts[part]!==panelAction.part)){finish();run();return}
- if(data.proposal)startOutline(data.proposal)
+ if(data.proposal)startOutline({...data.proposal,whole:true})
  if(data.approved){state.settings.fit[panelAction.part]=data.approved;trace=null}
  tireSpec=data.tires
  if(!data.assembly&&tireSpec&&state.settings.tireFit)state.settings.tireStop??=tireSpec.limit
@@ -260,6 +260,56 @@ function layoutUI(s){
   label(('Driver camera XYZ (cm) · '+cabinInfo.camera.map(v=>v.toFixed(1)).join(' / '))+(trim?' · visors off':'')+(s.cabin==='minimal'?' · unplaced shifter and handbrake hidden':''))
  }
 }
+let handlingProfiles
+fetch('./tune-profiles.json?v=0.28.0').then(response=>{
+ if(!response.ok)throw Error('Missing handling profiles')
+ return response.json()
+}).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
+
+function profileControls(s){
+ if(!handlingProfiles){
+  label(handlingProfiles===null?'Handling profiles unavailable. You can still tune manually.':'Loading handling profiles…')
+  return ()=>{}
+ }
+ const fields=['SpringStrength','ShockAbsorption','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed']
+ const choice=document.createElement('select')
+ for(const name of ['Custom',...Object.keys(handlingProfiles)])choice.add(new Option(name))
+ choice.options[0].disabled=true
+ label('Handling profile').append(choice)
+ const note=label('')
+ note.style.whiteSpace='pre-line'
+ const apply=button(controls,'Apply profile',()=>{
+  if(busy)return status('Wait for the current preview to finish.')
+  const values=handlingProfiles[choice.value].values
+  checkpoint()
+  for(const key of fields)s[key]=values[key]
+  if(values.rearDamping==null)delete s.rearDamping
+  else s.rearDamping=values.rearDamping
+  render()
+  if(assets.stock)run()
+ },'gold')
+ label('Keeps wheel fit, mass and drivetrain. Check Live tire clearance after applying.')
+ let active
+ function previewProfile(){
+  const profile=handlingProfiles[choice.value]
+  apply.disabled=!profile||choice.value===active
+  if(!profile){note.textContent='Choose a profile to preview changes to your custom settings.';return}
+  const v=profile.values
+  note.textContent=profile.description+'\nSprings '+v.SpringStrength+'% · Travel '+v.WheelTravel+'%\nDamping F/R '+v.ShockAbsorption+'/'+(v.rearDamping??v.ShockAbsorption)+'% · Brakes '+v.BrakePressure+'%\nSteering '+v.MaxSteeringAngle+'% · Torque '+v.Torque+'% · Shift '+v.GearSpeed+'%'
+ }
+ function sync(){
+  active=Object.keys(handlingProfiles).find(name=>{
+   const v=handlingProfiles[name].values
+   return fields.every(key=>(s[key]??100)===v[key])&&(s.rearDamping??null)===(v.rearDamping??null)
+  })||'Custom'
+  choice.value=active
+  previewProfile()
+ }
+ choice.onchange=previewProfile
+ sync()
+ return sync
+}
+
 function render(){
  if(tab!==1||!socketFocus)endSocketOrbit()
  if(!enabledPart(part))part=tab===5?[1,2,3,4,5,6].find(enabledPart)??0:0
@@ -349,6 +399,7 @@ function render(){
  }else if(tab===4&&layouts&&s.sockets){frameUI(s)
  }else if(tab===5&&donors&&s.sockets){fitUI(s)
  }else if(tab===3){
+ const syncProfile=profileControls(s)
  let drives=['Default','FWD','RWD','AWD'];select('Drivetrain',drives,drives.indexOf(s.drive),(_,v)=>s.drive=v)
  wheelMarkers(s)
  numbers('Axle shift X (cm)',[s.AxleShift||0],([x])=>{
@@ -360,12 +411,12 @@ function render(){
  linked.onchange=()=>{
   if(linked.checked)delete s.rearDamping
   else s.rearDamping=s.ShockAbsorption??100
-  run()
+  render();if(assets.stock)run()
  }
  function percent(k,t){
   numbers(t+' (%)',[s[k]??100],([v])=>{
    if(v<1||v>400){render();return status('Use 1 to 400 percent for '+t)}
-   s[k]=v;run()
+   s[k]=v;syncProfile();if(assets.stock)run()
   })
  }
  function suspension(preset){
@@ -374,7 +425,7 @@ function render(){
   s.ShockAbsorption=preset.ShockAbsorption??100
   if(preset.rearDamping==null)delete s.rearDamping
   else s.rearDamping=preset.rearDamping
-  run()
+  render();if(assets.stock)run()
  }
  if(tireSpec?.extraDamping){
   label('Spring / damping presets (%) · Each links both axles.')
@@ -388,7 +439,7 @@ function render(){
  if(!linked.checked)percent('rearDamping','Rear damping')
  ;['Wheelbase','Track','Height','WheelTravel','BrakePressure','MaxSteeringAngle','Torque','GearSpeed','Mass'].forEach((k,i)=>numbers(k.replace(/([a-z])([A-Z])/g,'$1 $2')+(i<3?' change (cm)':' (%)'),[s[k]??(i<3?0:100)],v=>{
   if(k==='WheelTravel'&&(v[0]<1||v[0]>400)){render();return status('Use 1 to 400 percent for wheel travel')}
-  s[k]=v[0];if(i<3||k==='WheelTravel'||k==='MaxSteeringAngle')run()
+  s[k]=v[0];syncProfile();if(assets.stock&&(i<3||k==='WheelTravel'||k==='MaxSteeringAngle'))run()
  }))
  }
  if(assets.stock)controls.append(stockButton)
@@ -415,6 +466,9 @@ $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
+  <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
+  <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
   <p>After fitting the body, choose Add trunk lining to close gaps. Check the hatch in Move. In Sockets, uncheck individual Optional points to omit accessory mounts from the PAK. Edit interior places stock control pivots. Drag a part onto the cabin, or enter a car name and drag Dash name to the dashboard. Preview and Apply to keep changes.</p>
   <p>Choose side doors and cabin placement in Frame. For a coupe choose 2. Check Full build before exporting. The camera and dashboard adjustments take effect in game.</p>
@@ -438,7 +492,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.27.3')
+ const w=new Worker('./worker.js?v=0.28.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

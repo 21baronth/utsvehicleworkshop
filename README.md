@@ -37,7 +37,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.3) for the Windows editor or the self-hosted web edition.
+[Version 0.28.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.28.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.28.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.28.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.28.0.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
@@ -76,6 +76,8 @@ For wheel fitting, see [the controls and troubleshooting steps on manual pages 5
 
 ## Workspace
 
+Open **Quick guide** below the viewport in either edition. On Windows, **F1** opens the same window. Click a cover to open the Product manual or the illustrated Sierra guide. The offline Windows package includes both books. The standard package uses the Workshop site unless the matching PDFs are in its `docs` folder.
+
 The **left panel** selects a vehicle base and component. The **tool strip** chooses what to edit. The **inspector** on the right shows the controls for that selection. The **top bar** handles project history, saving and PAK export.
 
 In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto** shows an imported body against a teal chassis reference. **Full build** also shows stock parts included in the export.
@@ -88,7 +90,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 | Move | Preview hinges, check clearance and choose which panels to include. |
 | Sockets | Place attachments one at a time with Previous and Next. Use **Frame item** to inspect a part up close or **Orbit point** to rotate around the mount. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
 | Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
-| Tune | Adjust drivetrain, suspension, steering, braking, torque and mass. |
+| Tune | Preview a handling profile or adjust drivetrain, suspension, steering, braking, torque and mass individually. |
 
 The **workshops** below the component list handle larger edits. Object Manager groups source geometry into working parts. Edit interior places controls and dashboard lettering. Add trunk lining fills missing cargo surfaces. Edit engine bay fits generated, donor or custom compartments.
 
@@ -102,11 +104,15 @@ The **workshops** below the component list handle larger edits. Object Manager g
 
 Enable **Live tire clearance** in Frame or Tune. Drag the suspension slider below zero for droop or above zero for compression. Use the lock buttons to test steering at full compression. Increasing travel preserves the fitted upper limit. Refit the arches after moving the wheel mounts or changing the body. Teal outlines show the estimated tire volume. Red outlines and highlighted faces flag possible contact with the fixed body, including hidden surfaces. The preview uses cylinders and estimates ride height. It cannot know which tire is mounted in a save, predict ground penetration under heavy loads, or check movable panels. Test the final vehicle in game.
 
+**Choose a handling profile.** In **Tune**, preview Road comfort, Street sport, Rally, Off-road trail, Rock crawler, Heavy cargo or City bus. **Apply profile** changes suspension, steering, brake pressure, torque and gear speeds in one edit. It keeps the wheel fit, mass and drivetrain. **Undo** restores your previous values. **Stock handling** resets these percentages to 100 and links rear damping. Check tire clearance and test the result with your usual load.
+
 **Tune the suspension.** In **Tune**, clear **Link rear damping** to adjust the rear axle separately. **Extra damping** keeps stock springs and sets damping to 135%. **Firm springs** sets spring strength to 120% and damping to 80%. Both presets link the axles. The stock reset returns springs and damping to 100%. Use Undo to recover a custom setting. Compare each setup empty and loaded on the same route. A setup that reduces wheel lift can still increase tread overlap.
 
 If detection fails, check the body orientation and separate the tires in Object Manager. A fused wheel, covered arch or extra axle can obscure the openings. Adjust wheelbase and track manually in Frame if needed. Check actual tire clearance in game.
 
 **Fit the moving parts.** Assign a door and its window to the same role in Object Manager. Use Fit when a panel shares continuous geometry with the body. If a trunk lid swings into the cargo space, use **Move → Refit hinge to open upward**. Choose **Drop-down tailgate** for a bottom hinge. Clear **Include hatch / tailgate** to omit the moving part.
+
+**Cut across a bend.** In **Fit**, start a new **Outline** trace. **Whole panel** is on by default. Right-drag to orbit and click along the rim on both sides of the fold. For a trunk lid, include the rear face between the lamps. Check that both surfaces turn teal. Correct individual triangles with **Include face** or **Exclude face**, apply the cut and test the hinge in **Move**. Existing cuts keep their saved reach. To upgrade one, enable **Whole panel** and move the corners onto the actual surfaces or retrace the rim.
 
 **Line the trunk.** Open **Add trunk lining** after fitting the wheels and panels. Choose **Floor only** or **Walls only** to keep existing surfaces. **Auto** leaves a drop-down tailgate open. For a trunk lid that turns down between the taillights, include the vertical faces in the moving hatch cut. The fixed rear wall then stops below those faces, including in **Full** mode. In **Rear opening**, clear **Show closed lid** to inspect the opening. Use **Side** to check the rear tire at full compression and the closed hatch or bedbox lid. **Refit to rear body** resets dimensions and keeps your options. On an imported body, **Surface** collision adds support beneath the lining and keeps the rear cut clear. Inspect the result in **Collision Workshop**. Stock collision stays unchanged. Reapply any custom body collision after changing the lining.
 
@@ -150,9 +156,13 @@ python tools/package_release.py
 python -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
+To build Windows with both PDFs included, run `python tools/package_release.py --offline --output-dir output/desktop`. The default build keeps the shared browser runtime small by bundling the covers and site links.
+
 Run the preview and workspace checks from the same directory.
 
 ```powershell
+python tests/desktop_books.py
+python tests/whole_panel.py
 python tests/wheel_arch_test.py
 python tests/preview_reuse.py
 python tests/workspace_controls.py "C:\path\to\UnderTheSandREDUX-WindowsNoEditor.pak"

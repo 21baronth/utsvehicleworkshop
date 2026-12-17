@@ -85,8 +85,16 @@ def workspace(app,root,parts):
         if str(e.widget).startswith(str(inner)) and cv.winfo_height()<inner.winfo_height():
             cv.yview_scroll(-int(e.delta/120),'units')
     root.bind('<MouseWheel>',scroll,add='+')
-    app.status=ttk.Label(area,foreground=MUTED,padding=(12,6))
-    app.status.pack(side='bottom',fill='x')
+    app.footer=footer=ttk.Frame(area)
+    footer.pack(side='bottom',fill='x')
+    def guide():
+        import quick_guide
+        quick_guide.show(root)
+    app.guide_button=action(footer,'Quick guide   F1',lambda:app.guard(guide))
+    app.guide_button.pack(side='right',padx=6,pady=3)
+    root.bind('<F1>',lambda event:app.guide_button.invoke())
+    app.status=ttk.Label(footer,foreground=MUTED,padding=(12,6))
+    app.status.pack(side='left',fill='x',expand=True)
     app.viewport=ttk.Frame(area);app.viewport.pack(fill='both',expand=True)
     return inner
 
@@ -117,7 +125,7 @@ def components(app,parts):
 def toggle(app,name):
     pane=getattr(app,name)
     if pane.winfo_manager():pane.pack_forget()
-    else:pane.pack(before=app.status,side='left' if name=='library' else 'right',fill='y')
+    else:pane.pack(before=app.footer,side='left' if name=='library' else 'right',fill='y')
 
 def select_tool(app,index):
     if not app.inspector.winfo_manager():toggle(app,'inspector')

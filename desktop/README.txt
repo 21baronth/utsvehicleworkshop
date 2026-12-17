@@ -1,4 +1,38 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.3   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.28.0   |   Windows   |   Experimental
+
+## Quick guide
+
+Click Quick guide below the preview or press F1. Leave the guide open while
+you work, or press Esc in the guide to close it. Select a cover to open the
+Product manual for reference or the Sierra guide for a step-by-step build.
+
+The offline edition includes both PDFs. The standard download opens them
+on the Workshop site. To use it offline, save the two PDFs in the docs
+folder beside the covers, keeping the original filenames.
+
+## Tune a vehicle
+
+In Tune, select a handling profile to preview its percentages. Apply profile
+changes springs, front and rear damping, travel, braking, steering, torque
+and gear speeds in one edit. Wheel placement, tire fit, drivetrain and mass
+stay as set. Undo edit restores your previous values. Stock handling resets
+the seven percentages to 100 and links rear damping to the front.
+
+Treat the profiles as starting points. Check Live tire clearance at full
+lock and compression, then test with and without cargo on a backup save.
+
+## Cut a folded panel
+
+Choose Fit, select a panel and click Trace. New outlines use Whole panel
+automatically. Right-drag to orbit. Click on the surface along the entire
+rim, including both sides of a bend. For a trunk lid, mark the top and
+the vertical face between the lamps. The teal preview shows what moves.
+Use Include face or Exclude face to correct individual triangles. Click
+Apply cut and check the opening in Move.
+
+Existing cuts keep their saved depth. To upgrade a flat trace, turn on
+Whole panel, then drag the corners onto the actual surfaces or retrace.
+Turn it off to set the inward reach from the hinge or exterior by hand.
 
 ## Preview a mounted item
 

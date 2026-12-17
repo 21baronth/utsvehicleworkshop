@@ -210,7 +210,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.3")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.28.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -328,6 +328,10 @@ class Studio(App):
                         command=lambda:self.guard(self.link_shocks)).pack(side='left')
         self.rear_damping=ttk.Entry(row,width=8)
         self.rear_damping.pack(side='right')
+        from tune_profiles import HandlingProfiles
+        self.handling=HandlingProfiles(d,self)
+        self.handling.pack(before=self.drive,fill='x',pady=(0,8))
+        ttk.Label(d,text='Drivetrain',foreground='#ddb078').pack(before=self.drive,anchor='w')
         ttk.Label(row,text='Rear % ').pack(side='right')
         row=ttk.Frame(d);row.pack(fill='x',pady=4)
         for title,values in [('Extra damping',tire_fit.EXTRA_DAMPING),('Firm springs',tire_fit.FIRM_SPRINGS),('Stock',{})]:
@@ -378,14 +382,22 @@ class Studio(App):
         button(panel,'Apply panel',self.apply_panel)
         button(panel,'Mirror adjustments to opposite door',self.mirror_door)
         button(panel,'Reset panel',self.reset_panel)
-        label(panel,'Inward reach from hinge (cm)')
+        self.whole=tk.BooleanVar(value=True)
+        ttk.Checkbutton(panel,text='Whole panel · automatic depth',variable=self.whole,
+                        command=self.depth_mode).pack(anchor='w')
+        label(panel,'Manual inward reach (cm)')
         self.depth=entry(panel,'25')
         row=ttk.Frame(panel);row.pack(fill='x')
-        for title,fn in [('Suggest cut',self.suggest_cut),('Trace',self.trace_start),('Apply cut',self.trace_done),('Cancel',self.cancel_trace)]:
-            ttk.Button(row,text=title,width=10,command=lambda f=fn:self.guard(f)).pack(side='left',expand=True)
+        row.columnconfigure((0,1),weight=1,uniform='cut')
+        for index,(title,fn) in enumerate([('Suggest cut',self.suggest_cut),('Trace',self.trace_start),
+                                           ('Apply cut',self.trace_done),('Cancel',self.cancel_trace)]):
+            ttk.Button(row,text=title,command=lambda f=fn:self.guard(f),
+                       style='Build.TButton' if index==2 else 'TButton').grid(
+                           row=index//2,column=index%2,sticky='ew',padx=1,pady=1)
         self.lining=tk.BooleanVar()
         ttk.Checkbutton(panel,text='Force 1.5 cm lining (auto in Move)',variable=self.lining).pack(anchor='w')
-        label(panel,'Click edges to insert. Right-drag to orbit during cuts.')
+        ttk.Label(panel,text='Right-drag to orbit. Mark corners on both sides of a fold. Click an edge to insert a point.',
+                  foreground='#ddb078',wraplength=272).pack(anchor='w',pady=5)
         motion=ttk.Frame(self.tabs,padding=8);self.tabs.add(motion,text='Move')
         self.sliders={};self.opening={};self.readouts={};self.play_id=None
         self.enabled_panels={}
@@ -783,7 +795,8 @@ class Studio(App):
             self.hood_control.pack(before=self.source,anchor='w')
             self.hood_control.state(['disabled' if 'outline' in item else '!disabled'])
         else:self.hood_control.pack_forget()
-        self.set(self.depth,item.get('depth',25));self.lining.set(bool(item.get('thickness')))
+        self.whole.set(item.get('whole','outline' not in item))
+        self.set_depth(item.get('depth',25));self.lining.set(bool(item.get('thickness')))
         self.source.configure(values=['Current']+choices(part))
         self.source.set(item.get('source','Current'))
         for w,k in zip(self.fitfields,('size','angles','shift')):self.set(w,fmt(item.get(k,[100 if k=='size' else 0]*3)))
@@ -873,12 +886,25 @@ class Studio(App):
         self.read_panel();self.update()
     def trace_plane(self):
         return cut_plane(self.panel.get(),{'rearHood':self.rear_hood.get()})
+    def depth_mode(self):
+        state='disabled' if self.whole.get() else 'normal'
+        if self.whole.get():
+            try:valid=0<vec(self.depth.get(),1)[0]<=500
+            except ValueError:valid=False
+            if not valid:self.set(self.depth,6 if self.rear_hood.get() else 25)
+        self.depth.configure(state=state)
+        self.follow_toggle.configure(state=state)
+        if self.trace is not None:self.draw()
+    def set_depth(self,value):
+        self.depth.configure(state='normal')
+        self.set(self.depth,value)
+        self.depth_mode()
     def hood_changed(self):
         if self.trace is not None and (self.trace or self.past or any(self.surface.get(k) for k in ('loop','include','exclude'))):
             self.rear_hood.set(not self.rear_hood.get())
             self.guide.configure(text='Cancel this trace before changing the hood surface.')
             return
-        self.set(self.depth,6 if self.rear_hood.get() else 25)
+        self.set_depth(6 if self.rear_hood.get() else 25)
         if self.trace is not None:
             self.skin_points.clear();self.cut_view();self.draw()
     def suggest_cut(self):
@@ -889,7 +915,7 @@ class Studio(App):
         proposal=suggest(self.groups['Body'],self.trace_plane())
         self.trace_start()
         self.draft=True;self.trace=proposal['outline']
-        self.set(self.depth,proposal['depth']);self.lining.set(True);self.draw()
+        self.set_depth(proposal['depth']);self.lining.set(True);self.draw()
     def trace_start(self):
         if self.panel.get() in self.parts or self.panel.get() in self.named_parts:raise ValueError('This panel is already separate.')
         if 'Body' not in self.parts:raise ValueError('Import a body first')
@@ -938,7 +964,8 @@ class Studio(App):
             ttk.Button(tools,text=label,command=lambda keys=fields:self.clear_surface(keys)).pack(side='left')
         self.face_count=ttk.Label(tools);self.face_count.pack(side='left',padx=4)
         ttk.Button(surface,text='Find seams',command=self.find_seams).pack(side='left')
-        ttk.Checkbutton(surface,text='Follow surface depth',variable=self.follow,command=self.draw).pack(side='left')
+        self.follow_toggle=ttk.Checkbutton(surface,text='Follow surface depth',variable=self.follow,command=self.draw)
+        self.follow_toggle.pack(side='left')
         ttk.Label(surface,text='Gap (cm)').pack(side='left',padx=4)
         self.gap=ttk.Entry(surface,width=6);self.gap.pack(side='left')
         self.gap.bind('<FocusOut>',lambda e:self.draw())
@@ -1101,7 +1128,8 @@ class Studio(App):
                 self.count_label.configure(text='Select a corner (3-124 points)');return
             self.remember()
             p,a,b=self.trace[n],self.trace[n-1],self.trace[(n+1)%len(self.trace)]
-            self.trace[n:n+1]=[[x+.25*((1-t)**2*(a[k]-x)+t*t*(b[k]-x)) for k,x in enumerate(p)] for t in (0,.25,.5,.75,1)]
+            count=min(len(p),len(a),len(b))
+            self.trace[n:n+1]=[[x+.25*((1-t)**2*(a[k]-x)+t*t*(b[k]-x)) for k,x in enumerate(p[:count])] for t in (0,.25,.5,.75,1)]
             self.vertex=n+2
         elif cmd=='Mirror opposite cut':
             name=self.panel.get()
@@ -1131,8 +1159,12 @@ class Studio(App):
         part=self.trace_plane()
         self.angle=math.pi/2 if part in ('DoorTrunk','RearHood') else math.pi if part.endswith('Right') else 0
         self.pitch=math.pi/2 if part=='Hood' else 0
-    def surface_point(self,u,v):
+    def surface_point(self,u,v,distance=None):
         part=self.trace_plane()
+        if distance is not None and self.whole.get():
+            i,j,k,sign=projection(part)
+            pt=[0]*3;pt[i]=u;pt[j]=v;pt[k]=sign*distance
+            return pt
         if (u,v) not in self.skin_points:
             if len(self.skin_points)>4096:self.skin_points.clear()
             i,j,k,sign=projection(part)
@@ -1235,7 +1267,7 @@ class Studio(App):
     def trace_coords(self,e,face_only=False):
         # Pick the visible triangle, then keep its panel coordinates.
         part=self.panel.get()
-        i,j,k,_=projection(self.trace_plane())
+        i,j,k,sign=projection(self.trace_plane())
         best=float('inf');point=None
         for n in self.ranges.get('Body',()):
             face=self.scene[n][1]
@@ -1267,7 +1299,10 @@ class Studio(App):
                     d=math.dist(q,point)
                     if d<best:result=q;best=d
                 point=result
-            return [math.floor(point[m]+.5) if mode=='Grid 1 cm' else point[m] for m in (i,j)]
+            uv=[math.floor(point[m]+.5) if mode=='Grid 1 cm' else point[m] for m in (i,j)]
+            signed=sign*point[k]
+            if mode=='Grid 1 cm':signed=math.floor(signed+.5)
+            return uv+[signed] if self.whole.get() else uv
         # Outside the body, intersect the plane through the hinge.
         pivot=self.positions[ANCHOR[part]]
         base=self.project(pivot)
@@ -1288,7 +1323,7 @@ class Studio(App):
         item["surface"]=deepcopy(self.surface)
         if self.trace_plane()=='RearHood':item['rearHood']=True
         fit_cut(self.groups['Body'],part,item,previous,self.draft)
-        item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get())
+        item.update(gap=vec(self.gap.get(),1)[0],follow=self.follow.get(),whole=self.whole.get())
         item['thickness']=1.5 if self.lining.get() else 0
         self.positions[key]=item['pivot'][:]
         if part=='DoorTrunk' and 'outline' not in old.get(part,{}):
@@ -1765,6 +1800,7 @@ class Studio(App):
         self.cabin_note.configure(text=text)
         self.named_parts=set(separated or {})-set(disabled)
         import workspace
+        self.handling.sync()
         workspace.sync(self,disabled)
         if self.tabs.index('current')!=1 or not getattr(self,'generated',None):
             self.generated=preview_boxes(self.groups,settings,self.files)
@@ -1882,19 +1918,19 @@ class Studio(App):
         if self.tabs.index('current')==1 and getattr(self,'cabin_view',False) and hasattr(self,'groups'):
             return self.draw_socket_cabin()
         if self.trace is None:self.cutbar.pack_forget()
-        elif not self.cutbar.winfo_manager():self.cutbar.pack(before=next(w for w in self.workspace.pack_slaves() if w in (self.library,self.inspector,self.status)),fill='x')
+        elif not self.cutbar.winfo_manager():self.cutbar.pack(before=next(w for w in self.workspace.pack_slaves() if w in (self.library,self.inspector,self.footer)),fill='x')
         if not self.scene:
             self.c.delete('all');return
         key=None
         if self.trace is not None and self.live_cut.get() and (len(self.trace)>=3 or self.surface['include'] or len(self.surface['loop'])>=3):
-            key=(id(self.scene),self.trace_plane(),self.draft,self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)),repr(self.surface))
+            key=(id(self.scene),self.trace_plane(),self.draft,self.whole.get(),self.depth.get(),self.gap.get(),self.follow.get(),tuple(map(tuple,self.trace)),repr(self.surface))
         if key!=self.highlight_key:
             self.highlight=None;self.highlight_key=None;self.edge_path=[]
             if key and not fast:
                 self.highlight_key=key
                 try:
                     part=self.panel.get()
-                    self.highlight=preview_cut(self.groups['Body'],self.trace_plane(),self.trace,self.positions[ANCHOR[part]],vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get(),self.surface,self.edge_path)
+                    self.highlight=preview_cut(self.groups['Body'],self.trace_plane(),self.trace,self.positions[ANCHOR[part]],None if self.whole.get() else vec(self.depth.get(),1)[0],self.draft,vec(self.gap.get(),1)[0],self.follow.get(),self.surface,self.edge_path)
                     self.guide.configure(text='Teal shows the cut surface')
                 except ValueError as error:self.guide.configure(text=str(error))
             else:self.guide.configure(text='Vehicle preview')
@@ -1930,7 +1966,7 @@ class Studio(App):
                 for point in loop:
                     x,y=proj(point)[:2]
                     c.create_oval(x-5,y-5,x+5,y+5,fill='#66ccff')
-                self.handles=[proj(self.surface_point(u,v))[:2] for u,v in self.trace]
+                self.handles=[proj(self.surface_point(*point))[:2] for point in self.trace]
                 self.count_label.configure(text=f'{len(self.trace)} / 128')
                 pts=[n for p in self.handles for n in p]
                 if len(pts)>2:c.create_line(*(pts+pts[:2]),fill='gold',width=2)

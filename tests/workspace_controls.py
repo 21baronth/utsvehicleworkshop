@@ -141,6 +141,33 @@ def test_workspace(stock,model=None):
             assert suspension() == split
             a.project_step(True)
             assert suspension() == original
+            # Profile selection is a preview. Commit all handling fields as
+            # one edit, then read the patched front and rear templates.
+            current=deepcopy(a.settings())
+            a.handling.choice.set('Heavy cargo')
+            a.handling.preview()
+            assert a.settings()==current
+            a.handling.button.invoke()
+            cargo=suspension()
+            assert cargo['FL']==cargo['FR']==(187.5,8.05)
+            assert cargo['RL']==cargo['RR']==(187.5,9.45)
+            a.project_step(False)
+            assert a.settings()==current
+            a.project_step(True)
+            assert suspension()==cargo
+            for name,item in a.handling.profiles.items():
+                a.handling.choice.set(name)
+                a.handling.preview()
+                a.handling.button.invoke()
+                s=a.settings()
+                assert a.handling.choice.get()==name
+                assert all(s[key]==value for key,value in item['values'].items())
+                assert s.get('rearDamping')==item['values'].get('rearDamping')
+                assert all(s[k]==current[k] for k in ('Mass','drive','Wheelbase','Track','Height','AxleShift','tireFit','tireStop'))
+            a.handling.choice.set('Stock handling')
+            a.handling.preview()
+            a.handling.button.invoke()
+            assert a.settings()==current
             for base in BASES:
                 a.vehicle_base.set(base);a.change_vehicle_base()
                 assert a.settings()['vehicleBase']==base and a.generated['Body']
