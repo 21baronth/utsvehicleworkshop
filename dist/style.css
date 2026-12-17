@@ -232,6 +232,10 @@ nav,.toolstrip,main{min-width:0}
 .socketGuide strong{color:#8ae6d0;display:block;margin-bottom:5px}
 .socketRow{display:flex;gap:7px}
 .socketRow button{flex:1}
+.itemGuide{align-items:center;justify-content:space-between}
+.itemGuide label{margin:0;display:flex;align-items:center;gap:6px;cursor:pointer}
+.itemGuide input{margin:0}
+#controls .itemGuide button{width:auto;flex:none;padding-inline:9px}
 .socketOptions{margin:6px 0;min-width:0;padding:10px;border:1px solid #40484d;border-radius:6px}
 .socketOptions legend{color:#8ae6d0;font-weight:600}
 .socketOptions>div{display:grid;grid-template-columns:1fr 1fr;gap:9px 6px}

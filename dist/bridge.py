@@ -32,6 +32,13 @@ def preview_json(args):
  if 'tirePose' in args:
   if tire_source is None:tire_source=tire_fit.preview_source(files,*session.tire_inputs)
   return json.dumps(tire_fit.preview(tire_source,*args['tirePose']))
+ if 'socketItem' in args:
+  if cabin_source is None:return 'null'
+  _,_,s,groups=cabin_source
+  name=args['socketItem']
+  if name not in s['sockets']:return 'null'
+  settings=dict(rotations=args.get('rotations',{}),fuelCap=s.get('fuelCap','Hamster'))
+  return json.dumps(socket_preview.model(files,groups,session.orig,ANCHOR,settings,name,args.get('engine','VRUM')))
  if 'seatView' in args:
   if cabin_source is None:raise ValueError('Wait for the body to load.')
   body,layout,settings=cabin_source[:3]

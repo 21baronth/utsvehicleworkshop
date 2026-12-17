@@ -188,6 +188,7 @@ if(typeof trace!=='undefined'&&trace){
 $('.hint').textContent=trace?'Right drag to orbit | Shift drag to pan | Wheel to zoom':(tab===2||tab===5)?'Drag axis to move | Shift: size | Ctrl: rotate':tab===1?'Drag to orbit | Drag a marker or axis to move it':'Drag to orbit | Shift drag to pan | Wheel to zoom'
 drawCollision(proj,path,poses)
 drawContacts(proj)
+if(tab===1)drawItemPreview(proj)
 projected=markers.map(([v,dim,selected,rotation,radius,tire],i)=>{
  if(markers[i].hidden)return [NaN,NaN]
  let [x,y]=proj(v),col=selected?'#ffb552':'#67d8c7'
@@ -215,7 +216,7 @@ projected=markers.map(([v,dim,selected,rotation,radius,tire],i)=>{
 drawAxes(proj)
 }
 let drag
-canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()}
+canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(socketOrbit?64:6,zoom*Math.exp(-e.deltaY*.001)));draw()}
 document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(tab===1&&seatActive)socketCamera('orbit');panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];if(!socketOrbit)zoom=1;draw()})
 $('#invertView').onclick=e=>{
  viewInverted=!viewInverted

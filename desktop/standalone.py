@@ -54,14 +54,19 @@ def stock_assets(path):
     from fitting import Assets,DONORS
     from engine_bay import POWER
     from placement import GLASS_MODELS
+    from socket_preview import MESHES
     wind=set(GLASS_MODELS.values())
     def tire_file(key):
         return '/_ITEMS/Wheels/' in key and key.rsplit('/',1)[-1].startswith(('ITEM_WheelTire_','SM_Item_WheelTire_'))
-    extras=wind|DONORS|{HOOD_PARENT}|set(POWER.values())|set(CAP_MESHES.values())
+    extras=MESHES|wind|DONORS|{HOOD_PARENT}|set(POWER.values())|set(CAP_MESHES.values())
     street_files={ROOT+STREET+ext for ext in ('.uexp','.ubulk')}
     data=read_base_assets(path,required,select=lambda k:(k.endswith(('.uasset','.uexp')) and (Path(k).stem in extras or tire_file(k))) or k in street_files)
+    # Preview-only meshes never enter the export package or the donor library.
+    guides={k:data.pop(k) for k in list(data) if Path(k).stem in MESHES}
     import tire_fit
     result=Assets({k:v for k,v in data.items() if Path(k).stem!=HOOD_PARENT and not tire_file(k) and k not in street_files and Path(k).stem not in POWER.values() and Path(k).stem not in CAP_MESHES.values() and Path(k).stem not in wind})
+    # The spoiler's mesh and item blueprint share a filename.
+    result.guide_assets={k:v for k,v in guides.items() if Path(k).stem!='ITEM_Spoiler_1' or '/Meshes/' in k}
     result.tires=tire_fit.measure(data,package(result,'CAR_Hamster')[1])
     result.library.update({k:v for k,v in data.items() if Path(k).stem in wind or Path(k).stem==HOOD_PARENT})
     result.caps={}

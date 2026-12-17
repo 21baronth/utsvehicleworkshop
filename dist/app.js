@@ -74,7 +74,7 @@ window.addEventListener('keydown',e=>{
  if(k==='y'||k==='z'){e.preventDefault();historyStep(k==='y'||e.shiftKey)}
 })
 function setStock(f){
- clearSeat();socketSteps=[];socketOptions={};socketFocus=null;layouts=null;tireSpec=null;liveTires=false
+ clearSeat();resetItemPreview();socketSteps=[];socketOptions={};socketFocus=null;layouts=null;tireSpec=null;liveTires=false
  resetHistory()
  pauseMotion();travel={};automatic={};motionSpec={};contacts={};fitNotes=[];cargoAlert=false;contactNote=''
  if(worker)worker.terminate()
@@ -126,12 +126,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.2'),fetch('./collision/workspace.html?v=0.27.2')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.27.3'),fetch('./collision/workspace.html?v=0.27.3')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.27.2'
+ css.href='./collision/web/style.css?v=0.27.3'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -185,11 +185,12 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build?'Building and validating PAK…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.2')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.27.3')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
  worker.onmessage=({data})=>{
+ if(String(data.cutId).startsWith('socketItem-')){receiveItemPreview(data);return}
  if(String(data.cutId).startsWith('seatView-')){receiveSeat(data);return}
  if(String(data.cutId).startsWith('tires-')){receiveTires(data);return}
  if(data.cutId==='engineBay'){receiveBay(data);return}
@@ -225,7 +226,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
   const item=state.parts[key]
   if(item?.initialAxis){item.axis=axis;delete item.initialAxis}
  }
- if(data.scene){viewportMaps=data.maps||{};materialNotes=data.materialNotes||[];scene=data.scene;displayedScene=data.sceneId}
+ if(data.scene){resetItemPreview();viewportMaps=data.maps||{};materialNotes=data.materialNotes||[];scene=data.scene;displayedScene=data.sceneId}
  if(data.scene||extra.placeSocket||['socDriver','socSteeringWheel','socCassette'].some(k=>JSON.stringify(state.settings.sockets?.[k])!==JSON.stringify(data.sockets[k])))clearSeat()
  socketSteps=data.steps;socketOptions=data.optionalSockets
  if(hingeMode||extra.frameChange)travel=extra.liftHatch?{DoorTrunk:100}:{}
@@ -415,7 +416,7 @@ $('#help').onclick=()=>modal('<h2>Quick guide</h2><p>Edit engine bay fits a gene
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.27.2')
+ const w=new Worker('./worker.js?v=0.27.3')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

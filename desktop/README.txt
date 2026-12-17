@@ -1,4 +1,16 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.2   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.27.3   |   Windows   |   Experimental
+
+## Preview a mounted item
+
+In Sockets, turn on Show item preview to see a teal guide at the selected
+point. Frame item centers the pivot and adjusts the zoom for small details.
+Drag an axis to move the point. Orbit to check the fit from a second angle.
+The preview follows your edits and stays out of the project and exported PAK.
+
+The guide uses a simplified panel, the chosen fuel cap or a representative
+stock item. The driver is an estimate of the seated pose. Dimensions show
+the approximate X, Y and Z spans in cm. Changing the preview engine only
+changes the guide. Always check the actual equipment in game.
 
 ## Fit the cabin
 

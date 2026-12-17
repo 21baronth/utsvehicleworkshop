@@ -53,7 +53,10 @@ class App:
         except Exception as e:messagebox.showerror("Baron's Vehicle Workshop - Under the Sand Edition",str(e) or type(e).__name__)
     def drag(self,e):
         x,y=self.last;self.last=e.x,e.y;self.angle+=view_sign(self)*(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012));self.draw(True)
-    def wheel(self,e):self.zoom=max(.2,min(6,self.zoom*(1.15 if e.delta>0 else 1/1.15)));self.draw()
+    def wheel(self,e):
+        limit=64 if getattr(self,'socket_center',None) is not None else 6
+        self.zoom=max(.2,min(limit,self.zoom*(1.15 if e.delta>0 else 1/1.15)))
+        self.draw()
     def draw(self,fast=False):
         c=self.c;c.delete('all');w,h=c.winfo_width(),c.winfo_height()
         s=min(w/770,h/540)*self.zoom

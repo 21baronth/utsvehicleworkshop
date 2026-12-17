@@ -35,7 +35,9 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Download version 0.27.2](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.2) for the Windows editor or the self-hosted web edition. The bundled PDFs cover 0.27.1. The 83-page product manual explains the controls in both editions. The 108-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+[Download version 0.27.3](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.27.3) for the Windows editor or the self-hosted web edition. The bundled PDFs cover 0.27.1. The 83-page product manual explains the controls in both editions. The 108-page illustrated guide follows an SUV and a Sierra pickup from import to in-game checks, with a city bus example for rear engine covers.
+
+In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
 To refit an existing cabin, open **Sockets**, select **Driver** and choose **Fit driver, wheel and cassette**. If the model lacks a distinct seat, position **Driver** manually, then select the steering wheel and choose **Auto-place this point**. Moving **Radio** in **Edit interior** also moves the cassette, preserving its offset.
 
@@ -66,7 +68,7 @@ In the **viewport**, drag to orbit, Shift-drag to pan and scroll to zoom. **Auto
 | Frame | Fit wheel arches, set shell dimensions, choose door count and cabin layout. |
 | Fit | Place stock panels or cut a continuous mesh. Smart Surface Cut follows folds and supports individual face overrides. |
 | Move | Preview hinges, check clearance and choose which panels to include. |
-| Sockets | Place attachments one at a time with Previous and Next. Use **Orbit point** to inspect a mount in 3D. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
+| Sockets | Place attachments one at a time with Previous and Next. Use **Frame item** to inspect a part up close or **Orbit point** to rotate around the mount. Side doors stay hidden for the driver, steering wheel and cassette. Auto-place estimates one point or all enabled points. Under **Optional points**, uncheck accessory mounts individually or choose **Omit all holders**. |
 | Collision | Review body and panel coverage. Collision Workshop provides detailed editing, angled boxes and triangular prisms. |
 | Tune | Adjust drivetrain, suspension, steering, braking, torque and mass. |
 

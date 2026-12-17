@@ -1,6 +1,7 @@
 import vehicle_collision as vc
 import placement
 import cabin_fit
+import socket_preview
 import wheel_arch
 import tire_fit
 from standalone import *
@@ -209,7 +210,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.2")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.27.3")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -262,6 +263,16 @@ class Studio(App):
             control=ttk.Button(parent,text=title,command=lambda key=mode:self.socket_camera(key))
             control.pack(side='top' if parent is b else 'left',fill='x',expand=True)
             self.socket_views[mode]=control
+        self.show_item=tk.BooleanVar(value=True)
+        row=ttk.Frame(b);row.pack(fill='x',pady=3)
+        self.item_toggle=ttk.Checkbutton(row,text='Show item preview',variable=self.show_item,command=self.draw)
+        self.item_toggle.pack(side='left')
+        self.frame_item=ttk.Button(row,text='Frame item',command=self.frame_socket_item)
+        self.frame_item.pack(side='right')
+        self.item_note=ttk.Label(b,wraplength=275,foreground='#8ae6d0')
+        self.item_note.pack(fill='x')
+        self.preview_engine=combo(b,['VRUM','SATAMA'],self.draw)
+        self.preview_engine.pack_forget()
         button(b,'Auto-place this point',lambda:self.auto_place(False),'Build.TButton')
         button(b,'Fit driver, wheel and cassette',lambda:self.auto_place('cabin'))
         button(b,'Auto-place all enabled points',lambda:self.auto_place(True))
@@ -1495,7 +1506,9 @@ class Studio(App):
                 if inside:tip+=' Doors hidden. XYZ includes cabin fit.'
                 self.socket_tip.config(text=f'{i+1} / {len(options)}   {title}\n{tip}')
                 if self.socket_center is not None:
-                    if k!=self.socket_focus:self.focus_socket()
+                    if k!=self.socket_focus:
+                        self.focus_socket()
+                        if self.zoom>6:self.zoom=2.6
                 elif automatic:self.cabin_view=inside
                 self.socket_focus=k
                 self.socket_labels()
@@ -1795,6 +1808,46 @@ class Studio(App):
         if notes:self.status.config(text='Move  /  '+'   ·   '.join(notes))
         self.sync_tires(tab,settings)
         self.pose();self.checkpoint()
+    def frame_socket_item(self):
+        if not self.current_item:return
+        self.focus_socket()
+        self.cabin_view=False
+        self.zoom=self.current_item['zoom']
+        self.socket_labels()
+        self.draw()
+    def draw_socket_item(self,project):
+        c=self.c
+        c.delete('socketItem')
+        name=self.socket.get()
+        enabled=self.show_item.get() and name in self.positions and name not in self.off_mounts
+        if enabled and name=='socEngine':
+            if not self.preview_engine.winfo_manager():
+                self.preview_engine.pack(after=self.item_note,fill='x',pady=3)
+        else:self.preview_engine.pack_forget()
+        settings=dict(rotations=self.rotations,fuelCap=FUEL_CAPS[self.fuel_cap.current()])
+        item=socket_preview.model(self.files,self.groups,self.orig,ANCHOR,settings,name,self.preview_engine.get()) if enabled else None
+        self.current_item=item
+        self.frame_item.state(['!disabled' if item else 'disabled'])
+        if not item:
+            self.item_note.configure(text='No item geometry available. Use the marker.' if enabled else '')
+            return
+        self.item_note.configure(text=item['label'])
+        pivot=self.positions[name]
+        screen=[project(tuple(a+b for a,b in zip(p,pivot))) for p in item['points']]
+        sides=[]
+        for i,j,k in item['faces']:
+            a,b,d=screen[i],screen[j],screen[k]
+            if not (a and b and d):
+                sides.append(None)
+                continue
+            sides.append((b[0]-a[0])*(d[1]-a[1])>(d[0]-a[0])*(b[1]-a[1]))
+            c.create_polygon(a[:2],b[:2],d[:2],fill='#51ffe0',stipple='gray12',tags='socketItem')
+        for i,j,*pair in item['edges']:
+            if pair and sides[pair[0]]==sides[pair[1]]:continue
+            a,b=screen[i],screen[j]
+            if a and b:
+                c.create_line(a[:2],b[:2],fill='#93ffed' if pair else '#4bdec9',
+                              width=2 if pair else 1,tags='socketItem')
     def draw_socket_cabin(self):
         c=self.c;w=c.winfo_width();h=c.winfo_height()
         if min(w,h)<5:return
@@ -1813,6 +1866,10 @@ class Studio(App):
                 c.create_polygon([v*z+(x if i%2==0 else y) for i,v in enumerate(coords)],fill=color,tags='cabin')
             self.socket_cached=deepcopy(token)
         c.delete('pin')
+        def project(p):
+            pt=placement.screen(p,self.cabin_eye)
+            return (x+z*pt[0],y+z*pt[1]) if pt else None
+        self.draw_socket_item(project)
         k=self.socket.get()
         pt=placement.screen(self.positions[k],self.cabin_eye)
         inside=pt and 0<=pt[0]<=920 and 0<=pt[1]<=560
@@ -1891,6 +1948,7 @@ class Studio(App):
                                   fill='#fc414d' if hot else '',width=2)
         if tab in (1,2):c.create_text(24,55,text='Right-drag a marker to move it in the view plane',anchor='w',fill='#8fcece')
         if tab==1:
+            self.draw_socket_item(proj)
             for name,v in self.positions.items():
                 if not self.socket_visible(name):continue
                 x,y,_=proj(v);chosen=name==self.socket.get();t='#ffbb54' if chosen else '#69c6bd'

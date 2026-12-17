@@ -86,6 +86,83 @@ function optionalPoints(s,name){
   controls.querySelector('.socketRow').after(omit)
  }
 }
+// Keep guides in socket-local coordinates. A drag changes only the translation.
+let showItem=true,guideEngine='VRUM',guideRequest=0,guideKey=null,socketItem=null,itemNote,frameItemButton,itemReady=false
+function resetItemPreview(){
+ guideRequest++
+ itemReady=false
+ guideKey=null
+ socketItem=null
+}
+function receiveItemPreview(data){
+ if(data.cutId!=='socketItem-'+guideRequest)return
+ socketItem=data.highlight||null
+ itemReady=true
+ describeItem()
+ if(tab===1&&showItem)drawSocket()
+}
+function describeItem(){
+ if(frameItemButton)frameItemButton.disabled=!socketItem
+ if(itemNote)itemNote.textContent=socketItem?socketItem.label:!worker?'Choose the game PAK to preview this item.':itemReady?'No item geometry available. Use the marker.':'Loading item…'
+}
+function frameItem(){
+ if(!socketItem)return
+ focusSocket(state.settings.sockets[socketFocus])
+ seatActive=false
+ zoom=socketItem.zoom
+ render()
+}
+function itemPreviewUI(name,s){
+ const check=document.createElement('input')
+ check.type='checkbox'
+ check.checked=showItem
+ check.onchange=()=>{showItem=check.checked;render()}
+ const row=document.createElement('div');row.className='socketRow itemGuide';controls.append(row)
+ const toggle=label('Show item preview',row)
+ toggle.prepend(check)
+ if(!showItem)return
+ frameItemButton=button(row,'Frame item',frameItem)
+ itemNote=label('')
+ itemNote.style.color='#8ae6d0'
+ if(name==='socEngine')select('Preview engine',['VRUM','SATAMA'],guideEngine==='VRUM'?0:1,(_,value)=>{guideEngine=value;render()})
+ const key=JSON.stringify([name,s.rotations?.[name],s.fuelCap,guideEngine])
+ if(key===guideKey||!worker)return describeItem()
+ guideKey=key
+ socketItem=null
+ itemReady=false
+ describeItem()
+ worker.postMessage({cutId:'socketItem-'+(++guideRequest),previewCut:{socketItem:name,rotations:s.rotations,engine:guideEngine}})
+}
+function drawItemPreview(project){
+ if(!showItem||!socketItem)return
+ const pivot=state.settings.sockets[socketFocus]
+ if(!pivot)return
+ const screen=socketItem.points.map(p=>project(p.map((v,i)=>v+pivot[i])))
+ ctx.save()
+ ctx.beginPath()
+ // Consistent winding makes the translucent fill uniform where triangles overlap.
+ const sides=socketItem.faces.map(([i,j,k])=>{
+  const a=screen[i],b=screen[j],c=screen[k]
+  if(!a||!b||!c)return null
+  const front=(b[0]-a[0])*(c[1]-a[1])>(c[0]-a[0])*(b[1]-a[1])
+  const [u,v]=front?[b,c]:[c,b]
+  ctx.moveTo(a[0],a[1]);ctx.lineTo(u[0],u[1]);ctx.lineTo(v[0],v[1]);ctx.closePath()
+  return front
+ })
+ ctx.fillStyle='#51ffe032';ctx.fill()
+ for(const silhouette of [false,true]){
+  ctx.beginPath()
+  for(const [i,j,left,right] of socketItem.edges){
+   if((left!==undefined)!==silhouette||silhouette&&sides[left]===sides[right])continue
+   const a=screen[i],b=screen[j]
+   if(a&&b){ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}
+  }
+  ctx.strokeStyle=silhouette?'#93ffed':'#4bdec9ce';ctx.lineWidth=silhouette?1.8:1;ctx.stroke()
+ }
+ ctx.restore()
+}
+
+
 function socketUI(s){
  const keys=socketKeys(s)
  selected=Math.max(0,Math.min(selected,keys.length-1))
@@ -94,7 +171,7 @@ function socketUI(s){
  const [,title,tip,inside]=socketSteps.find(row=>row[0]===name)||[name,name,'Align the marker with the attachment.',false]
  socketInside=inside
  if(socketFocus!==name){
-  if(socketOrbit)focusSocket(s.sockets[name])
+  if(socketOrbit){focusSocket(s.sockets[name]);if(zoom>6)zoom=2.6}
   else seatActive=inside
   socketFocus=name
  }
@@ -118,6 +195,7 @@ function socketUI(s){
  cameraButton(views,'Cabin view','seat',seatActive)
  cameraButton(views,'Exterior view','exterior',!seatActive&&!socketOrbit)
  cameraButton(controls,socketOrbit?'Recenter on point':'Orbit point','orbit',!!socketOrbit)
+ itemPreviewUI(name,s)
  if(inside)label('Doors hidden. XYZ includes cabin fit and matches the exported PAK.')
  if(socketOrbit)label('Drag to orbit · Shift-drag to pan · Scroll to zoom. Drag the point or its axes to move it.')
  const auto=key=>{
@@ -133,8 +211,11 @@ function socketUI(s){
   label('Check Full build. The filler recess stays on the body.')
  }
  if(bayKeys.includes(name)){
-  s.rotations??={}
-  numbers('Pitch / yaw / roll (degrees)',s.rotations[name]||layouts.Hamster.bay[name][1].slice(),v=>{s.rotations[name]=v;finishSocket()})
+  numbers('Pitch / yaw / roll (degrees)',s.rotations?.[name]||layouts.Hamster.bay[name][1].slice(),v=>{
+   s.rotations??={}
+   s.rotations[name]=v
+   render();finishSocket()
+  })
   button(controls,'Edit engine bay',openBay)
  }
  label('Auto-place estimates positions. Review the result or use Undo.')
@@ -173,6 +254,13 @@ function drawSeat(w,h){
  const {image,eye}=seatCache
  const z=Math.min(w/920,h/560),x=(w-z*920)/2,y=(h-z*560)/2
  ctx.drawImage(image,x,y,920*z,560*z)
+ ctx.save()
+ ctx.beginPath();ctx.rect(x,y,920*z,560*z);ctx.clip()
+ drawItemPreview(point=>{
+  const [a,b,c]=point.map((v,i)=>v-eye[i]),depth=a*seatC-c*seatS
+  return depth>4?[x+z*(460+390*b/depth),y+z*(280-390*(a*seatS+c*seatC)/depth)]:null
+ })
+ ctx.restore()
  const [a,b,c]=state.settings.sockets[socketFocus].map((v,i)=>v-eye[i]),depth=a*seatC-c*seatS
  const u=460+390*b/depth,v=280-390*(a*seatS+c*seatC)/depth
  if(depth>4)seatTransform={x,y,z,depth}
