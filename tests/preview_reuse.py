@@ -35,3 +35,27 @@ with patch('cw.surface.surface_boxes',wraps=surface_boxes) as cook:
     groups['Hood'][0][0]=face(17)
     assert generate(groups,'Surface',assets=files)!=expected and cook.call_count==3
 print('Model replacement, hinge edits, tuning reuse and collision invalidation passed')
+
+# A burst of mouse events should render just the final camera, then one sharp frame.
+from depth_view import queue_motion,cancel_motion,motion_step
+jobs={};frames=[]
+def schedule(fn):
+    jobs[fn]=fn
+    return fn
+def flush():
+    assert len(jobs)==1
+    jobs.popitem()[1]()
+canvas=SimpleNamespace(after_idle=schedule,after=lambda delay,fn:schedule(fn),after_cancel=jobs.pop)
+def draw(fast=False):
+    frames.append((yaw,fast))
+for yaw in range(20):queue_motion(canvas,draw)
+flush()
+yaw=20
+queue_motion(canvas,draw)
+flush()
+flush()
+assert frames==[(19,True),(20,True),(20,False)]
+queue_motion(canvas,draw)
+cancel_motion(canvas)
+assert not jobs and motion_step(964,811)==3
+print('Motion batching, cancellation and full quality redraw passed')

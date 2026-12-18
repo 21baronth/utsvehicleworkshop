@@ -572,5 +572,7 @@ canvas.onpointermove=e=>{
   dx*=viewSign()
   ;[a*dx+b*c*dy,-b*dx+a*c*dy,Math.cos(pitch)*dy].forEach((x,i)=>v[i]+=x/scaleView())
  }else{yaw+=viewSign()*dx*.008;pitch=Math.max(-1.55,Math.min(1.57,pitch-dy*.008))}
- drag=[e.clientX,e.clientY];if(tab===1)drawSocket();else draw()
+ drag=[e.clientX,e.clientY]
+ if(placement&&!panMode){if(tab===1)drawSocket();else draw()}
+ else viewportMotion.queue()
 }

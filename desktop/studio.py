@@ -217,7 +217,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.1")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -1120,7 +1120,8 @@ class Studio(App):
         x,y=self.last
         self.pan_x=getattr(self,'pan_x',0)+e.x-x
         self.pan_y=getattr(self,'pan_y',0)+e.y-y
-        self.pan_start(e);self.draw(True)
+        from depth_view import queue_motion
+        self.pan_start(e);queue_motion(self.c,self.draw)
     def cut_key(self,e):
         if self.trace is None or e.widget.winfo_class() in ('TEntry','Entry','TCombobox','Text'):return
         key=e.keysym.lower()

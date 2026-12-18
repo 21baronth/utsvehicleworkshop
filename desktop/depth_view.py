@@ -3,6 +3,37 @@ import math
 import struct
 import zlib
 
+def cancel_motion(canvas):
+    for attr in ('_motion_frame','_motion_finish'):
+        job=getattr(canvas,attr,None)
+        if job is not None:
+            canvas.after_cancel(job)
+            setattr(canvas,attr,None)
+
+def queue_motion(canvas,draw):
+    """Consume the latest camera once per event batch, then restore full quality."""
+    if getattr(canvas,'_motion_frame',None) is not None:return
+    cancel_motion(canvas)
+    def finish():
+        canvas._motion_finish=None
+        draw()
+    def paint():
+        canvas._motion_frame=None
+        draw(True)
+        canvas._motion_finish=canvas.after(140,finish)
+    canvas._motion_frame=canvas.after_idle(paint)
+
+def motion_step(w,h):
+    return max(1,math.ceil(math.sqrt(w*h/150000)))
+
+def manager_layer(canvas,scene,project,w,h,fast):
+    import tkinter as tk
+    step=motion_step(w,h) if fast else 1
+    width,height=(w+step-1)//step,(h+step-1)//step
+    data=render_pixels(scene,project,width,height,step=step)
+    image=tk.PhotoImage(master=canvas,data=png(data,width,height),format='png')
+    return image.zoom(step,step) if step>1 else image
+
 PALETTE=('#da9852','#7bd4e0','#556875','#fffad0','#ff802d','#eeeeee','#dc4840','#455565','#aabbcc')
 
 class Textured(str):

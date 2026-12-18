@@ -4,7 +4,7 @@ let materialNotes=[]
 function readMaps(files){
  if(!files.length)return Promise.resolve([])
  return new Promise((resolve,reject)=>{
-  const w=new Worker('./worker.js?v=0.29.0')
+  const w=new Worker('./worker.js?v=0.29.1')
   w.onerror=e=>{w.terminate();reject(Error(e.message))}
   w.onmessage=({data})=>{w.terminate();data.error?reject(Error(data.error)):resolve(data.entries)}
   w.postMessage({companions:files})
@@ -26,10 +26,29 @@ function openMaterials(key,{faces,objects,options,colors,notes,links,issues},wor
  const selected=new Set()
  let az=-.64,el=.38,zoom=1,dx=0,dy=0,drag,projected
  function id(i){return scope.value==='faces'?String(i):faces[i][scope.value==='objects'?0:1]}
- function drawMesh(){
+ const motion=motionFrames(drawMesh)
+ dialog.addEventListener('close',motion.cancel,{once:true})
+ let movingFaces
+ function drawMesh(fast=false){
   const a=Math.cos(az),b=Math.sin(az),e=Math.cos(el),f=Math.sin(el)
+  const project=([x,y,z])=>[420+dx+viewSign()*zoom*600*(a*x-b*y),245+dy-zoom*600*(e*z+f*(b*x+a*y)),e*(b*x+a*y)-f*z]
+  if(fast){
+   // Skip the per-face sort and thousands of canvas paths during camera input.
+   movingFaces??=faces.map(([o,m,t],i)=>{
+    const entry=draft.faces?.[i]||draft.objects?.[o]||draft.slots?.[m]||''
+    const region=entry.slice(6)
+    const color=selected.has(i)?'#51e1bf':entry.startsWith('color:')?(draft.colors?.[region]||colors[region]):entry?'#b17b45':'#72828a'
+    return [color,t]
+   })
+   projected=null
+   g.clearRect(0,0,c.width,c.height)
+   solid(c.width,c.height,zoom*600,project,{},movingFaces,g,true,[dx,dy,az,el])
+   return
+  }
+  motion.cancel()
+  movingFaces=null
   projected=faces.map(([o,m,t],i)=>{
-   const p=t.map(([x,y,z])=>[420+dx+viewSign()*zoom*600*(a*x-b*y),245+dy-zoom*600*(e*z+f*(b*x+a*y)),e*(b*x+a*y)-f*z])
+   const p=t.map(project)
    return [p[0][2]+p[1][2]+p[2][2],i,p]
   }).sort((a,b)=>b[0]-a[0])
   g.clearRect(0,0,c.width,c.height)
@@ -77,12 +96,13 @@ function openMaterials(key,{faces,objects,options,colors,notes,links,issues},wor
   const x=e.clientX-drag[0],y=e.clientY-drag[1]
   if(drag[6]){dx=drag[4]+x*c.width/c.clientWidth;dy=drag[5]+y*c.height/c.clientHeight}
   else{az=drag[2]+viewSign()*x*.009;el=drag[3]+y*.009}
-  drawMesh()
+  motion.queue()
  }
  c.onpointercancel=()=>{drag=null}
  c.onpointerup=e=>{
   const d=drag;drag=null
   if(!d||d[6]||Math.hypot(e.clientX-d[0],e.clientY-d[1])>4)return
+  if(!projected)drawMesh()
   const x=e.offsetX*c.width/c.clientWidth,y=e.offsetY*c.height/c.clientHeight
   let closest=Infinity,hit
   for(const [,i,[[a,b,z],[u,v,w],[s,t,h]]] of projected){
@@ -94,7 +114,7 @@ function openMaterials(key,{faces,objects,options,colors,notes,links,issues},wor
   }
   if(hit!=null)pick(groups[scope.value].get(id(hit))||[hit],e.ctrlKey||e.shiftKey)
  }
- c.onwheel=e=>{e.preventDefault();zoom=Math.min(12,Math.max(.2,zoom*Math.exp(-e.deltaY*.001)));drawMesh()}
+ c.onwheel=e=>{e.preventDefault();zoom=Math.min(12,Math.max(.2,zoom*Math.exp(-e.deltaY*.001)));motion.queue()}
  $('#mmSet').onclick=()=>{
   const assignments=new Map(Object.entries(draft[scope.value]||{}))
   for(const i of selected)mode.value?assignments.set(id(i),mode.value):assignments.delete(id(i))

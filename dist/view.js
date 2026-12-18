@@ -74,7 +74,29 @@ function reference(){
 // surfaces in a separate orthographic depth buffer, including the convex
 // starter polygons and double-sided imported faces.
 const surface=document.createElement('canvas'),surfaceCtx=surface.getContext('2d')
-let depth,frame,lastSurface
+let depth,frame,lastSurface,glassDepth
+// Coalesce high-rate input. Keep every face and the same camera coordinates,
+// but spend fewer pixels on motion. One settled frame restores supersampling.
+function motionFrames(paint){
+ let pending=null,settle=null
+ function cancel(){
+  if(pending!==null)cancelAnimationFrame(pending)
+  clearTimeout(settle)
+  pending=settle=null
+ }
+ function now(){
+  cancel()
+  paint(true)
+  settle=setTimeout(()=>{settle=null;paint(false)},140)
+ }
+ function queue(){
+  clearTimeout(settle)
+  if(pending===null)pending=requestAnimationFrame(now)
+ }
+ return {queue,now,cancel}
+}
+const viewportMotion=motionFrames(draw)
+const drawInteractive=viewportMotion.now
 let viewportMaps={}
 function triangle(a,b,c,color,scale,uv,light,diffuseAtlas,pane){
  const width=surface.width,height=surface.height
@@ -122,12 +144,12 @@ function triangle(a,b,c,color,scale,uv,light,diffuseAtlas,pane){
   }
  }
 }
-function solid(W,H,s,proj,poses,source=null,target=ctx){
- const scale=Math.min(2,Math.sqrt(4500000/(W*H)))
+function solid(W,H,s,proj,poses,source=null,target=ctx,fast=false,camera=null){
+ const scale=fast?Math.min(1,Math.sqrt(360000/(W*H))):Math.min(2,Math.sqrt(4500000/(W*H)))
  const w=Math.ceil(W*scale),h=Math.ceil(H*scale)
  // A marker or control overlay can change without changing the projected vehicle.
  const geometry=source||highlight||scene
- const key=[geometry,W,H,s,panX,panY,yaw,pitch,viewInverted,target===ctx&&socketOrbit?.center]
+ const key=[geometry,W,H,s,scale,viewInverted,viewportMaps,...(camera||[panX,panY,yaw,pitch,socketOrbit?.center])]
  if(assembledView())for(const m of markers)if(m[5])key.push(m[5].yaw,...m[5].center)
  if(tab===6)for(const k of Object.keys(motionSpec)){
   key.push(travel[k]||0)
@@ -140,7 +162,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  lastSurface=null
  if(!frame||surface.width!==w||surface.height!==h){
   surface.width=w;surface.height=h
-  frame=surfaceCtx.createImageData(w,h);depth=new Float64Array(w*h)
+  frame=surfaceCtx.createImageData(w,h);depth=new Float64Array(w*h);glassDepth=null
  }
  let glass=null
  frame.data.fill(0);depth.fill(Infinity)
@@ -156,7 +178,7 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
    const light=.68+.29*Math.abs((.25*nx+.91*ny+.3*nz)/(Math.hypot(nx,ny,nz)||1))
    const rgb=color==='preview-glass'?0x83b9ca:parseInt(color.slice(1),16)
    const shaded=((rgb>>16)*light<<16)|(((rgb>>8)&255)*light<<8)|((rgb&255)*light|0)
-   const pane=color==='preview-glass'?(glass??=new Float64Array(depth.length).fill(Infinity)):null
+   const pane=color==='preview-glass'?(glass??=(glassDepth??=new Float64Array(depth.length)).fill(Infinity)):null
    for(let i=2;i<p.length;i++)triangle(u,p[i-1],p[i],shaded,scale,uv,light,viewportMaps[mapKey],pane)
   }
   if(guide&&drawn)depth.fill(Infinity)
@@ -174,7 +196,10 @@ function solid(W,H,s,proj,poses,source=null,target=ctx){
  lastSurface=key
  target.drawImage(surface,0,0,w/scale,h/scale)
 }
-function draw(){
+function draw(interactive=false){
+// ResizeObserver and requestAnimationFrame pass non-boolean callback arguments.
+const fast=interactive===true
+if(!fast)viewportMotion.cancel()
 syncCamera()
 let W=canvas.clientWidth,H=canvas.clientHeight
 if(!W||!H)return
@@ -200,7 +225,7 @@ if(assembledView()&&tireSpec)for(const marker of markers){
 }
 scheduleHighlight()
 const geometry=socketGeometry(highlight||scene)
-if(!wire)solid(W,H,s,proj,poses,geometry)
+if(!wire)solid(W,H,s,proj,poses,geometry,ctx,fast)
 else for(const [,face,key] of socketGeometry(scene))path(face.map(v=>proj(poses[key]?poses[key](v):v)),null,'#a0c4cd99')
 if(typeof trace!=='undefined'&&trace){
  drawOutline(proj,path)
@@ -239,7 +264,7 @@ projected=markers.map(([v,dim,selected,rotation,radius,tire],i)=>{
 drawAxes(proj)
 }
 let drag
-canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(socketOrbit?64:6,zoom*Math.exp(-e.deltaY*.001)));draw()}
+canvas.onwheel=e=>{e.preventDefault();if(tab===1&&seatActive)return;zoom=Math.max(.3,Math.min(socketOrbit?64:6,zoom*Math.exp(-e.deltaY*.001)));viewportMotion.queue()}
 document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{if(tab===1&&seatActive)socketCamera('orbit');panX=panY=0;[yaw,pitch]=({iso:[-.62,.33],side:[0,0],front:[-Math.PI/2,0],top:[0,Math.PI/2]})[el.dataset.view];if(!socketOrbit)zoom=1;draw()})
 $('#invertView').onclick=()=>{viewInverted=!viewInverted;draw()}
 $('#wire').onclick=e=>{wire=!wire;e.currentTarget.classList.toggle('active',wire);draw()}

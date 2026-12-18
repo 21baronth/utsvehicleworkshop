@@ -4,7 +4,7 @@ from copy import deepcopy
 from math import sin,cos
 import tkinter as tk
 from tkinter import ttk,filedialog,colorchooser
-from depth_view import render_pixels,png
+from depth_view import cancel_motion,manager_layer
 from object_ui import ObjectManager
 from workshop import view_sign
 import materials
@@ -175,7 +175,8 @@ class Editor:
             if z<=best:hit=i;best=z
         if hit is not None:self.pick(self.key(hit),e.state&5)
 
-    def draw(self):
+    def draw(self,fast=False):
+        if not fast:cancel_motion(self.cv)
         w,h=self.cv.winfo_width(),self.cv.winfo_height()
         if min(w,h)<5 or not hasattr(self,'selected'):return
         c,s=cos(self.yaw),sin(self.yaw)
@@ -193,5 +194,5 @@ class Editor:
                 return self.draft.get('colors',{}).get(mode[6:],materials.COLORS[mode[6:]])
             return '#ce8740' if mode else '#8597a1'
         scene=[(color(i,o,m),tri) for i,(o,m,tri) in enumerate(self.data['faces'])]
-        self.image=tk.PhotoImage(data=png(render_pixels(scene,project,w,h),w,h))
+        self.image=manager_layer(self.cv,scene,project,w,h,fast)
         self.cv.delete('all');self.cv.create_image(0,0,image=self.image,anchor='nw')

@@ -2,6 +2,7 @@ from mesh import *
 from SierraMesh import cross,unit
 import math,tempfile,os
 import tkinter as tk
+from depth_view import queue_motion,cancel_motion,motion_step
 from tkinter import ttk,filedialog as fd,messagebox
 BASE=Path(__file__).resolve().parent
 names={'Hamster':'SM_Car_Hamster_Body'}
@@ -52,12 +53,14 @@ class App:
         try:fn()
         except Exception as e:messagebox.showerror("Baron's Vehicle Workshop - Under the Sand Edition",str(e) or type(e).__name__)
     def drag(self,e):
-        x,y=self.last;self.last=e.x,e.y;self.angle+=view_sign(self)*(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012));self.draw(True)
+        x,y=self.last;self.last=e.x,e.y;self.angle+=view_sign(self)*(e.x-x)*.012;self.pitch=max(-1.57,min(1.57,self.pitch+(e.y-y)*.012))
+        queue_motion(self.c,self.draw)
     def wheel(self,e):
         limit=64 if getattr(self,'socket_center',None) is not None else 6
         self.zoom=max(.2,min(limit,self.zoom*(1.15 if e.delta>0 else 1/1.15)))
-        self.draw()
+        queue_motion(self.c,self.draw)
     def draw(self,fast=False):
+        if not fast:cancel_motion(self.c)
         c=self.c;c.delete('all');w,h=c.winfo_width(),c.winfo_height()
         s=min(w/770,h/540)*self.zoom
         a,b=math.cos(self.angle),math.sin(self.angle);d,e=math.cos(self.pitch),math.sin(self.pitch)
@@ -73,7 +76,7 @@ class App:
         if w<2 or h<2:return
         from depth_view import render_pixels,png
         # Reduce pixel resolution during motion, keeping every triangle.
-        step=max(1,math.ceil(math.sqrt(w*h/(260000 if fast else 3200000))))
+        step=motion_step(w,h) if fast else max(1,math.ceil(math.sqrt(w*h/3200000)))
         width,height=(w+step-1)//step,(h+step-1)//step
         # Reuse the depth-tested layer for overlay-only redraws (sockets, tuning, cuts).
         view=(w,h,step,center,self.zoom,self.angle,self.pitch,horizontal,getattr(self,'pan_x',0),getattr(self,'pan_y',0),getattr(self,'reference_count',0))

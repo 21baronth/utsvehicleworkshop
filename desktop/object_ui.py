@@ -4,7 +4,7 @@ from math import sin,cos
 from workshop import view_sign
 import tkinter as tk
 from tkinter import ttk
-from depth_view import render_pixels,png
+from depth_view import queue_motion,cancel_motion,manager_layer
 
 class ObjectManager:
     def __init__(self,app,data):
@@ -139,7 +139,8 @@ class ObjectManager:
         self.yaw=.56;self.pitch=.34;self.scale=1;self.dx=self.dy=0;self.draw()
 
     def zoom(self,e):
-        self.scale=max(.2,min(25,self.scale*1.15**(e.delta/120)));self.draw()
+        self.scale=max(.2,min(25,self.scale*1.15**(e.delta/120)))
+        queue_motion(self.cv,self.draw)
 
     def down(self,e):
         self.drag=(e.x,e.y,self.yaw,self.pitch,self.dx,self.dy,e.num==3)
@@ -152,7 +153,7 @@ class ObjectManager:
         self.moved=True
         if pan:self.dx=dx+u;self.dy=dy+v
         else:self.yaw=yaw+view_sign(self.app)*u*.01;self.pitch=pitch+v*.01
-        self.draw()
+        queue_motion(self.cv,self.draw)
 
     def up(self,e):
         if self.moved:return
@@ -176,7 +177,8 @@ class ObjectManager:
         else:self.tree.selection_set(key)
         self.tree.see(key)
 
-    def draw(self):
+    def draw(self,fast=False):
+        if not fast:cancel_motion(self.cv)
         width,height=self.cv.winfo_width(),self.cv.winfo_height()
         if min(width,height)<5:return
         c,s=cos(self.yaw),sin(self.yaw)
@@ -191,6 +193,5 @@ class ObjectManager:
         colors=dict(Body='#da9852',Exclude='#5a5963',Interior='#ab97c9',Trim='#b7bfc5',Wheel='#606e78',Windshield='#7bd4e0')
         palette={i:'#56f4bf' if i in chosen else colors.get(self.effective(i),'#58a3ce') for i in self.owners}
         scene=[(palette[i],tri) for i,tri in self.data['faces'] if i not in self.hidden]
-        pixels=render_pixels(scene,project,width,height)
-        self.image=tk.PhotoImage(data=png(pixels,width,height))
+        self.image=manager_layer(self.cv,scene,project,width,height,fast)
         self.cv.delete('all');self.cv.create_image(0,0,image=self.image,anchor='nw')

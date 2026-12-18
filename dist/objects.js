@@ -31,14 +31,18 @@ function openObjects({objects,pieces,faces,draft,labels}){
   }
   obj.ids.forEach((id,j)=>owners.set(id,{obj,btn,sub,child:sub&&line(sub,'Piece '+(j+1),[id])}))
  }
- let yaw,pitch,scale,dx,dy,project,drag
+ let yaw=.56,pitch=.34,scale=1.15,dx=0,dy=0,project,drag,visible
+ const motion=motionFrames(drawObjects)
+ dialog.addEventListener('close',motion.cancel,{once:true})
  function reset(){yaw=.56;pitch=.34;scale=1.15;dx=dy=0;drawObjects()}
- function drawObjects(){
+ function drawObjects(fast=false){
+  if(!fast)motion.cancel()
   const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch)
   project=([x,y,z])=>[410+dx+viewSign()*scale*(c*x-s*y),230+dy-scale*(a*z+b*(s*x+c*y)),a*(s*x+c*y)-b*z]
   const color=i=>selected.has(i)?'#56f4bf':({Body:'#da9852',Exclude:'#5a5963',Interior:'#ab97c9',Trim:'#b7bfc5',Wheel:'#606e78',Windshield:'#7bd4e0'})[effective(i)]||'#58a3ce'
   ctx.clearRect(0,0,820,460)
-  solid(820,460,scale,project,{},faces.filter(([i])=>!hidden.has(i)).map(([i,t])=>[color(i),t]),ctx)
+  visible??=faces.filter(([i])=>!hidden.has(i)).map(([i,t])=>[color(i),t])
+  solid(820,460,scale,project,{},visible,ctx,fast,[dx,dy,yaw,pitch])
  }
  function refresh(){
   const query=$('#omFind').value.toLowerCase()
@@ -51,6 +55,7 @@ function openObjects({objects,pieces,faces,draft,labels}){
   }
   $('#omCount').textContent=selected.size+' / '+owners.size+' pieces selected · '+[...selected].reduce((v,i)=>v+pieces[i].count,0)+' triangles'
   for(const id of ['omAssign','omHide','omOnly','omLock','omUnlock'])$('#'+id).disabled=!selected.size
+  visible=null
   drawObjects()
  }
  function pick(ids,e){
@@ -87,14 +92,14 @@ function openObjects({objects,pieces,faces,draft,labels}){
   drag.moved=true
   if(drag.pan){dx=drag.dx+x*820/canvas.clientWidth;dy=drag.dy+y*460/canvas.clientHeight}
   else{yaw=drag.yaw+viewSign()*x*.01;pitch=drag.pitch+y*.01}
-  drawObjects()
+  motion.queue()
  }
  canvas.onpointerup=e=>{
   if(drag&&!drag.moved&&!drag.pan)hit(e.offsetX*820/canvas.clientWidth,e.offsetY*460/canvas.clientHeight,e)
   drag=null
  }
  canvas.onpointercancel=()=>drag=null
- canvas.onwheel=e=>{e.preventDefault();scale=Math.max(.2,Math.min(25,scale*Math.exp(-e.deltaY*.001)));drawObjects()}
+ canvas.onwheel=e=>{e.preventDefault();scale=Math.max(.2,Math.min(25,scale*Math.exp(-e.deltaY*.001)));motion.queue()}
  $('#omFind').oninput=refresh
  $('#omReset').onclick=reset
  $('#omHide').onclick=()=>{selected.forEach(i=>hidden.add(i));selected.clear();refresh()}
@@ -114,5 +119,5 @@ function openObjects({objects,pieces,faces,draft,labels}){
   run(false,null,null,false,null,draft)
  }
  $('#omCancel').onclick=()=>dialog.close()
- reset();refresh()
+ refresh()
 }

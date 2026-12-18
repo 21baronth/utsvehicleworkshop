@@ -5,13 +5,14 @@ function pauseMotion(){
  animation=null
  const b=$('#cycle');if(b)b.textContent='Play cycle'
 }
-function setTravel(amount){
+function setTravel(amount,playing=false){
  for(let key of Object.keys(motionSpec)){
   travel[key]=amount
   let slider=$('#swing'+key)
   if(slider){slider.value=amount;slider.nextElementSibling.textContent=Math.round(Math.abs(motionSpec[key][1])*amount/100)+'°'}
  }
- draw()
+ if(playing)drawInteractive()
+ else draw()
 }
 let contacts={},contactIndex=0,fitNotes=[],cargoAlert=false
 function crossings(){
@@ -96,7 +97,7 @@ function motionUI(){
   row.className='swing';slider.id='swing'+key;slider.type='range';slider.min=0;slider.max=100
   slider.value=travel[key]||0
   read.textContent=Math.round(Math.abs(end)*slider.value/100)+'°'
-  slider.oninput=()=>{pauseMotion();travel[key]=+slider.value;read.textContent=Math.round(Math.abs(end)*slider.value/100)+'°';draw()}
+  slider.oninput=()=>{pauseMotion();travel[key]=+slider.value;read.textContent=Math.round(Math.abs(end)*slider.value/100)+'°';viewportMotion.queue()}
   row.append(slider,read)
  }
  button(controls,'Open all',()=>{pauseMotion();setTravel(100)})
@@ -106,7 +107,7 @@ function motionUI(){
   let start=performance.now()
   play.textContent='Pause'
   function tick(now){
-   setTravel(50-50*Math.cos((now-start)*Math.PI/2000))
+   setTravel(50-50*Math.cos((now-start)*Math.PI/2000),true)
    animation=requestAnimationFrame(tick)
   }
   animation=requestAnimationFrame(tick)

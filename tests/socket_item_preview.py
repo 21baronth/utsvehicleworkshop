@@ -52,16 +52,23 @@ def check(app):
     assert app.current_item['points']!=item['points']
     app.rotations['socRadiator']=before
     select('socHolder')
-    old=app.positions['socHolder']
+    # Custom holder layouts disable the stock holder guide. Verify it stays
+    # hidden and exercise the same drag path with a visible mount instead.
+    mount='socHolder'
+    if mount in app.off_mounts:
+        assert app.current_item is None and not app.c.find_withtag('socketItem')
+        mount='socRadiator'
+        select(mount)
+    old=app.positions[mount]
     shifted=old.copy()
     shifted[0]+=4
     model=app.current_item
     first=app.c.coords(app.c.find_withtag('socketItem')[0])
-    app.positions['socHolder']=shifted
+    app.positions[mount]=shifted
     app.draw(True)
     assert app.current_item is model
     assert first!=app.c.coords(app.c.find_withtag('socketItem')[0])
-    app.positions['socHolder']=old
+    app.positions[mount]=old
     app.tabs.select(0)
     app.root.update()
     assert not app.c.find_withtag('socketItem')
