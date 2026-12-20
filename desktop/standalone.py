@@ -121,11 +121,23 @@ def identify(p,uid):
 def put(out,stem,p):
     out[stem+'.uasset']=bytes(p.header)
     out[stem+'.uexp']=bytes(p.exports)
+def workshop_archive(path,uid):
+    return re.fullmatch(r'UnderTheSand_Workshop_'+re.escape(uid)+r'_\d+_P\.pak',
+                        path.name,re.I) is not None
+
+
+def collision_grab(header):
+    return b'UTfinal\0' in header and b'BoxTraceSingleForObjects\0' in header
+
+
 def merge(paks,uid,key,out,active):
     labels=['BP_Hero','Vehicle_DemoBase','_ITEM_Windshield_parent']
     stock=read_base_assets(paks/STOCK,{},select=lambda k:Path(k).stem in labels and k.endswith(('.uasset','.uexp')))
     current=dict(stock)
     used=[]
+    grab_source=None
+    hero_source=None
+    hero_key=ROOT+'_HERO/BP_Hero.uasset'
     if key not in ('F7','F6','F8','F5','F9','F4','F3'):raise ValueError('Unsupported shortcut')
     if active:
         def priority(p):
@@ -133,11 +145,20 @@ def merge(paks,uid,key,out,active):
             return (int(m[1]) if m else 0,p.name)
         for path in sorted(paks.rglob('*_P.pak'),key=priority):
             f=read_pak(path)
-            if any('/car_'+uid.lower()+'.uasset' in k.lower() for k in f):raise ValueError('Vehicle ID already installed. Remove the previous export before rebuilding.')
+            if workshop_archive(path,uid) and any(k.startswith(ROOT+'VWManifest/'+uid+'/') for k in f):
+                # Rebuild a revision without inheriting its previous Blueprint overrides.
+                continue
+            if any('/car_'+uid.lower()+'.uasset' in k.lower() for k in f):raise ValueError('Vehicle ID already installed in '+path.name)
             if any('/VWManifest/' in k and k.endswith('/'+key+'.json') for k in f):raise ValueError('Select a different shortcut')
+            if hero_key in f:
+                hero_source=path.name
+                if 'BaronsUnderTheTweaksAndFixes' in path.name and collision_grab(f[hero_key]):
+                    grab_source=path.name
             if stock.keys() & f.keys():
                 current.update({k:v for k,v in f.items() if k in stock})
                 used.append(path.name)
+    if grab_source and not collision_grab(current[hero_key]):
+        raise ValueError(f'{hero_source} overrides the grab fix in {grab_source}. Update or move the conflicting PAK before exporting.')
     hero,h=package(current,labels[0]);base,b=package(current,labels[1]);wind,w=package(current,labels[2])
     orig=package(stock,labels[1])[1]
     factory,added=factory_entry(b,orig)

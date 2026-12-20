@@ -217,7 +217,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.2")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -2169,9 +2169,11 @@ class Studio(App):
         if not path:return
         folder=Path(path).resolve()
         if folder.is_relative_to(paks.resolve()):raise ValueError('Export outside Paks, then install with the game closed.')
-        priority=90
+        priority=1
         if settings['active']:
+            priority=90
             for item in paks.rglob('*_P.pak'):
+                if workshop_archive(item,uid):continue
                 m=re.search(r'_(\d+)_P.pak$',item.name)
                 if m:priority=max(priority,int(m[1])+1)
         dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')

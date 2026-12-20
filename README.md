@@ -39,7 +39,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.29.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.29.1) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.1.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.1-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.29.1.zip)
+[Version 0.29.2](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.29.2) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.29.2.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
@@ -181,7 +181,7 @@ The editor checks a rectangular load against sampled panel positions at interval
 
 **Check attachments and collision.** Review socket estimates and engine clearance. Omitted mounts disappear from the placement steps, markers and exported PAK. Their positions stay in the project, so you can restore them later. This leaves any geometry already modeled into the body intact. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
 
-**Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. For Installed mods, include active patches in load order. Independently built vehicles can override the same game assets.
+**Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. Clean exports load below UTTAF. To keep the vehicle spawn shortcut with UTTAF, choose Installed mods and include every active patch. Re-export after updating your mods, then replace the previous PAK for that vehicle ID.
 
 ## Engine bay controls
 

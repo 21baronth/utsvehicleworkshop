@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.29.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.29.2   |   Windows   |   Experimental
 
 ## Quick guide
 
@@ -456,7 +456,7 @@ FIRST BUILD
 
 PROFILES
 Installed mods is for this PC. It layers the spawn and windshield edits over recognized uncompressed v8 patch PAKs in numeric priority order. Keep the same mod stack. Each new Workshop export needs a different key and must be built after the prior exports are installed. To update a lower layer, move that package and later Workshop packages outside Paks and rebuild in order. Duplicate Workshop IDs and reserved Workshop keys are checked in this profile only. Other mods can bind the same key.
-Clean game builds directly from stock and ignores all installed mods. Use it for an unmodified game. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
+Clean game builds directly from stock and exports at low priority. Use Installed mods with UTTAF so the vehicle shortcut and UTTAF grab collision work together. Replace the previous PAK when updating the same vehicle ID. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
 
 IMPORT
 Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX uses the UV set linked to layer 0. Without that link, it prefers set 0, then the first available UV set. Keep paint on the primary layer and lightmaps on a secondary layer. Reopen older FBX projects and rebuild the PAK to update their mapping. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.

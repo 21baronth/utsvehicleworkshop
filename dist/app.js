@@ -141,12 +141,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.29.1'),fetch('./collision/workspace.html?v=0.29.1')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.29.2'),fetch('./collision/workspace.html?v=0.29.2')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.29.1'
+ css.href='./collision/web/style.css?v=0.29.2'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -200,10 +200,12 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.29.1')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.29.2')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
- let uid=state.uid,priority=Math.max(90,...(state.settings.active?assets.mods:[]).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1))
+ let uid=state.uid
+ let priorExport=new RegExp('^UnderTheSand_Workshop_'+uid+'_\\d+_P\\.pak$','i')
+ let priority=state.settings.active?Math.max(90,...assets.mods.filter(f=>!priorExport.test(f.name)).map(f=>Number(f.name.match(/_(\d+)_P\.pak$/i)?.[1]||0)+1)):1
  worker.onmessage=({data})=>{
  if(String(data.cutId).startsWith('holders-')){receiveHolders(data);return}
  if(String(data.cutId).startsWith('socketItem-')){receiveItemPreview(data);return}
@@ -285,7 +287,7 @@ function layoutUI(s){
  }
 }
 let handlingProfiles
-fetch('./tune-profiles.json?v=0.29.1').then(response=>{
+fetch('./tune-profiles.json?v=0.29.2').then(response=>{
  if(!response.ok)throw Error('Missing handling profiles')
  return response.json()
 }).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
@@ -473,7 +475,7 @@ function render(){
 $('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip,.png,.jpg,.jpeg,.mtl',async files=>{if(files.length===1&&/\.zip$/i.test(files[0].name))return importArchive(files[0]);let models=files.filter(f=>/\.(obj|glb|fbx)$/i.test(f.name));if(models.length!==1)return status('Choose one model with its MTL, images or texture ZIP.');let f=models[0],extras;try{extras=await readMaps(files.filter(x=>x!==f))}catch(e){return status(e.message)};let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];forgetFit();if(!part)preview.selectedIndex=0;assets[k]=f;state.parts[k]={ext,sourceTransforms:true,initialAxis:true,materials:{files:extras},axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false};freshCollision([k]);trace=null;tab=0;render();run()},true)
 $('#car').onchange=e=>chooseFrame(e.target.value,null,true)
 $('#build').onclick=()=>{
- let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game ignores installed mods. For a modded game, select all active _P.pak files as well.</p>')
+ let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game exports at low priority. To keep installed mods and your spawn shortcut working together, choose Installed mods and select all active _P.pak files.</p>')
  function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
  const enabled=parts.filter((_,i)=>enabledPart(i))
  const edited=enabled.filter(k=>s.collisionParts?.[k]).length
@@ -492,7 +494,7 @@ $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
-  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.1-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
@@ -518,7 +520,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.29.1')
+ const w=new Worker('./worker.js?v=0.29.2')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}
