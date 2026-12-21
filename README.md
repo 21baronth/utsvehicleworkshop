@@ -39,7 +39,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.29.2](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.29.2) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.29.2.zip)
+[Version 0.30.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.30.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.30.0.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 
@@ -182,6 +182,23 @@ The editor checks a rectangular load against sampled panel positions at interval
 **Check attachments and collision.** Review socket estimates and engine clearance. Omitted mounts disappear from the placement steps, markers and exported PAK. Their positions stay in the project, so you can restore them later. This leaves any geometry already modeled into the body intact. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
 
 **Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. Clean exports load below UTTAF. To keep the vehicle spawn shortcut with UTTAF, choose Installed mods and include every active patch. Re-export after updating your mods, then replace the previous PAK for that vehicle ID.
+
+## Close gaps with Panel Builder
+
+Finish fitting the model, cutting moving parts and adding the trunk lining first. Open **Workshops → Panel Builder**. For a gap along the trunk wall, select **Body** and **Hide moving parts**. For a backing that should open with the lid, choose **Trunk / tailgate**. Fitted doors, the hood and a separate bedbox lid can also carry panels.
+
+1. Choose **Find openings** to highlight simple closed rims. Click a blue edge or choose a perimeter from the list. **Frame** centers the selection. Check it from several angles before **Fill selected**. Windows and wheel arches can also appear in the list. Nothing fills automatically.
+2. For a manual repair, choose **Stop finding** and click the points in order. Drag points to move them. Use **Snap** for vertices, edges or surface hits. Enter XYZ in centimetres to extend into empty space. Drag the background to orbit, right-drag to pan and scroll to zoom.
+3. Choose the material and thickness. **Lining** uses a fixed trim color. **Project texture** uses the current texture atlas. A tile size of zero fits the UV projection to the panel. Use angle and U/V offsets to place it. Leave **Collision** off for cosmetic repairs. Inspect generated collision in Collision Workshop before putting cargo inside.
+4. Name the piece. **Mirror** creates a reflected copy across the centerline and pairs left and right doors when possible. Clear **Include in preview and PAK** to keep an editable piece out of the build. **Apply panels** saves the set to the current project. Check **Move** and **Game preview**, then save the project. Replacing the body clears the set.
+
+| Mode | How to use it |
+| --- | --- |
+| Fill outline | Trace 3–128 points around a gap. Concave outlines work. Keep the edges from crossing. |
+| Bridge edges | Click the ends of the first edge, then the ends of the second in the same direction. |
+| Extrude | Trace a base and enter a signed depth along its normal. Clear **End cap** for an open recess. |
+| Follow surface | Trace the rim. Interior samples follow nearby faces on the selected part within **Reach**. Unsupported areas span the gap. |
+| Box | Mark opposite XY corners. The first point sets the base height. Signed depth sets the other end. |
 
 ## Engine bay controls
 

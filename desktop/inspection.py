@@ -234,7 +234,10 @@ def inspect(files, groups, orig, s, anchors, rotate_panel, cache=None, engine='V
         motion = {part:spec for part,spec in motion.items() if part in groups or
                   spec!=SWING.get(part) or not points.get(anchors[part]) or
                   dist(pins.get(anchors[part],points[anchors[part]]),points[anchors[part]])>.01}
-    hits = clearance(groups,orig,pins,anchors,rotate_panel,disabled,None,motion) if motion else {}
+    from panel_builder import clearance_meshes
+    if s.get('builtPanels') and 'Body' not in groups:
+        motion=swings(s,groups)
+    hits = clearance(clearance_meshes(groups,orig,s),orig,pins,anchors,rotate_panel,disabled,None,motion) if motion else {}
     for part, angle in hits.items():
         key = anchors[part]
         title = placement.GUIDE.get(key,(part,))[0]

@@ -132,6 +132,7 @@ function freshCollision(changed,importing=true){
     if(k==='Body'||!state.parts[k]||spec.outline)delete s.fit[k]
    }
    delete s.hingeHistory
+   delete s.builtPanels
   }
  }
  automatic={};customCollision={};collisionIndex=body?0:parts.indexOf(changed[0]);selected=0
@@ -141,12 +142,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.29.2'),fetch('./collision/workspace.html?v=0.29.2')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.30.0'),fetch('./collision/workspace.html?v=0.30.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.29.2'
+ css.href='./collision/web/style.css?v=0.30.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -200,7 +201,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.29.2')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid
@@ -213,6 +214,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(String(data.cutId).startsWith('tires-')){receiveTires(data);return}
  if(data.cutId==='engineBay'){receiveBay(data);return}
  if(data.cutId==='interior'){receiveInterior(data);return}
+ if(String(data.cutId).startsWith('builder-')){receiveBuilder(data);return}
  if(data.cutId){receiveHighlight(data);return}
  if(data.error){
   if(extra.frameChange)$('#car').value=state.settings.vehicleBase||'Hamster'
@@ -287,7 +289,7 @@ function layoutUI(s){
  }
 }
 let handlingProfiles
-fetch('./tune-profiles.json?v=0.29.2').then(response=>{
+fetch('./tune-profiles.json?v=0.30.0').then(response=>{
  if(!response.ok)throw Error('Missing handling profiles')
  return response.json()
 }).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
@@ -376,7 +378,7 @@ function render(){
  select('Fit mode',['Replace paint','Replace whole part','Add geometry'],p.mode,i=>{p.mode=i;run()})
  for(let [k,t] of [['scale','Scale XYZ (%)'],['offset','Offset XYZ (cm)']])numbers(t,p[k].trim().split(/\s+/).map(Number),v=>{p[k]=v.join(' ');run()})
  button(controls,p.flip?'Restore winding':'Reverse winding',()=>{p.flip=!p.flip;run()})
- button(controls,'Restore part',()=>{forgetFit();delete state.parts[key];delete assets[key];if(key==='Body')delete s.modelCollision;if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
+ button(controls,'Restore part',()=>{forgetFit();delete state.parts[key];delete assets[key];if(key==='Body'){delete s.modelCollision;delete s.builtPanels}if(s.fit){delete s.fit[key];if(!part)for(let [name,spec] of Object.entries(s.fit))if(spec.outline)delete s.fit[name]}render();run()})
  }else if(part){
   if(fitted.includes(key)&&part<7)button(controls,'Adjust panel fit',()=>$('nav').children[5].click())
   if(state.parts.Body)button(controls,'Review source objects',()=>$('#objectsLaunch').click())
@@ -494,7 +496,8 @@ $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
-  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.29.2/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.29.2-offline.zip" target="_blank" rel="noopener">Download Windows with both PDFs</a> to use the guides offline.</p>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0-offline.zip" target="_blank" rel="noopener">Download the stable Windows release with both PDFs</a> to use the guides offline.</p>
+  <p>Panel Builder fills gaps without cutting the body. Hide moving parts to see inside the trunk, pick points along the rim and choose Body for a stationary liner or Trunk for a moving patch. Review the result in Move. Collision is optional.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
@@ -520,7 +523,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.29.2')
+ const w=new Worker('./worker.js?v=0.30.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

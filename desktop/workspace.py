@@ -117,7 +117,7 @@ def components(app,parts):
     ttk.Label(library,text='WORKSHOPS',style='Caption.TLabel').pack(anchor='w',pady=5)
     for title,fn in [('Object Manager',app.open_objects),('Edit engine bay',app.edit_engine_bay),
                      ('Edit interior',lambda:app.edit_interior('cabin')),('Add trunk lining',lambda:app.edit_interior('trunk')),
-                     ('Collision Workshop',app.launch_collision)]:
+                     ('Panel Builder',app.edit_panels),('Collision Workshop',app.launch_collision)]:
         b=action(library,title,lambda f=fn:app.guard(f),'Nav.TButton')
         b.pack(fill='x')
         if title=='Collision Workshop':app.collision_launch=b

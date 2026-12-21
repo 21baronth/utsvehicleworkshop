@@ -29,7 +29,17 @@ bay_cache={}
 route_cache={}
 tire_source=None
 def preview_json(args):
- global tire_source,holder_manager
+ global tire_source,holder_manager,builder
+ if 'builder' in args:
+  from panel_editor import Editor
+  op=args['builder']
+  if op['op']=='close':
+   builder=None
+   return '{}'
+  if op['op']=='open':
+   _,_,settings,groups=cabin_source
+   builder=Editor(files,groups,session.orig,settings,ANCHOR,bool(materials.image(session)))
+  return json.dumps(builder.action(op))
  if 'holderEdit' in args:
   import holders
   op=args['holderEdit']
@@ -159,7 +169,8 @@ def run(state,build=False):
   obj.note=''
  if state.get('checkClearance'):
   obj.contacts={}
-  obj.note=clearance_note(clearance(groups,orig,s['sockets'],ANCHOR,rotated,disabled,obj.contacts,motion))
+  patched=panel_builder.clearance_meshes(groups,orig,s)
+  obj.note=clearance_note(clearance(patched,orig,s['sockets'],ANCHOR,rotated,disabled,obj.contacts,motion))
  interior_settings=s.get('interior',{})
  notes=fit_checks.messages(obj.fit_report,interior_settings)
  cargo=obj.fit_report.get('cargo') and not interior_settings.get('trunk')

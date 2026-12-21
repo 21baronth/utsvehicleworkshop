@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.29.2   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.0   |   Windows   |   Experimental
 
 ## Quick guide
 
@@ -15,6 +15,17 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Man
 
 Illustrated Sierra guide (PDF)
 https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.29.0.pdf?rev=9f38e4a40265
+
+## Close gaps with Panel Builder
+
+Finish the moving parts and trunk lining first. Open Panel Builder under
+Workshops, then hide moving parts to reach a gap. Trace the rim in order or
+use Find openings, click a blue edge, Frame it and review before Fill selected.
+Leave windows, access openings and wheel arches open. For Bridge edges, mark
+the two ends of each edge in the same direction. Drag points or enter XYZ in cm.
+Attach a fixed liner to Body. Attach a lid backing to Trunk / tailgate.
+Leave Collision off for visual repairs. Check the full swing in Move and
+inspect collision before export. Replacing the body clears its panel set.
 
 ## Check the cabin before placing sockets
 

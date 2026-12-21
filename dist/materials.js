@@ -4,7 +4,7 @@ let materialNotes=[]
 function readMaps(files){
  if(!files.length)return Promise.resolve([])
  return new Promise((resolve,reject)=>{
-  const w=new Worker('./worker.js?v=0.29.1')
+  const w=new Worker('./worker.js?v=0.30.0')
   w.onerror=e=>{w.terminate();reject(Error(e.message))}
   w.onmessage=({data})=>{w.terminate();data.error?reject(Error(data.error)):resolve(data.entries)}
   w.postMessage({companions:files})

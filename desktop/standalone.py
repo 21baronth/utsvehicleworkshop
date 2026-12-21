@@ -1,5 +1,6 @@
 from workshop import *
 from motion import generate
+import panel_builder
 from fitting import inactive_doors,cabin_layout,DOOR_LABELS,CABIN_MODES,CABIN_LABELS
 from PakKit import read_base_assets
 from VehicleEdits import rename_asset,patch_windshield_item,attach_factory_wheels
@@ -423,9 +424,22 @@ def automatic_boxes(groups,settings,files,plan=None):
     covered=supports(plan,generated['Body'],settings.get('collision',[])+settings.get('boxes',[]))
     return generated,cargo_trim.collision_boxes(plan,trunk,covered)
 
+def panel_sources(groups,settings,files):
+    """A stock project doesn't have a replacement mesh until a patch is applied."""
+    if 'Body' in groups or not settings.get('builtPanels'):return groups
+    result=dict(groups)
+    for panel in settings['builtPanels']:
+        k=panel['owner']
+        if k in result or k not in panel_builder.OWNERS or k=='Bedbox' or not panel['visible'] or k in inactive_doors(settings):continue
+        label=mesh_label('Hamster',k)
+        result[k]=body_triangles(package(files,label)[1],label)
+    return result
+
 def preview_boxes(groups,settings,files):
     generated,trim=automatic_boxes(groups,settings,files)
     if trim:generated['Body'].extend(trim)
+    for part,boxes in panel_builder.collisions(panel_sources(groups,settings,files),settings).items():
+        generated.setdefault(part,[]).extend(boxes)
     return generated
 
 def rear_hood_parent(files,out,uid,paths):
@@ -460,6 +474,9 @@ def compile_car(files,car,uid,groups,settings):
     groups={k:v for k,v in groups.items() if k not in disabled}
     out={}
     generated,trim=automatic_boxes(groups,settings,files)
+    unpatched=panel_sources(groups,settings,files)
+    additions=panel_builder.collisions(unpatched,settings)
+    groups=unpatched
     from interior import decorate
     edit=settings.get('interior',{})
     if edit.get('name') or edit.get('trunk') or settings.get('engineBay') or any('outline' in v for v in settings.get('fit',{}).values()):
@@ -467,6 +484,7 @@ def compile_car(files,car,uid,groups,settings):
         import engine_bay
         stock=groups.get('Body') or body_triangles(package(files,name)[1],name)
         groups=engine_bay.decorate(files,decorate(groups,stock,settings,files),stock,settings,groups)
+    groups=panel_builder.decorate(groups,settings,unpatched,strict=True)
     if settings.get('skin'):custom_atlas(files,out,uid,settings['skin'])
     paths={}
     for k in files:
@@ -541,7 +559,7 @@ def compile_car(files,car,uid,groups,settings):
                 holders.write_mesh(files,p,label,holder_plan.get(part,[]))
             if is_lid and part not in generated:
                 from motion import surface_boxes
-                generated[part]=surface_boxes(groups[part],1)
+                generated[part]=surface_boxes(unpatched[part],1)
             if (settings.get('modelCollision') and 'Body' in generated and settings.get('autoCollision')=='Surface'
                     and part not in groups and part not in settings.get('collisionParts',{})):
                 # An unassigned template is a reference. Its cooked hull must
@@ -550,6 +568,7 @@ def compile_car(files,car,uid,groups,settings):
             if part in generated:
                 manual=(trim+settings.get('collision',[])+settings.get('boxes',[])) if part=='Body' else []
                 fit_collision(p,generated[part],manual)
+            if part in additions:add_collision_boxes(p,additions[part])
             if part in groups:
                 g=dict(groups[part]);mats=[]
                 count=len(mesh_info(p,label)[4])

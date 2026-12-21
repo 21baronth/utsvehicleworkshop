@@ -129,6 +129,7 @@ def prepare_geometry(obj,files,parts,s):
 
 def scene_inputs(s,view=None,engine="VRUM"):
     keys=['frame','holders','shell','sealCuts','innerFaces','WheelTravel','MaxSteeringAngle','Wheelbase','Track','Height','AxleShift','tireFit','tireStop','dropGate','interior','engineBay','fuelCap']
+    keys.append('builtPanels')
     if view in game_preview.VIEWS:
         return {**{k:s.get(k) for k in [*keys,'rotations','sockets','cabin']},'previewEngine':engine}
     if s.get('engineBay'):keys+=['rotations']
@@ -147,6 +148,7 @@ def preview_parts(obj,files,parts,groups,s,separated,view,frame_tab=False,tracin
         if 'Body' in visible and show_stock and 'socFuelCap' in s.get('sockets',{}):
             body=visible['Body']
             visible={**visible,'Body':{**body,0:[*body.get(0,()),*preview_fuel_cap(files,s)]}}
+    if not tracing:visible=panel_builder.decorate(visible,s,groups)
     if assembled:visible=game_preview.assemble(files,visible,groups,s,view,engine)
     return visible,frame
 
@@ -217,7 +219,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.29.2")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -796,7 +798,7 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
+        self.placement_settings={k:s[k] for k in ('builtPanels','fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
@@ -1479,6 +1481,7 @@ class Studio(App):
         part=self.part.get()
         self.parts.pop(part,None);self.fit.pop(part,None)
         if part=='Body':
+            self.placement_settings.pop('builtPanels',None)
             self.placement_settings.pop('modelCollision',None)
             self.fit={k:v for k,v in self.fit.items() if 'outline' not in v}
         self.read_panel();self.select()
@@ -1653,6 +1656,7 @@ class Studio(App):
             if importing:
                 self.fit={k:v for k,v in self.fit.items() if k in self.parts and k!='Body' and 'outline' not in v}
                 self.placement_settings.pop('hingeHistory',None)
+                self.placement_settings.pop('builtPanels',None)
             self.collision=settings['collision']
             self.box_list(0)
         self.files.__dict__.pop('_surface_cache',None)
@@ -1792,7 +1796,9 @@ class Studio(App):
         self.preview.set('Full build')
         self.update()
         self.contacts={}
-        hits=clearance(self.groups,self.orig,self.positions,ANCHOR,rotated,inactive_doors(self.settings()),self.contacts,swings(self.settings(),self.groups))
+        settings=self.settings()
+        patched=panel_builder.clearance_meshes(self.groups,self.orig,settings)
+        hits=clearance(patched,self.orig,self.positions,ANCHOR,rotated,inactive_doors(settings),self.contacts,swings(settings,self.groups))
         self.contact.config(text=clearance_note(hits))
         if hits:
             self.contact_index=-1
@@ -2096,6 +2102,15 @@ class Studio(App):
         from bay_ui import BayEditor
         self.bay_editor=BayEditor(self)
 
+    def edit_panels(self):
+        if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
+        self.stop_play()
+        self.apply()
+        from panel_ui import PanelWindow
+        from panel_editor import Editor
+        self.panel_window=PanelWindow(self,Editor(self.files,self.groups,self.orig,self.settings(),ANCHOR,
+                                                 bool(materials.image(self) and self.texture_on.get())))
+
     def edit_interior(self,mode):
         if self.trace is not None:raise ValueError('Apply or cancel the cut first.')
         self.apply()
@@ -2130,7 +2145,7 @@ class Studio(App):
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('builtPanels','fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))

@@ -25,6 +25,10 @@ STEPS = (
      'Use Edit engine bay, Edit interior and Add trunk lining to fit the compartments. '
      'In Sockets, select a mount, enable Show item preview and click Frame item. '
      'Use Orbit point to check the fit from another angle.'),
+    ('Fill gaps with Panel Builder',
+     'Hide moving parts to see inside the trunk. Trace the rim or use Find openings and '
+     'Fill selected. Attach stationary lining to Body and lid backing to Trunk. Check '
+     'the swing in Move. Enable Collision only where you want a physical barrier.'),
     ('Review the finished vehicle',
      'Use Material Manager to check finishes and textures. Inspect the automatic boxes in '
      'Collision Workshop, especially around openings. In Tune, choose a handling profile, '
