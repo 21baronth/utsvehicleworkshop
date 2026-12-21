@@ -11,10 +11,10 @@ on the Workshop site. To use it offline, save the two PDFs in the docs
 folder beside the covers, keeping the original filenames.
 
 Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.29.0.pdf?rev=91df64ee508c
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.30.0.pdf?rev=fa431e4f8a0c
 
 Illustrated Sierra guide (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.29.0.pdf?rev=9f38e4a40265
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.0.pdf?rev=e74a0223b265
 
 ## Close gaps with Panel Builder
 
@@ -50,7 +50,10 @@ them. Check panel travel and clearance with the holders in place.
 
 See manual pages 109-118 and Sierra guide pages 139-149 for Game preview,
 Holder Manager, fit inspection and clearance fixes. Use a separate copy of
-the build record on guide page 150 to log test results.
+the build record on guide page 158 to log test results.
+
+For Panel Builder, see manual pages 119-126. Follow Sierra guide pages
+150-157 to add two fixed bed liners and a moving tailgate backing.
 
 ## Tune a vehicle
 
