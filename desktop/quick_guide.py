@@ -38,13 +38,13 @@ STEPS = (
     ('Vehicle Book registration',
      'Each export includes a Vehicle Book listing. In Build, set an optional display name, '
      'author, version and spawn distance. Clear Allow Add to Discovered for a spawn-only listing. '
-     'Keep the vehicle ID when updating a mod. With a compatible Vehicle Book installed, '
-     'restart the game and open the book on foot. The vehicle works without the book too.'),
+     'Keep the ID on updates. For a portable export, choose UTTAF + Vehicle Book. '
+     'Players need UTTAF 2.17.1 and Vehicle Book 0.4.0. Restart and press N on foot.'),
     ('Export and test safely',
-     'In Build, choose Clean game or Installed mods to match your installation. '
+     'For a Ctrl shortcut, choose Clean game or Installed mods. '
      'Click Export PAK and save outside the game folder. Back up your save and close the '
      'game before copying the new _P.pak into UnderTheSandREDUX/Content/Paks. '
-     'Load a test save and use your shortcut on foot (Ctrl + F7 by default).'),
+     'Load a test save. Press N for portable cars or your Ctrl shortcut for classic exports.'),
 )
 
 

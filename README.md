@@ -4,7 +4,7 @@
 
 [**Baron's Mod Hub**](https://21baronth.github.io/utsmods/) · Browse all UNDER the SAND mods and tools
 
-A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a standalone `_P.pak` with its own vehicle ID and spawn shortcut. The Workshop reads your original game archive and leaves it unchanged.
+A vehicle editor for **UNDER the SAND**. Import a model, fit working panels and game components, then export a vehicle `_P.pak` with its own ID. Choose a portable Vehicle Book listing or a dedicated Ctrl shortcut. The Workshop reads your original game archive and leaves it unchanged.
 
 [Web editor](https://21baronth.github.io/utsvehicleworkshop/dist/) · [Windows releases](https://github.com/21baronth/utsvehicleworkshop/releases/latest) · [Sierra guide (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.0.pdf?rev=e74a0223b265) · [Product manual (PDF)](https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.30.0.pdf?rev=fa431e4f8a0c)
 
@@ -21,13 +21,15 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
-### Automatic Vehicle Book registration · preview
+### Automatic Vehicle Book registration
+
+[Creator kit and registration instructions](https://21baronth.github.io/utsmods/#vehicle-book) for custom packers. Built by 21baronth with assistance from OpenAI Codex (GPT-6).
 
 Every export includes the Vehicle Book v1 registration. Re-export an existing project to add it. Choose a target based on how the player will spawn the car.
 
 | Export target | Player requirements | How to spawn |
 |---|---|---|
-| UTTAF + Vehicle Book | UTTAF 2.17.1 with the Vehicle Book 0.4 preview module. Road Rituals 1.0.1 is optional. | Press **N** on foot and select **Spawn**. |
+| UTTAF + Vehicle Book | UTTAF 2.17.1 with the [Vehicle Book 0.4.0](https://github.com/21baronth/uttaf/releases/tag/vehicle-book-v0.4.0) module. Road Rituals 1.0.1 is optional. | Press **N** on foot and select **Spawn**. |
 | Clean game | Stock game | Press **Ctrl** and the chosen key. |
 | Installed mods | Include all active patches at export time and rebuild when shared mods change. | Use your **Ctrl** shortcut. The Book is optional. |
 
@@ -55,7 +57,7 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.30.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.30.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.30.0.zip)
+[Version 0.30.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.30.1) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.1.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.1-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.30.1.zip)
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 

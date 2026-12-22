@@ -219,7 +219,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.1-preview")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.1")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -2194,7 +2194,7 @@ class Studio(App):
         self.target_hint.configure(text=(
             'For a stock game. On foot, press Ctrl + the key below.',
             'Merge installed patches. Rebuild when the mod list changes. On foot, press Ctrl + the key below.',
-            'Portable PAK. Requires UTTAF 2.17.1 with Vehicle Book 0.4. Press N on foot. No shortcut or shared Blueprint overrides.'
+            'Portable PAK. Requires UTTAF 2.17.1 with Vehicle Book 0.4.0. Press N on foot. No shortcut or shared Blueprint overrides.'
         )[target])
     def export(self):
         if self.trace is not None:raise ValueError('Apply or cancel the cut before exporting.')
@@ -2220,7 +2220,7 @@ class Studio(App):
         dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')
         if dest.exists() and not messagebox.askyesno('Replace export?',dest.name):return
         used=export(self.files,self.car.get(),uid,self.groups,materials.export_settings(self,settings),dest,paks)
-        action=('Requires UTTAF 2.17.1 with Vehicle Book 0.4. Restart and press N on foot.'
+        action=('Requires UTTAF 2.17.1 with Vehicle Book 0.4.0. Restart and press N on foot.'
                 if settings['bookOnly'] else 'Ctrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used)))
         messagebox.showinfo('PAK checked',dest.name+'\n'+action+'\nVehicle Book registration included.\nRuntime test required.')
 if __name__=='__main__':

@@ -1,4 +1,6 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.1-preview   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.1   |   Windows   |   Experimental
+
+Built by 21baronth with assistance from OpenAI Codex (GPT-6).
 
 ## Quick guide
 
@@ -18,6 +20,9 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.
 
 ## Automatic Vehicle Book registration
 
+Vehicle Book download
+https://github.com/21baronth/uttaf/releases/tag/vehicle-book-v0.4.0
+
 Every export includes a Vehicle Book v1 listing.
 In Build, optionally set the display name, author, version and preferred
 spawn distance (950–2000 cm). A blank name uses the dashboard name, then
@@ -26,7 +31,7 @@ These details are public in the PAK. Leave author blank for no credit.
 Keep the permanent vehicle ID when updating the same car.
 
 Choose UTTAF + Vehicle Book for a portable car. Build with the original
-game PAK. The player needs UTTAF 2.17.1 with the Vehicle Book 0.4 module.
+game PAK. The player needs UTTAF 2.17.1 with the Vehicle Book 0.4.0 module.
 Road Rituals 1.0.1 is optional. No per-car Ctrl shortcut or shared override
 is needed. Close the game, back up the save and replace any earlier PAK for
 this ID. Restart and press N on foot to browse and spawn.
