@@ -1,4 +1,4 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.0   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.1-preview   |   Windows   |   Experimental
 
 ## Quick guide
 
@@ -15,6 +15,20 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Man
 
 Illustrated Sierra guide (PDF)
 https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.0.pdf?rev=e74a0223b265
+
+## Automatic Vehicle Book registration
+
+Every export includes an individual listing for Vehicle Book 0.3.0.
+In Build, optionally set the display name, author, version and preferred
+spawn distance (950–2000 cm). A blank name uses the dashboard name, then
+the vehicle ID. Clear Allow Add to Discovered for a spawn-only listing.
+These details are public in the PAK. Leave author blank for no credit.
+Keep the permanent vehicle ID when updating the same car.
+
+For Road Rituals and UTTAF installations, use Installed mods and include
+all active patches. With the game closed, replace the earlier vehicle PAK
+and restart. Open a compatible Vehicle Book on foot with F8 by default.
+The normal Ctrl shortcut works independently of Vehicle Book.
 
 ## Close gaps with Panel Builder
 

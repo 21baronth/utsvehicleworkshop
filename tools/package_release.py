@@ -47,6 +47,7 @@ def build(output_dir=None, *, offline=False):
                     bundle.write(pdf, 'docs/' + filename)
         with ZipFile(archive) as bundle:
             required = {'studio.py', 'placement.py', 'bay_ui.py', 'cw/__init__.py',
+                        'vehicle_book.py', 'native_table.py',
                         'quick_guide.py', 'guide_books.py', 'docs/books.json', 'tune_profiles.py', 'tune-profiles.json', *links}
             if bundle.testzip() or not required <= set(bundle.namelist()):
                 raise ValueError('Incomplete Windows archive')

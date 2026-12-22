@@ -9,6 +9,7 @@ from Build_SIERRA import sockets,read_vector,add_collision_boxes
 from Handling import wheel_templates
 from CookedEdits import Graph
 import hatch_state
+from vehicle_book import register_workshop
 import re,json,uuid
 PAKS=BASE.parent/'UnderTheSandREDUX/Content/Paks'
 STOCK='UnderTheSandREDUX-WindowsNoEditor.pak'
@@ -608,6 +609,7 @@ def export(files,car,uid,groups,settings,dest,paks=PAKS):
     if manifest.get('engineBay'):
         manifest['engineBay']={k:v for k,v in manifest['engineBay'].items() if k!='source'}
     out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings=manifest,mods=used)).encode()
+    register_workshop(out,uid,settings)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         path=Path(tmp)/'check.pak';path.write_bytes(make_patch_pak(out))
         f=read_pak(path);assert f==out

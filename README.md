@@ -21,6 +21,14 @@ Both editions need `UnderTheSandREDUX/Content/Paks/UnderTheSandREDUX-WindowsNoEd
 
 Open projects in the edition that saved them. Both export the same game format.
 
+### Automatic Vehicle Book registration · preview
+
+Both exporters include the registration used by **Vehicle Book 0.3.0**. Re-export an existing project to add it. The book is optional and the normal Ctrl shortcut remains available.
+
+Open **Export PAK → Vehicle Book** on the web or **Build** on Windows. A blank display name uses the dashboard name, then the permanent vehicle ID. Optional author, version and preferred spawn distance (950–2000 cm) travel with the PAK. Clear **Allow Add to Discovered** to offer spawning only. Use only information you want to share.
+
+Keep the same ID for revisions. For a compatible Road Rituals and UTTAF setup, choose **Installed mods** and include the active patches. With the game closed, replace the previous vehicle PAK and restart. Open Vehicle Book on foot with **F8** by default. No refresh utility is needed.
+
 ### Materials and textures
 
 Choose **Material Manager** after importing a part. Pick a source material, an object or individual faces. Shift-click to select several faces. Assign a map, a game material or a body, interior or trim color, then apply the draft. Face assignments take priority over objects and source materials. The viewport samples UVs and export combines the diffuse maps into one DXT1 skin. The game windshield keeps its damage shader.

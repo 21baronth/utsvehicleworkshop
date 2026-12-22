@@ -201,7 +201,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.0')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.1-preview')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid
@@ -224,7 +224,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  else if(data.materialView&&!pending){status('');openMaterials(extra.materialPart,data.materialView,extra.materialDraft)}
  else if(data.manager&&!pending){status('');openObjects(data.manager)}
  else if(data.inspection&&!pending){status('');showFitReport(data.inspection,build)}
- else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
+ else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Vehicle Book registration included. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
  else if(!pending){
  if(panelAction&&(tab!==5||parts[part]!==panelAction.part)){finish();run();return}
@@ -476,6 +476,42 @@ function render(){
 }
 $('#importer').onclick=()=>file('.obj,.glb,.fbx,.zip,.png,.jpg,.jpeg,.mtl',async files=>{if(files.length===1&&/\.zip$/i.test(files[0].name))return importArchive(files[0]);let models=files.filter(f=>/\.(obj|glb|fbx)$/i.test(f.name));if(models.length!==1)return status('Choose one model with its MTL, images or texture ZIP.');let f=models[0],extras;try{extras=await readMaps(files.filter(x=>x!==f))}catch(e){return status(e.message)};let k=parts[part],ext=f.name.split('.').pop().toLowerCase();if(state.settings.fit)delete state.settings.fit[k];forgetFit();if(!part)preview.selectedIndex=0;assets[k]=f;state.parts[k]={ext,sourceTransforms:true,initialAxis:true,materials:{files:extras},axis:ext==='glb'?4:0,mode:1,scale:'100 100 100',offset:'0 0 0',flip:false};freshCollision([k]);trace=null;tab=0;render();run()},true)
 $('#car').onchange=e=>chooseFrame(e.target.value,null,true)
+function vehicleBookOptions(parent,s){
+ const data=s.vehicleBook||{},section=document.createElement('details')
+ section.className='bookOptions'
+ const heading=document.createElement('summary')
+ heading.textContent='Vehicle Book · automatic registration'
+ section.append(heading);parent.append(section)
+ label('Optional listing details. The car also works without the book.',section)
+ const fields=document.createElement('div')
+ section.append(fields)
+ function save(key,value){
+  s.vehicleBook={...s.vehicleBook,[key]:value}
+  checkpoint()
+ }
+ for(const [key,title,max] of [['name','Display name',40],['author','Author',36],['version','Mod version',16],['distance_cm','Spawn distance (cm)',2000]]){
+  const input=document.createElement('input')
+  label(title,fields).append(input)
+  if(key==='distance_cm'){
+   input.type='number';input.min=950;input.max=max;input.step=1;input.placeholder='950–2000'
+   input.value=data[key]??950
+   input.onchange=()=>{if(input.validity.valid)save(key,input.value===''?950:input.valueAsNumber)}
+  }else{
+   input.maxLength=max;input.value=data[key]||''
+   if(key==='name')input.placeholder=s.interior?.name?.trim()||state.uid
+   input.onchange=()=>save(key,input.value.trim())
+  }
+ }
+ const allow=document.createElement('input')
+ allow.type='checkbox';allow.checked=data.discoverable??true
+ allow.onchange=()=>save('discoverable',allow.checked)
+ label(' Allow Add to Discovered',section).prepend(allow)
+ return ()=>{
+  const invalid=section.querySelector('input:invalid')
+  if(invalid){section.open=true;invalid.reportValidity();return false}
+  return true
+ }
+}
 $('#build').onclick=()=>{
  let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game exports at low priority. To keep installed mods and your spawn shortcut working together, choose Installed mods and select all active _P.pak files.</p>')
  function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
@@ -488,8 +524,9 @@ $('#build').onclick=()=>{
  select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
  if(s.active)source('mods','Active patches ('+assets.mods.length+')',true)
  let keys=['F7','F6','F8','F5','F9','F4','F3'];select('On foot · Ctrl +',keys,keys.indexOf(s.key),(_,v)=>s.key=v,m)
+ const bookReady=vehicleBookOptions(m,s)
  label('Re-export older vehicles to include the wheel and windshield fixes. Existing saves are not migrated. Overrides shared player, vehicle base and windshield Blueprints. Back up your save before testing.',m)
- button(m,'Build and download PAK',()=>{if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
+ button(m,'Build and download PAK',()=>{if(!bookReady())return;if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
 $('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];forgetFit();preview.selectedIndex=0;resetHistory();state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;socketFocus=null;clearSeat();render();run()}catch{status('Invalid web project')}})
@@ -497,6 +534,7 @@ $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
   <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.0-offline.zip" target="_blank" rel="noopener">Download the stable Windows release with both PDFs</a> to use the guides offline.</p>
+  <p>Export PAK → Vehicle Book includes a listing automatically. Set a display name, author, version and spawn distance if needed. Clear Allow Add to Discovered for a spawn-only listing. Keep the vehicle ID when updating a mod. Restart with a compatible Vehicle Book to see the listing on foot.</p>
   <p>Panel Builder fills gaps without cutting the body. Hide moving parts to see inside the trunk, pick points along the rim and choose Body for a stationary liner or Trunk for a moving patch. Review the result in Move. Collision is optional.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
@@ -523,7 +561,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.30.0')
+ const w=new Worker('./worker.js?v=0.30.1-preview')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

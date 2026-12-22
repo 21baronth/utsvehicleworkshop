@@ -87,6 +87,13 @@ dialog:has(.guideBooks){width:min(620px,94vw);padding:clamp(14px,4vw,24px);overf
 .guideBooks img{width:100%;height:auto;aspect-ratio:1168/800}
 .guideBooks a:first-child img{aspect-ratio:566/800}
 .guideBooks a:is(:hover,:focus-visible){color:var(--gold);border-color:var(--gold);background:var(--tint)}
+.bookOptions{margin:8px 0 14px;background:#22282e;border:1px solid #414850;border-radius:7px;padding:10px 12px}
+.bookOptions summary{color:#ffc37b;cursor:pointer;font-weight:600}
+.bookOptions div{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+.bookOptions div label:first-child{grid-column:1/-1}
+.bookOptions div label:nth-child(2){grid-column:1/-1}
+.bookOptions input{min-width:0;margin-bottom:2px}
+.bookOptions input:invalid{border-color:#f98c67}
 dialog::backdrop{background:#06080acc}
 .close{float:right;font-size:20px;padding:3px 10px}
 h2{margin:4px 0 16px}

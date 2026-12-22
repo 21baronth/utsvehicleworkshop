@@ -35,6 +35,11 @@ STEPS = (
      'click Apply profile and check Live tire clearance. Check Full build before exporting. '
      'Click Save project and keep the source files in place. Windows .utsvehicle projects '
      'refer to those files.'),
+    ('Vehicle Book registration',
+     'Each export includes a Vehicle Book listing. In Build, set an optional display name, '
+     'author, version and spawn distance. Clear Allow Add to Discovered for a spawn-only listing. '
+     'Keep the vehicle ID when updating a mod. With a compatible Vehicle Book installed, '
+     'restart the game and open the book on foot. The vehicle works without the book too.'),
     ('Export and test safely',
      'In Build, choose Clean game or Installed mods to match your installation. '
      'Click Export PAK and save outside the game folder. Back up your save and close the '

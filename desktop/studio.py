@@ -219,7 +219,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.0")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.1-preview")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -363,6 +363,14 @@ class Studio(App):
         self.key=combo(e,['F7','F6','F8','F5','F9','F4','F3'],lambda:None)
         self.profile=combo(e,['Clean game','Installed mods'],lambda:None)
         label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
+        label(e,'Vehicle Book · automatic registration')
+        ttk.Label(e,text='Optional listing details. A blank name uses the dash name or vehicle ID. The car also works without the book.',wraplength=272).pack(anchor='w')
+        self.book_fields={}
+        for name,title in [('name','Display name'),('author','Author'),('version','Mod version'),('distance_cm','Spawn distance (950–2000 cm)')]:
+            label(e,title)
+            self.book_fields[name]=entry(e,'950' if name=='distance_cm' else '')
+        self.book_discovery=tk.BooleanVar(value=True)
+        ttk.Checkbutton(e,text='Allow Add to Discovered',variable=self.book_discovery,command=self.checkpoint).pack(anchor='w',pady=5)
         button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
         rig=ttk.Frame(self.tabs,padding=7);self.tabs.add(rig,text='Frame')
         label(rig,'Side doors / cabin')
@@ -466,7 +474,7 @@ class Studio(App):
         self.project_past=[];self.project_future=[];self.current_edit=None;self.replaying=False
         bar=ttk.Frame(r);bar.pack(fill='x')
         self.root.bind('<KeyPress>',self.project_key,add='+')
-        for field in [*self.tune.values(),self.rear_damping,self.uid]:
+        for field in [*self.tune.values(),self.rear_damping,self.uid,*self.book_fields.values()]:
             field.bind('<FocusOut>',lambda e:self.checkpoint(),add='+')
         for combo_field in (self.drive,self.profile,self.key):
             combo_field.bind('<<ComboboxSelected>>',lambda e:self.checkpoint(),add='+')
@@ -1723,7 +1731,11 @@ class Studio(App):
             s['rearDamping']=vec(self.rear_damping.get(),1)[0]
             if not 1<=s['rearDamping']<=400:raise ValueError('Use 1 to 400 percent for rear damping')
         s.update({k:v.get() for k,v in self.hinge_modes.items()})
-        return dict(s,**self.placement_settings,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        book={k:field.get().strip() for k,field in self.book_fields.items()}
+        distance=book['distance_cm'] or '950'
+        book['distance_cm']=int(distance) if distance.isascii() and distance.isdigit() and len(distance)<=4 else distance
+        book['discoverable']=self.book_discovery.get()
+        return dict(s,**self.placement_settings,vehicleBook=book,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -2144,6 +2156,10 @@ class Studio(App):
             self.tire_stop=tire_fit.specification(self.files,s)['limit']
         self.rear_value(s.get('rearDamping'))
         self.set(self.uid,obj['uid']);self.parts=obj['parts']
+        book=s.get('vehicleBook',{})
+        for key,field in self.book_fields.items():
+            self.set(field,book.get(key,950 if key=='distance_cm' else ''))
+        self.book_discovery.set(book.get('discoverable',True))
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
         self.placement_settings={k:deepcopy(s[k]) for k in ('builtPanels','fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
@@ -2194,7 +2210,7 @@ class Studio(App):
         dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')
         if dest.exists() and not messagebox.askyesno('Replace export?',dest.name):return
         used=export(self.files,self.car.get(),uid,self.groups,materials.export_settings(self,settings),dest,paks)
-        messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nRuntime test required.')
+        messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nVehicle Book registration included.\nRuntime test required.')
 if __name__=='__main__':
     root=tk.Tk();root.withdraw()
     path=PAKS/STOCK

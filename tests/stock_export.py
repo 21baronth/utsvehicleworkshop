@@ -82,7 +82,15 @@ f 3/1 2/2 4/3
             assert (0.40 < delta < 0.41) if channel==0 else (delta == -1)
         assert any('T_'+uid+'Skin.ubulk' in k for k in files)==skin
         assert not any('/Hamster/' in k or '/Wagon/' in k for k in files)
-        manifest = next(v for k,v in files.items() if k.endswith('.json'))
+        from vehicle_book import DIRECTORY, native_entries, parse_registration
+        path = DIRECTORY+'workshop.'+uid.lower()+'.json'
+        record, stem = parse_registration(path, files[path])
+        assert record['name']==uid and record['discoverable']
+        assert record['spawn']['distance_cm']==950
+        assert all(stem+suffix in files for suffix in ('.uasset','.uexp'))
+        table = native_entries(record)
+        assert {k:v for k,v in files.items() if '/VehicleBook/Registry/' in k}==table
+        manifest = next(v for k,v in files.items() if '/VWManifest/' in k and k.endswith('.json'))
         assert json.loads(manifest)['mods']==[]
         print('Verified',dest.stat().st_size,'bytes, texture',skin)
     root.destroy()
