@@ -27,7 +27,7 @@ Both exporters include the registration used by **Vehicle Book 0.3.0**. Re-expor
 
 Open **Export PAK → Vehicle Book** on the web or **Build** on Windows. A blank display name uses the dashboard name, then the permanent vehicle ID. Optional author, version and preferred spawn distance (950–2000 cm) travel with the PAK. Clear **Allow Add to Discovered** to offer spawning only. Use only information you want to share.
 
-Keep the same ID for revisions. For a compatible Road Rituals and UTTAF setup, choose **Installed mods** and include the active patches. With the game closed, replace the previous vehicle PAK and restart. Open Vehicle Book on foot with **F8** by default. No refresh utility is needed.
+Keep the same ID for revisions. For a compatible Road Rituals and UTTAF setup, choose **Installed mods** and include the active patches. With the game closed, replace the previous vehicle PAK and restart. Open Vehicle Book on foot with **N** in 0.3.1 or **F8** in 0.3.0. No refresh utility is needed.
 
 ### Materials and textures
 

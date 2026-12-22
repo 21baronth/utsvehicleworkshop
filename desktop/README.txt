@@ -27,7 +27,7 @@ Keep the permanent vehicle ID when updating the same car.
 
 For Road Rituals and UTTAF installations, use Installed mods and include
 all active patches. With the game closed, replace the earlier vehicle PAK
-and restart. Open a compatible Vehicle Book on foot with F8 by default.
+and restart. Open Vehicle Book on foot with N in 0.3.1 or F8 in 0.3.0.
 The normal Ctrl shortcut works independently of Vehicle Book.
 
 ## Close gaps with Panel Builder
