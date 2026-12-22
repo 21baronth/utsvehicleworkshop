@@ -13,10 +13,10 @@ on the Workshop site. To use it offline, save the two PDFs in the docs
 folder beside the covers, keeping the original filenames.
 
 Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.30.0.pdf?rev=fa431e4f8a0c
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.30.1.pdf?rev=1938022fc6c0
 
 Illustrated Sierra guide (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.0.pdf?rev=e74a0223b265
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.1.pdf?rev=20a3e121ead1
 
 ## Automatic Vehicle Book registration
 
@@ -71,9 +71,12 @@ pose and access zones before exporting. Use Holder Manager to set up to
 current layout. Use Straighten all to level existing mounts without moving
 them. Check panel travel and clearance with the holders in place.
 
+For Vehicle Book, see manual pages 127-134 or follow the Sierra export,
+installation and reload test on guide pages 158-165.
+
 See manual pages 109-118 and Sierra guide pages 139-149 for Game preview,
 Holder Manager, fit inspection and clearance fixes. Use a separate copy of
-the build record on guide page 158 to log test results.
+the build record on guide page 166 to log test results.
 
 For Panel Builder, see manual pages 119-126. Follow Sierra guide pages
 150-157 to add two fixed bed liners and a moving tailgate backing.
