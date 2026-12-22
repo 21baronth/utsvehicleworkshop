@@ -303,3 +303,6 @@ dialog #pb button:not(.close),#pb .pbRow>select{width:auto;flex:auto;max-width:1
 #pbStats{margin-right:auto}
 dialog #pb .pbFooter button:not(.close){flex:none;padding:9px 16px}
 @media(max-width:900px){.pbMain{grid-template-columns:1fr}.pbSide{max-height:none}}
+
+#controls label.doorMode{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,45%);align-items:center;gap:8px;margin:5px 0}
+#controls label.doorMode select{width:100%;margin:0}

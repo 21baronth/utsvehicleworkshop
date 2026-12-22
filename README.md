@@ -57,7 +57,9 @@ For a bus or rear-engine car, select **Fit → Hood → Rear engine cover**. Use
 
 ### Published release
 
-[Version 0.30.1](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.30.1) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.1.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.1-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.30.1.zip)
+[Version 0.31.0](https://github.com/21baronth/utsvehicleworkshop/releases/tag/v0.31.0) · [Windows](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.31.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.31.0.zip) · [Windows with both PDFs](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.31.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.31.0-offline.zip) · [Self-hosted web edition](https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.31.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Web-0.31.0.zip)
+
+In **Frame → Side doors**, choose a preset or set each door separately. **Functional** opens and detaches in game. **Fixed** joins the closed panel to the body. **Removed** leaves the opening empty. For a door built into the body, separate it in **Object Manager** or trace it in **Fit** first. Choose **1 · Front right** to move entry and exit to that side. Check **Full build** and the driver position before exporting.
 
 In **Sockets**, enable **Show item preview** to see a translucent guide at the selected mount. Choose **Frame item** to zoom in on the pivot, then drag an axis and orbit to check the fit. Dimensions show approximate X, Y and Z spans in centimeters. The driver pose and stock accessories are estimates. Switching between VRUM and SATAMA affects only the preview.
 

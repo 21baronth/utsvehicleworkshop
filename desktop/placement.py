@@ -1,7 +1,7 @@
 """Vehicle donor layouts and the shared socket placement workflow."""
 from copy import deepcopy
 from math import isfinite,cos,sin,radians
-from fitting import BASES,choices,transform,body_triangles,package,mesh_info,sockets,read_vector,inactive_doors
+from fitting import BASES,choices,transform,body_triangles,package,mesh_info,sockets,read_vector,inactive_doors,fixed_doors,weld_doors
 from assembly import mesh_box,hinge
 from panels import sample
 import interior
@@ -87,6 +87,10 @@ def stock_lift_origin(files,key):
     return hinge('DoorTrunk',mesh_box(panel),pts)
 
 def stock_geometry(files,orig,groups,separated,parts,s,anchors,rotate):
+    _donor_panels(files,orig,groups,separated,parts,s,anchors,rotate)
+    weld_doors(groups,orig,s,anchors,'Body' in parts)
+
+def _donor_panels(files,orig,groups,separated,parts,s,anchors,rotate):
     """The donor changes the actual mesh, while the cooked class remains Hamster-compatible."""
     key=s.get('vehicleBase','Hamster')
     if key=='Hamster':
@@ -100,7 +104,7 @@ def stock_geometry(files,orig,groups,separated,parts,s,anchors,rotate):
         shift=[a-b*k for a,b,k in zip(stock['center'],base['center'],size)]
         groups['Body']=transform(shell,size,[0]*3,shift,rotate)
     for part in anchors:
-        if part in parts or part in (separated or {}) or part in inactive_doors(s) or part=='Bedbox':continue
+        if part in parts or part in (separated or {}) or (part in inactive_doors(s) and part not in fixed_doors(s)) or part=='Bedbox':continue
         spec=s.get('fit',{}).get(part,{})
         if spec.get('source') or 'outline' in spec:continue
         if part=='Windshield':
@@ -145,6 +149,7 @@ def frame_change(files,s,parts,key,dims=None,base=False):
     if base:
         s.update(vehicleBase=key,bay=key)
         if not parts and not traced:
+            s.pop('doorModes',None)
             s.update(doorCount=4 if key=='Hamster' else 0 if key=='Cobra' else 2,
                      dropGate=False,rearHinges=False,
                      disabledPanels=['DoorTrunk'] if key=='Cobra' else [])

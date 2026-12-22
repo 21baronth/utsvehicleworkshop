@@ -22,7 +22,7 @@ function status(t){$('#status').textContent=t}
 function file(accept,cb,multiple=false){let f=$('#file');f.value='';f.accept=accept;f.multiple=multiple;f.onchange=()=>{if(f.files.length)cb(multiple?[...f.files]:f.files[0])};f.click()}
 function button(parent,t,fn,cls=''){let b=document.createElement('button');b.textContent=t;b.onclick=fn;b.className=cls;parent.append(b);return b}
 function label(t,parent=controls){let l=document.createElement('label');l.textContent=t;parent.append(l);return l}
-function select(t,options,i,cb,parent=controls){let el=document.createElement('select');for(let o of options)el.add(new Option(o));el.selectedIndex=i;el.onchange=()=>cb(el.selectedIndex,el.value);label(t,parent).append(el)}
+function select(t,options,i,cb,parent=controls){let el=document.createElement('select');for(let o of options)el.add(new Option(o));el.selectedIndex=i;el.onchange=()=>cb(el.selectedIndex,el.value);el.setAttribute('aria-label',t);label(t,parent).append(el)}
 function numbers(t,v,cb){
  const row=document.createElement('div'),triple=v.length===3
  if(triple)row.className='row'
@@ -142,12 +142,12 @@ let queuedCollision=false,collisionUI
 async function loadCollisionUI(){
  const space=$('#collisionSpace')
  const root=space.shadowRoot||space.attachShadow({mode:'open'})
- const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.30.1'),fetch('./collision/workspace.html?v=0.30.1')])
+ const [{mount},response]=await Promise.all([import('./collision/web/app.js?v=0.31.0'),fetch('./collision/workspace.html?v=0.31.0')])
  if(!response.ok)throw Error('Could not load collision tools')
  root.innerHTML=await response.text()
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='./collision/web/style.css?v=0.30.1'
+ css.href='./collision/web/style.css?v=0.31.0'
  await new Promise((resolve,reject)=>{
   css.onload=resolve
   css.onerror=()=>reject(Error('Could not load collision styles'))
@@ -201,7 +201,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.1')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.31.0')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid
@@ -258,7 +258,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
   state.settings.rotations.socShovel=data.shovelRotation
  }
  if(hingeMode||extra.frameChange)travel=extra.liftHatch?{DoorTrunk:100}:{}
- fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()
+ splitDoors=data.splitDoors||[];fitted=data.fitted;automatic=data.automatic;customCollision=data.custom;motionSpec=data.motion;layouts=data.layouts;donors=data.choices;Object.assign(state.settings,{sockets:data.sockets,collision:data.collision});$('#info').textContent=scene.length.toLocaleString()+' triangles'+(data.reference?' · '+(state.settings.frame||'Hamster')+' chassis':'');status('');render()
  if(extra.frameChange)status(data.assembly.note+(state.settings.previousCollision?' · Review prior shapes in Collision':''))
  if(extra.fitArches)status(data.assembly.note)
  if(extra.placeSocket)status('Estimated socket placement · Check the fit or use Undo')
@@ -269,7 +269,52 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
 }
 function pick(i){selected=i;render()}
 let cabinInfo
-function enabledPart(i){return !state.settings.disabledPanels?.includes(parts[i])&&(i<1||i>4||i<=(state.settings.doorCount??4))}
+const sideDoors=parts.slice(1,5),doorStates=['functional','fixed','removed']
+const doorPresets=['0 · No side doors','1 · Front left','2 · Front pair','3 · Front pair + rear left','4 · Both pairs','1 · Front right']
+let splitDoors=[]
+function defaultDoorMode(s,key,count){
+ if(parts.indexOf(key)<=count)return 'functional'
+ return splitDoors.includes(key)||s.fit?.[key]?.outline?'fixed':'removed'
+}
+function doorMode(s,key){return s.doorModes?.[key]??defaultDoorMode(s,key,s.doorCount??4)}
+function enabledPart(i){
+ return i>=1&&i<=4?doorMode(state.settings,parts[i])==='functional':!state.settings.disabledPanels?.includes(parts[i])
+}
+function setDoorLayout(s,modes,count){
+ if(modes){
+  s.doorModes=modes
+  s.doorCount=sideDoors.filter(k=>modes[k]==='functional').length
+ }else{
+  delete s.doorModes
+  s.doorCount=count
+ }
+ pauseMotion()
+ for(const k of sideDoors)delete travel[k]
+ render();run()
+}
+function sideDoorUI(s){
+ const current=Object.fromEntries(sideDoors.map(k=>[k,doorMode(s,k)]))
+ const active=sideDoors.filter(k=>current[k]==='functional')
+ const right=active.length===1&&active[0]===sideDoors[1]
+ const preset=right?5:active.every((k,i)=>k===sideDoors[i])?active.length:6
+ const items=[...doorPresets]
+ if(preset===6)items.push('Custom · '+active.length+' functional')
+ select('Side doors',items,preset,i=>{
+  if(i<5)return setDoorLayout(s,null,i)
+  if(i===5){
+   const modes=Object.fromEntries(sideDoors.map(k=>[k,defaultDoorMode(s,k,0)]))
+   modes.DoorFrontRight='functional'
+   if(state.parts.DoorFrontLeft)modes.DoorFrontLeft='fixed'
+   setDoorLayout(s,modes)
+  }
+ })
+ for(const k of sideDoors){
+  select(labels[parts.indexOf(k)],['Functional','Fixed','Removed'],doorStates.indexOf(current[k]),
+   i=>setDoorLayout(s,{...current,[k]:doorStates[i]}))
+  controls.lastElementChild.classList.add('doorMode')
+ }
+ label('Fixed joins the closed panel to the body. Removed leaves the opening empty. Set it back to Functional to edit.')
+}
 function socketKeys(s){
  const order=socketSteps.map(x=>x[0])
  const off=new Set((s.omittedSockets||[]).filter(n=>Object.hasOwn(socketOptions,n)))
@@ -277,9 +322,7 @@ function socketKeys(s){
 }
 function layoutUI(s){
  const modes=['fit','minimal','stock']
- select('Side doors',['0 · No side doors','1 · Front left','2 · Front pair','3 · Front pair + rear left','4 · Both pairs'],s.doorCount??4,i=>{
-  s.doorCount=i;render();run()
- })
+ sideDoorUI(s)
  select('Cabin',['Fit controls to roof','Fit and hide trim','Original game placement'],modes.indexOf(s.cabin||'stock'),i=>{
   s.cabin=modes[i];cabinInfo=null;render();run()
  })
@@ -289,7 +332,7 @@ function layoutUI(s){
  }
 }
 let handlingProfiles
-fetch('./tune-profiles.json?v=0.30.1').then(response=>{
+fetch('./tune-profiles.json?v=0.31.0').then(response=>{
  if(!response.ok)throw Error('Missing handling profiles')
  return response.json()
 }).then(data=>{handlingProfiles=data}).catch(()=>{handlingProfiles=null}).finally(()=>{if(tab===3)render()})
@@ -531,18 +574,18 @@ $('#build').onclick=()=>{
  button(m,'Build and download PAK',()=>{if(!bookReady())return;if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
-$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};fitted=[];forgetFit();preview.selectedIndex=0;resetHistory();state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;socketFocus=null;clearSeat();render();run()}catch{status('Invalid web project')}})
+$('#open').onclick=()=>file('.vwproject',async f=>{try{let o=JSON.parse(await f.text());if(!o.state.settings||!['Hamster','Outback','Huntress'].includes(o.state.car)||Object.keys(o.state.parts).some(k=>!parts.includes(k)))throw Error();for(let k of [...parts,'skin']){delete assets[k];if(o.media[k]){let [name,data]=o.media[k];if(!data.startsWith('data:'))throw Error();assets[k]=new File([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],name)}}pauseMotion();overlay=false;travel={};automatic={};motionSpec={};splitDoors=[];fitted=[];forgetFit();preview.selectedIndex=0;resetHistory();state=o.state;if(state.car!=='Hamster'){state.car='Hamster';delete state.settings.sockets;delete state.settings.collision;alert('Project upgraded. Review mesh fit. Socket and box edits reset for the stock Hamster.')}trace=null;part=tab=selected=0;socketFocus=null;clearSeat();render();run()}catch{status('Invalid web project')}})
 $('#help').onclick=()=>{
  const guide=modal(`<h2>Quick guide</h2>
   <div class="guideBooks"></div>
-  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.30.1/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.30.1-offline.zip" target="_blank" rel="noopener">Download the stable Windows release with both PDFs</a> to use the guides offline.</p>
+  <p><a href="https://github.com/21baronth/utsvehicleworkshop/releases/download/v0.31.0/Barons-Vehicle-Workshop-Under-the-Sand-Edition-Windows-0.31.0-offline.zip" target="_blank" rel="noopener">Download the stable Windows release with both PDFs</a> to use the guides offline.</p>
   <p>Export PAK → Vehicle Book includes a listing automatically. Set a display name, author, version and spawn distance if needed. Clear Allow Add to Discovered for a spawn-only listing. Keep the vehicle ID when updating a mod. For portable cars, install UTTAF 2.17.1 and <a href="https://github.com/21baronth/uttaf/releases/tag/vehicle-book-v0.4.0" target="_blank" rel="noopener">Vehicle Book 0.4.0</a>. Restart, stand on foot and press N.</p>
   <p>Panel Builder fills gaps without cutting the body. Hide moving parts to see inside the trunk, pick points along the rim and choose Body for a stationary liner or Trunk for a moving patch. Review the result in Move. Collision is optional.</p>
   <p>Fit → Outline uses Whole panel for new cuts. Right-drag to orbit and mark the rim on both sides of a bend. On an existing cut, choose Whole panel under Cut depth and reposition the corners on the model. The teal preview shows what moves.</p>
   <p>In Tune, preview a handling profile and click Apply profile. Undo restores the previous settings. Check Live tire clearance at full steering lock and compression before testing with cargo.</p>
   <p>Edit engine bay fits a generated compartment, a game donor or a separate OBJ. Disable Generated floor if your model already has one. Fit all mounts replaces all three positions and angles. Switch preview engines and inspect red clipping marks from above and the side. Apply keeps your edits.</p>
   <p>After fitting the body, choose Add trunk lining to close gaps. Check the hatch in Move. In Sockets, uncheck individual Optional points to omit accessory mounts from the PAK. Edit interior places stock control pivots. Drag a part onto the cabin, or enter a car name and drag Dash name to the dashboard. Preview and Apply to keep changes.</p>
-  <p>Choose side doors and cabin placement in Frame. For a coupe choose 2. Check Full build before exporting. The camera and dashboard adjustments take effect in game.</p>
+  <p>In Frame, choose a side-door preset or set each door to Functional, Fixed or Removed. For one working right door choose 1 · Front right. Check Full build before exporting. The camera and dashboard adjustments take effect in game.</p>
   <p>Surface follows exterior panels. In Collision Workshop, use Collision tools → Generate from mesh. Increase the box budget for more detail or use Add box and drag either end. Mesh skin also follows interior layers. Blue boxes belong to attached parts. Lock adjusted boxes before regenerating. Apply to vehicle replaces that component’s collision. Inspect the result in Move and save your project. Reset restores the current base generation settings.</p>
   <p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p>
   <p>2. Import models or a ZIP. Review suggested assignments. Use Auto Assemble to preserve shared coordinates or Smart fit for loose panels. Check your fit in Move and review unchanged stock panels in Full build. Auto shows your imported body with a teal chassis reference. Select Vehicle base on the left. Use Frame to resize it. Sockets guides you through mounting points. In Move, Refit hinge to open upward corrects an inverted trunk lid. Use Include hatch / tailgate to remove or restore it. Full build shows the panels and stock geometry included in the export. Fit selects a stock panel or traces an outline with up to 128 points on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p>
@@ -563,7 +606,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.30.1')
+ const w=new Worker('./worker.js?v=0.31.0')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

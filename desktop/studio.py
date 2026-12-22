@@ -9,7 +9,7 @@ import wheel_arch
 import tire_fit
 from standalone import *
 from motion import DETAIL,SWING,angle,swings
-from fitting import BAY,choices,fit_parts,chassis
+from fitting import BAY,choices,fit_parts,chassis,SIDE_DOORS,DOOR_STATES,DOOR_PRESETS,door_modes
 from formats import model,objread
 from assembly import assemble,panel_side,hinge,mesh_box
 from object_manager import catalog
@@ -100,7 +100,7 @@ import interior,engine_bay,fit_checks,materials
 def prepare_geometry(obj,files,parts,s):
     """Retain one fitted model. Snapshot mutable editor controls, never the triangle arrays."""
     inputs=(parts,bool((obj.image or any('materials' in i for i in parts.values())) and obj.texture_on.get()),s.get('skin'),
-            {k:s.get(k) for k in ('vehicleBase','fitSurface','autoCollision','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','Wheelbase','Track','Height','AxleShift')},
+            {k:s.get(k) for k in ('vehicleBase','fitSurface','autoCollision','disabledPanels','dropGate','rearHinges','autoBacking','named','align','shell','fit','doorCount','doorModes','builtPanels','Wheelbase','Track','Height','AxleShift')},
             {k:s['sockets'].get(k) for k in ANCHOR.values()})
     prev=getattr(obj,'_prepared',None)
     if prev and prev[0] is obj.orig and prev[1]==inputs and all(
@@ -219,7 +219,7 @@ class Studio(App):
         self.open_cabin=None
         self.route_cache={}
         self.skin='';self.image=None;self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.ghost=tk.BooleanVar(value=False)
-        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.30.1")
+        r.geometry('1260x790');r.title("Baron's Vehicle Workshop - Under the Sand Edition | 0.31.0")
         import workspace
         left=workspace.workspace(self,r,PARTS)
         r=self.viewport
@@ -376,7 +376,16 @@ class Studio(App):
         button(e,'Save project',self.save_project);button(e,'Open project',self.open_project)
         rig=ttk.Frame(self.tabs,padding=7);self.tabs.add(rig,text='Frame')
         label(rig,'Side doors / cabin')
-        self.doors=combo(rig,DOOR_LABELS,self.update)
+        self.doors=combo(rig,DOOR_LABELS,self.choose_door_layout)
+        self.door_controls={}
+        self.door_config={}
+        for key,title in zip(SIDE_DOORS,('Front left','Front right','Rear left','Rear right')):
+            row=ttk.Frame(rig);row.pack(fill='x',pady=2)
+            ttk.Label(row,text=title,width=13).pack(side='left')
+            field=combo(row,[m.title() for m in DOOR_STATES],self.change_door)
+            field.configure(width=13)
+            self.door_controls[key]=field
+        ttk.Label(rig,text='Fixed joins the closed panel to the body. Removed leaves the opening empty. Set it back to Functional to edit.',wraplength=275).pack(anchor='w',pady=4)
         self.cabin=combo(rig,CABIN_LABELS,self.update)
         self.cabin_note=ttk.Label(rig,wraplength=285)
         self.cabin_note.pack(anchor='w')
@@ -784,6 +793,37 @@ class Studio(App):
         layout=self.files.layouts[self.base.get()]
         self.set(self.span,fmt([layout['length'],layout['width']]))
         self.set(self.spacing,fmt([layout['wheelbase'],layout['track']]))
+    def load_doors(self,s):
+        # A count alone is the pre-selector project format. Keep its special
+        # treatment of named quarter glass until the user edits a door.
+        modes=door_modes(s)
+        self.door_config=modes if s.get('doorModes') else {}
+        active=tuple(k for k in SIDE_DOORS if modes[k]=='functional')
+        if active in DOOR_PRESETS:self.doors.current(DOOR_PRESETS.index(active))
+        else:self.doors.set(f'Custom · {len(active)} functional')
+
+    def choose_door_layout(self):
+        preset=self.doors.current()
+        if preset<0:return
+        self.door_config={}
+        if preset==5:
+            modes=door_modes(dict(doorCount=0,fit=self.fit),self.separated)
+            modes['DoorFrontRight']='functional'
+            if 'DoorFrontLeft' in self.parts:modes['DoorFrontLeft']='fixed'
+            self.door_config=modes
+        self.refresh_doors()
+
+    def change_door(self):
+        modes={k:DOOR_STATES[field.current()] for k,field in self.door_controls.items()}
+        self.load_doors(dict(doorModes=modes))
+        self.refresh_doors()
+
+    def refresh_doors(self):
+        self.stop_play()
+        self.trace=None
+        for k in SIDE_DOORS:self.opening[k].set(0)
+        self.update()
+
     def panel_enabled(self,k):
         self.stop_play()
         self.opening[k].set(0)
@@ -808,14 +848,14 @@ class Studio(App):
             for n,v in targets.items():
                 if not self.parts or n in BAY:s['sockets'][n]=v
         self.clear_assembly()
-        self.placement_settings={k:s[k] for k in ('builtPanels','fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
+        self.placement_settings={k:s[k] for k in ('builtPanels','fitSurface','modelCollision','previousCollision','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders','componentFit') if k in s}
         self.tire_fit=s.get("tireFit")
         self.tire_stop=s.get("tireStop")
         self.frame=key;self.shell=s['shell'];self.base.set(key);self.positions=s['sockets'];self.fit=s['fit']
         self.collisionParts=s.get('collisionParts',{})
         self.detail.set('Surface')
         self.rotations=s['rotations'];self.bay_name=s['bay'];self.bay.set(self.bay_name)
-        self.doors.current(s['doorCount'])
+        self.load_doors(s)
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         for k,v in self.hinge_modes.items():v.set(s.get(k,False))
         for k in ('Wheelbase','Track','Height','AxleShift'):self.set(self.tune[k],s.get(k,0))
@@ -1398,7 +1438,7 @@ class Studio(App):
         self.engine_bay={};self.interior={};self.collisionParts={};self.parts={};self.cache={};self.orig={};self.marker=None
         for v in self.hinge_modes.values():v.set(False)
         self.fuel_cap.current(0)
-        self.doors.current(4);self.cabin.current(1)
+        self.load_doors({});self.cabin.current(1)
         self.stop_play();self.detail.set('Surface')
         for v in self.opening.values():v.set(0)
         self.seal_cuts.set(True);self.inner_faces.set(True);self.auto_back.set(True);self.align.set(False);self.named.set(False);self.fit={};self.trace=None;self.shell=[100,100];self.frame=self.bay_name='Hamster'
@@ -1733,11 +1773,15 @@ class Studio(App):
             s['rearDamping']=vec(self.rear_damping.get(),1)[0]
             if not 1<=s['rearDamping']<=400:raise ValueError('Use 1 to 400 percent for rear damping')
         s.update({k:v.get() for k,v in self.hinge_modes.items()})
+        if self.door_config:
+            s['doorModes']=self.door_config.copy()
+            s['doorCount']=sum(m=='functional' for m in self.door_config.values())
+        else:s['doorCount']=self.doors.current()
         book={k:field.get().strip() for k,field in self.book_fields.items()}
         distance=book['distance_cm'] or '950'
         book['distance_cm']=int(distance) if distance.isascii() and distance.isdigit() and len(distance)<=4 else distance
         book['discoverable']=self.book_discovery.get()
-        return dict(s,**self.placement_settings,vehicleBook=book,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1,bookOnly=self.profile.current()==2)
+        return dict(s,**self.placement_settings,vehicleBook=book,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1,bookOnly=self.profile.current()==2)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -1835,6 +1879,8 @@ class Studio(App):
             settings['fit']={k:v for k,v in self.fit.items() if k!=self.panel.get()}
         self.groups,separated=prepare_geometry(self,self.files,self.parts,settings)
         self.separated=separated
+        for k,mode in door_modes(settings,separated).items():
+            self.door_controls[k].current(DOOR_STATES.index(mode))
         if getattr(self,'checked_groups',None) is not self.groups:
             self.checked_groups=self.groups
             self.contacts={}
@@ -2163,7 +2209,7 @@ class Studio(App):
             self.set(field,book.get(key,950 if key=='distance_cm' else ''))
         self.book_discovery.set(book.get('discoverable',True))
         self.vehicle_base.set(s.get('vehicleBase','Hamster'))
-        self.placement_settings={k:deepcopy(s[k]) for k in ('builtPanels','fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders') if k in s}
+        self.placement_settings={k:deepcopy(s[k]) for k in ('builtPanels','fitSurface','modelCollision','previousCollision','hingeHistory','omittedSockets','cabinFrame','shovelFrame','holders','uprightHolders','componentFit') if k in s}
         for k,v in self.enabled_panels.items():v.set(k not in s.get('disabledPanels',()))
         self.auto_back.set(s.get('autoBacking',True))
         self.seal_cuts.set(s.get('sealCuts',True))
@@ -2173,7 +2219,7 @@ class Studio(App):
         self.collisionParts=deepcopy(s.get('collisionParts',{}))
         for k,v in self.hinge_modes.items():v.set(s.get(k,False))
         self.fuel_cap.current(FUEL_CAPS.index(s.get('fuelCap','Hamster')))
-        self.doors.current(s.get('doorCount',4))
+        self.load_doors(s)
         self.cabin.current(CABIN_MODES.index(s.get('cabin','stock')))
         self.detail.set(s.get('autoCollision','Stock'))
         self.rotations.pop(shovel.NAME,None)

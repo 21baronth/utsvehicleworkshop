@@ -481,15 +481,59 @@ def cut(body,part,outline,hinge,depth=25,gap=0,follow=False,_trim=False,surface=
     return {k:v for k,v in rest.items() if v},{k:v for k,v in panel.items() if v}
 
 SIDE_DOORS=('DoorFrontLeft','DoorFrontRight','DoorRearLeft','DoorRearRight')
-DOOR_LABELS=('0 · No side doors','1 · Front left','2 · Front pair','3 · Front pair + rear left','4 · Both pairs')
+DOOR_LABELS=('0 · No side doors','1 · Front left','2 · Front pair','3 · Front pair + rear left','4 · Both pairs','1 · Front right')
+DOOR_STATES=('functional','fixed','removed')
+# The right-only preset has a separate index so old counts 0..4 remain stable.
+DOOR_PRESETS=tuple(SIDE_DOORS[:i] for i in range(5)) + (('DoorFrontRight',),)
+
+def door_modes(settings,separated=()):
+    count=settings.get('doorCount',4)
+    if type(count)!=int or not 0<=count<=4:raise ValueError('Choose 0 to 4 side doors.')
+    modes=settings.get('doorModes',{})
+    if not isinstance(modes,dict) or any(k not in SIDE_DOORS or v not in DOOR_STATES for k,v in modes.items()):
+        raise ValueError('Choose Functional, Fixed or Removed for each side door.')
+    # In old projects disabling a named or traced panel left its skin in the body.
+    return {k:modes.get(k,'functional' if i<count else
+                        'fixed' if k in (separated or ()) or 'outline' in settings.get('fit',{}).get(k,{}) else 'removed')
+            for i,k in enumerate(SIDE_DOORS)}
+
+def fixed_doors(settings):
+    return tuple(k for k in SIDE_DOORS if settings.get('doorModes',{}).get(k)=='fixed')
+
+def right_entry(settings):
+    modes=door_modes(settings)
+    return modes['DoorFrontRight']=='functional' and modes['DoorFrontLeft']!='functional'
+
+def weld_doors(groups,orig,settings,anchors,imported=False):
+    # Run after panel fitting and donor substitution. All panel vertices are
+    # hinge-local, even when the original source was a body-space OBJ group.
+    for key in fixed_doors(settings):
+        mesh=groups.pop(key,None)
+        if mesh is None:
+            if imported:continue  # An uncut skin is already part of the import.
+            mesh=orig[key]
+        offset=settings['sockets'][anchors[key]]
+        body=dict(groups.get('Body',orig.get('Body',{})))
+        if settings.get('builtPanels'):
+            import panel_builder
+            for panel in settings['builtPanels']:
+                if panel['owner']==key and panel['visible']:
+                    slot=panel_builder.SLOTS[panel['material']]
+                    faces=panel_builder.geometry(panel,mesh)
+                    mesh={**mesh,slot:[*mesh.get(slot,()),*faces]}
+        for slot,tris in mesh.items():
+            if not tris:continue
+            moved=[tuple((tuple(x+d for x,d in zip(p,offset)),n,uv) for p,n,uv in tri) for tri in tris]
+            body[slot]=[*body.get(slot,()),*moved]
+        groups['Body']=body
+
 CABIN_MODES=('fit','minimal','stock')
 CABIN_LABELS=('Fit controls to roof','Fit and hide trim','Original game placement')
 
 
 def inactive_doors(settings):
-    count=settings.get('doorCount',4)
-    if type(count)!=int or not 0<=count<=4:raise ValueError('Choose 0 to 4 side doors.')
-    return SIDE_DOORS[count:]+tuple(k for k in ('Hood','DoorTrunk') if k in settings.get('disabledPanels',()))
+    return tuple(k for k,v in door_modes(settings).items() if v!='functional')+tuple(
+        k for k in ('Hood','DoorTrunk') if k in settings.get('disabledPanels',()))
 
 
 def cabin_layout(groups,settings):
@@ -537,8 +581,18 @@ def fit_parts(files,orig,groups,s,anchors,rotate,separated=None,backed=None):
     elif factor!=[1,1,1]:
         groups['Body']=transform(groups.get('Body',orig['Body']),factor,[0]*3,[0]*3,rotate)
     disabled=inactive_doors(s)
+    welded=fixed_doors(s)
     for part in anchors:
-        if part in disabled:
+        if part in disabled and part not in welded:
+            if s.get('doorModes',{}).get(part)=='removed':
+                groups.pop(part,None)
+                item=spec.get(part,{})
+                if 'outline' in item and imported:
+                    # Keep the aperture but discard the detached skin.
+                    groups['Body'],_=cut(groups['Body'],cut_plane(part,item),item['outline'],item['pivot'],
+                        None if item.get('whole') else item.get('depth',25),item.get('gap',0),
+                        item.get('follow',False),surface=item.get('surface'))
+                continue
             # A named panel split from this body stays welded in its original
             # coordinates. Loose and traced door edits remain in project data.
             groups.pop(part,None)

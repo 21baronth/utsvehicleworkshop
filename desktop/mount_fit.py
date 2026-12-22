@@ -57,8 +57,33 @@ def access(car,groups,s,driver,reference):
     from cabin_fit import PELVIS
     def stock(name):
         return read_vector(car,export_bytes(car,name+'_GEN_VARIABLE'),'RelativeLocation')
-    if 'Body' not in groups and dist(driver,reference)<.01:return {}
+    from fitting import right_entry
+    right=right_entry(s)
+    if not right and 'Body' not in groups and dist(driver,reference)<.01:return {}
     x,y,z=[a+b for a,b in zip(driver,PELVIS)]
+    if right:
+        # The stock interaction components are named Left even for a right
+        # entrance. Keep the seat target behind the *closed* door, then
+        # put the exit trace and character capsule outside that same sill.
+        door=groups.get('DoorFrontRight')
+        hinge=s.get('sockets',{}).get('socDoorRight') or stock('boxEnterLeft')
+        sill=hinge[1]
+        threshold=x+6
+        if door:
+            (a,b),(_,outer),_=bounds(v[0] for ts in door.values() for f in ts for v in f)
+            if b-a>38:
+                threshold=max(a+hinge[0]+18,min(b+hinge[0]-18,threshold))
+            sill=max(sill,outer+hinge[1])
+        elif 'socDoorRight' not in s.get('sockets',{}):
+            sill=abs(stock('boxExitLeft')[1])-10
+        edge=sill
+        if 'Body' in groups:
+            # Account for steps and fenders near the opening, not the whole bed.
+            edge=max([sill]+[p[1] for ts in groups['Body'].values() for tri in ts for p,_,_ in tri
+                             if abs(p[0]-threshold)<35 and z-80<p[2]<z+30])
+        return {'boxEnterLeft':(threshold,max(sill-47,min(y,sill-34)),z+9),
+                'boxExitLeft':(threshold,sill+10,z+34),
+                'arrExitPosition':(threshold,edge+59,stock('arrExitPosition')[2])}
     # Leave room for a character capsule beyond the left side of the cab.
     left=y-50
     if 'Body' in groups:
@@ -79,6 +104,23 @@ def access(car,groups,s,driver,reference):
     return {'boxEnterLeft':tuple(a+b-c for a,b,c in zip(entry,driver,reference)),
             'boxExitLeft':(threshold,left-10,z+37),
             'arrExitPosition':(threshold,left-52,stock('arrExitPosition')[2])}
+
+def apply_component_fit(car,settings):
+    """Preserve calibrated workshop vehicles across normal project re-exports."""
+    from math import isfinite
+    allowed={'CenterOfMass','Hitch_Towball','spotHeadlightL','spotHeadlightR','Vehicle_ExhaustController'}
+    fit=settings.get('componentFit',{})
+    if not isinstance(fit,dict) or set(fit)-allowed:raise ValueError('Unknown chassis calibration.')
+    for key,xyz in fit.items():
+        if not isinstance(xyz,(list,tuple)) or len(xyz)!=3 or not all(type(v) in (float,int) and isfinite(v) and abs(v)<=5000 for v in xyz):
+            raise ValueError('Invalid chassis calibration for '+key)
+        fields=[(key+'_GEN_VARIABLE','RelativeLocation')]
+        if key=='CenterOfMass':
+            fields=[('Default__CAR_Hamster_C',key),('Vehicle_CenterOfMass_GEN_VARIABLE','RelativeLocation')]
+        for label,field in fields:
+            data=export_bytes(car,label)
+            upsert_vector(car,data,field,xyz)
+            replace_export(car,label,data)
 
 def fit_access(car,groups,s,driver,reference):
     for key,pos in access(car,groups,s,driver,reference).items():

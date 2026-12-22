@@ -61,11 +61,11 @@ function motionUI(){
   }
   label(' '+title).prepend(toggle)
  }
- label('Opening direction keeps the panel attached. Set side door count in Frame.')
+ label('Opening direction keeps the panel attached. Set individual doors in Frame.')
  for(const [key,title] of [['dropGate','Drop-down tailgate'],['rearHinges','Rear-hinged back doors']]){
   const input=document.createElement('input')
   input.type='checkbox';input.checked=!!state.settings[key]
-  input.disabled=key==='dropGate'?!enabledPart(6):!enabledPart(3)
+  input.disabled=key==='dropGate'?!enabledPart(6):!(enabledPart(3)||enabledPart(4))
   input.onchange=()=>{
    input.checked=!!state.settings[key]
    if(busy)return status('Wait for the current preview to finish.')

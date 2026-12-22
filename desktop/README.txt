@@ -1,6 +1,17 @@
-Baron's Vehicle Workshop - Under the Sand Edition   |   0.30.1   |   Windows   |   Experimental
+Baron's Vehicle Workshop - Under the Sand Edition   |   0.31.0   |   Windows   |   Experimental
 
 Built by 21baronth with assistance from OpenAI Codex (GPT-6).
+
+## Side doors
+
+Open Frame and choose a preset under Side doors, or set each position yourself.
+Choose 1 · Front right for a single working door on that side. The seat entry,
+exit and landing point follow that door. Check the driver position in Sockets.
+
+Functional lets the player open and detach the door. Fixed keeps the closed
+panel as bodywork. Removed omits the panel. If it is still part of an imported
+body, separate it in Object Manager or cut it in Fit first. Switch a door back
+to Functional to edit its hinge. Check Full build before exporting.
 
 ## Quick guide
 

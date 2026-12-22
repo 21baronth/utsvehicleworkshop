@@ -1,7 +1,7 @@
 from workshop import *
 from motion import generate
 import panel_builder
-from fitting import inactive_doors,cabin_layout,DOOR_LABELS,CABIN_MODES,CABIN_LABELS
+from fitting import inactive_doors,fixed_doors,weld_doors,cabin_layout,DOOR_LABELS,CABIN_MODES,CABIN_LABELS
 from PakKit import read_base_assets
 from VehicleEdits import rename_asset,patch_windshield_item,attach_factory_wheels
 from VehicleHotkey import bind_vehicle,factory_entry,loadout_entry,graph_script
@@ -229,6 +229,8 @@ def tune(p,settings):
     fit_fuel_cap(p,settings)
     from mount_fit import fit_running_gear
     fit_running_gear(p,settings)
+    from mount_fit import apply_component_fit
+    apply_component_fit(p,settings)
     default='Default__CAR_Hamster_C'
     d=export_bytes(p,default);fields=property_list(p,d)[0];gears=fields['Gears'];at=gears.value+53
     for _ in range(unpack('i',d,gears.value)[0]):
@@ -466,6 +468,23 @@ def compile_car(files,car,uid,groups,settings):
     import shovel
     from placement import omitted_sockets
     disabled=inactive_doors(settings)
+    # The editors already merged fixed panels before preview and collision.
+    # Also support direct callers that pass unmerged panels or a stock car.
+    fixed=fixed_doors(settings)
+    if fixed and ('Body' not in groups or any(k in groups for k in fixed)):
+        groups=dict(groups)
+        orig={}
+        name=mesh_label(car,'Body')
+        body=package(files,name)[1]
+        pins={k:read_vector(body,data,'RelativeLocation') for k,_,data in sockets(body)}
+        pins.update(settings.get('sockets',{}))
+        if 'Body' not in groups:
+            orig['Body']=body_triangles(body,name)
+            for key in fixed:
+                if key not in groups:
+                    label=mesh_label(car,key)
+                    orig[key]=body_triangles(package(files,label)[1],label)
+        weld_doors(groups,orig,dict(settings,sockets=pins),DOOR_SOCKETS,'Body' in groups)
     omitted=omitted_sockets(settings)
     import holders
     holder_plan=holders.for_export(files,settings)

@@ -31,6 +31,7 @@ def zones(files, groups, s):
     car = package(files, 'CAR_Hamster')[1]
     pins = s['sockets']
     driver = pins[cf.DRIVER]
+    from fitting import right_entry
     moves = mount_fit.access(car, groups, s, driver, cf.stock(files)[cf.DRIVER])
     result = []
     for name, label, color in [('boxEnterLeft','Enter','#65e8c1'),
@@ -44,7 +45,7 @@ def zones(files, groups, s):
             continue
         extent = read_vector(car, data, 'BoxExtent') or (32,32,32)
         scale = read_vector(car, data, 'RelativeScale3D') or (1,1,1)
-        result.append(dict(label=label, center=center, color=color,
+        result.append(dict(label=label, center=center, color=color, right=right_entry(s),
                            half=[abs(x*y) for x,y in zip(extent, scale)]))
     if FUEL in pins:
         result.append(dict(label='Fuel clearance', center=pins[FUEL], color='#e2a5ff',
@@ -130,12 +131,13 @@ def access_checks(areas, shapes, pins, camera=None):
                 issues.append([cf.DRIVER, 'The landing area may intersect body collision. Check the exit path.'])
         elif label=='Enter':
             # Sample the normal side approach through the open door.
-            if blocked((x,y-t,z+5) for t in range(0,82,3)):
+            side=1 if area.get('right') else -1
+            if blocked((x,y+side*t,z+5) for t in range(0,82,3)):
                 issues.append([cf.DRIVER, 'Body collision may block the seat. Check the open doorway in Collision.'])
         elif label=='Exit':
             start = camera or cf.translate(pins[cf.DRIVER],(10,-46,125))
             if blocked([a+(b-a)*i/20 for a,b in zip(start,center)] for i in range(1,19)):
-                issues.append([cf.DRIVER, 'Collision may hide the exit target from the driver. Check the left doorway.'])
+                issues.append([cf.DRIVER, 'Collision may hide the exit target from the driver. Check the driver’s doorway.'])
     return issues
 
 
