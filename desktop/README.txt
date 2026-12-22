@@ -13,6 +13,8 @@ panel as bodywork. Removed omits the panel. If it is still part of an imported
 body, separate it in Object Manager or cut it in Fit first. Switch a door back
 to Functional to edit its hinge. Check Full build before exporting.
 
+For illustrated examples, see manual pages 135-138 and guide pages 166-171.
+
 ## Quick guide
 
 Click Quick guide below the preview or press F1. Leave the guide open while
@@ -24,10 +26,10 @@ on the Workshop site. To use it offline, save the two PDFs in the docs
 folder beside the covers, keeping the original filenames.
 
 Product manual (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.30.1.pdf?rev=1938022fc6c0
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Product-Manual-0.31.0.pdf?rev=48d65152236a
 
 Illustrated Sierra guide (PDF)
-https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.1.pdf?rev=20a3e121ead1
+https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.31.0.pdf?rev=39e29a0102cb
 
 ## Automatic Vehicle Book registration
 
@@ -87,7 +89,7 @@ installation and reload test on guide pages 158-165.
 
 See manual pages 109-118 and Sierra guide pages 139-149 for Game preview,
 Holder Manager, fit inspection and clearance fixes. Use a separate copy of
-the build record on guide page 166 to log test results.
+the build record on guide page 172 to log test results.
 
 For Panel Builder, see manual pages 119-126. Follow Sierra guide pages
 150-157 to add two fixed bed liners and a moving tailgate backing.
