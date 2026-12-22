@@ -93,6 +93,24 @@ f 3/1 2/2 4/3
         manifest = next(v for k,v in files.items() if '/VWManifest/' in k and k.endswith('.json'))
         assert json.loads(manifest)['mods']==[]
         print('Verified',dest.stat().st_size,'bytes, texture',skin)
+        # The portable target uses the same model and registry, with no shared
+        # overrides or Ctrl reservations. Check both skin and no-skin projects.
+        app.profile.current(2)
+        app.export_target()
+        s=app.settings()
+        assert s['bookOnly'] and not s['active'] and app.key.instate(['disabled'])
+        assert export(app.files,app.car.get(),uid,app.groups,s,dest,stock.parent)==[]
+        portable=read_pak(dest)
+        assert {k:v for k,v in portable.items() if '/VWManifest/' not in k}=={
+            k:v for k,v in files.items() if '/VWManifest/' not in k and
+            not any(x in k for x in ('/BP_Hero.', '/Vehicle_DemoBase.', '/_ITEM_Windshield_parent.'))}
+        name=next(k for k in portable if '/VWManifest/' in k)
+        config=json.loads(portable[name])['settings']
+        assert name.endswith('/book.json') and 'key' not in config and config['bookOnly']
+        assert 'Vehicle Book' in config['requires']
+        app.profile.current(0)
+        app.export_target()
+        assert not app.key.instate(['disabled'])
     root.destroy()
 
 if __name__=='__main__':

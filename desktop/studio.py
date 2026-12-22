@@ -359,12 +359,14 @@ class Studio(App):
         label(d,'Standard UTS engine attachment.')
         label(e,'Permanent vehicle ID');self.uid=entry(e,'VW'+uuid.uuid4().hex[:10].upper())
         button(e,'Generate fresh ID',lambda:self.set(self.uid,'VW'+uuid.uuid4().hex[:10].upper()))
-        label(e,'On-foot shortcut   /   Ctrl +')
+        label(e,'Export target')
+        self.profile=combo(e,['Clean game','Installed mods','UTTAF + Vehicle Book'],self.export_target)
+        self.target_hint=ttk.Label(e,wraplength=272)
+        self.target_hint.pack(anchor='w',pady=4)
         self.key=combo(e,['F7','F6','F8','F5','F9','F4','F3'],lambda:None)
-        self.profile=combo(e,['Clean game','Installed mods'],lambda:None)
-        label(e,'Installed builds merge shared Blueprints.\nRebuild after changing your mod list.\nClean builds target stock UTS only.')
+        self.export_target()
         label(e,'Vehicle Book · automatic registration')
-        ttk.Label(e,text='Optional listing details. A blank name uses the dash name or vehicle ID. The car also works without the book.',wraplength=272).pack(anchor='w')
+        ttk.Label(e,text='Optional listing details. A blank name uses the dash name or vehicle ID.',wraplength=272).pack(anchor='w')
         self.book_fields={}
         for name,title in [('name','Display name'),('author','Author'),('version','Mod version'),('distance_cm','Spawn distance (950–2000 cm)')]:
             label(e,title)
@@ -1735,7 +1737,7 @@ class Studio(App):
         distance=book['distance_cm'] or '950'
         book['distance_cm']=int(distance) if distance.isascii() and distance.isdigit() and len(distance)<=4 else distance
         book['discoverable']=self.book_discovery.get()
-        return dict(s,**self.placement_settings,vehicleBook=book,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1)
+        return dict(s,**self.placement_settings,vehicleBook=book,tireFit=self.tire_fit,tireStop=self.tire_stop,disabledPanels=[k for k,v in self.enabled_panels.items() if not v.get()],vehicleBase=self.vehicle_base.get(),fuelCap=FUEL_CAPS[self.fuel_cap.current()],sealCuts=self.seal_cuts.get(),innerFaces=self.inner_faces.get(),autoBacking=self.auto_back.get(),engineBay=self.engine_bay,interior=self.interior,doorCount=self.doors.current(),cabin=CABIN_MODES[self.cabin.current()],collisionParts=self.collisionParts,autoCollision=self.detail.get(),align=self.align.get(),named=self.named.get(),fit=self.fit,rotations=self.rotations,shell=self.shell,frame=self.frame,bay=self.bay_name,drive=self.drive.get(),sockets=self.positions,collision=self.collision,skin=self.skin if self.texture_on.get() else '',key=self.key.get(),active=self.profile.current()==1,bookOnly=self.profile.current()==2)
     def geometry(self,part,item,separated=None,clean=False):
         path=item['path']
         if path not in self.cache:self.cache[path]=model(path)
@@ -2181,11 +2183,19 @@ class Studio(App):
         stock=self.files.layouts['Hamster']
         self.set(self.span,fmt([stock[k]*self.shell[i]/100 for i,k in enumerate(('length','width'))]))
         self.set(self.spacing,fmt([stock['wheelbase']+s.get('Wheelbase',0),stock['track']+s.get('Track',0)]))
-        self.positions=s['sockets'];self.positions.setdefault('socFuelCap',self.initial['socFuelCap'][:]);self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(int(s['active']))
+        self.positions=s['sockets'];self.positions.setdefault('socFuelCap',self.initial['socFuelCap'][:]);self.collision=s['collision'];self.drive.set(s['drive']);self.key.set(s['key']);self.profile.current(2 if s.get('bookOnly') else int(s['active']));self.export_target()
         for k,w in self.tune.items():self.set(w,s.get(k,0 if k in ('Wheelbase','Track','Height','AxleShift') else 100))
         self.texture_on.set(obj.get('enabled',True));self.set_image(obj.get('texture',s['skin']))
         index=max(0,min(self.box.current(),len(self.collision)-1))
         self.select();self.socket_read();self.box_list(index);self.read_panel()
+    def export_target(self):
+        target=self.profile.current()
+        self.key.configure(state='disabled' if target==2 else 'readonly')
+        self.target_hint.configure(text=(
+            'For a stock game. On foot, press Ctrl + the key below.',
+            'Merge installed patches. Rebuild when the mod list changes. On foot, press Ctrl + the key below.',
+            'Portable PAK. Requires UTTAF 2.17.1 with Vehicle Book 0.4. Press N on foot. No shortcut or shared Blueprint overrides.'
+        )[target])
     def export(self):
         if self.trace is not None:raise ValueError('Apply or cancel the cut before exporting.')
         self.apply();uid=self.uid.get();settings=self.settings()
@@ -2210,7 +2220,9 @@ class Studio(App):
         dest=folder/('UnderTheSand_Workshop_'+uid+'_'+str(priority)+'_P.pak')
         if dest.exists() and not messagebox.askyesno('Replace export?',dest.name):return
         used=export(self.files,self.car.get(),uid,self.groups,materials.export_settings(self,settings),dest,paks)
-        messagebox.showinfo('PAK checked',dest.name+'\nCtrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used))+'\nVehicle Book registration included.\nRuntime test required.')
+        action=('Requires UTTAF 2.17.1 with Vehicle Book 0.4. Restart and press N on foot.'
+                if settings['bookOnly'] else 'Ctrl + '+self.key.get()+' on foot\nMerged mods: '+str(len(used)))
+        messagebox.showinfo('PAK checked',dest.name+'\n'+action+'\nVehicle Book registration included.\nRuntime test required.')
 if __name__=='__main__':
     root=tk.Tk();root.withdraw()
     path=PAKS/STOCK

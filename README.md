@@ -23,11 +23,19 @@ Open projects in the edition that saved them. Both export the same game format.
 
 ### Automatic Vehicle Book registration · preview
 
-Both exporters include the registration used by **Vehicle Book 0.3.0**. Re-export an existing project to add it. The book is optional and the normal Ctrl shortcut remains available.
+Every export includes the Vehicle Book v1 registration. Re-export an existing project to add it. Choose a target based on how the player will spawn the car.
+
+| Export target | Player requirements | How to spawn |
+|---|---|---|
+| UTTAF + Vehicle Book | UTTAF 2.17.1 with the Vehicle Book 0.4 preview module. Road Rituals 1.0.1 is optional. | Press **N** on foot and select **Spawn**. |
+| Clean game | Stock game | Press **Ctrl** and the chosen key. |
+| Installed mods | Include all active patches at export time and rebuild when shared mods change. | Use your **Ctrl** shortcut. The Book is optional. |
+
+The portable UTTAF target only needs the original game PAK to build. It leaves the player, vehicle factory and shared windshield files to the player's installation. Each vehicle carries its own glass. Vehicles with different permanent IDs can share the menu without reserving function keys.
 
 Open **Export PAK → Vehicle Book** on the web or **Build** on Windows. A blank display name uses the dashboard name, then the permanent vehicle ID. Optional author, version and preferred spawn distance (950–2000 cm) travel with the PAK. Clear **Allow Add to Discovered** to offer spawning only. Use only information you want to share.
 
-Keep the same ID for revisions. For a compatible Road Rituals and UTTAF setup, choose **Installed mods** and include the active patches. With the game closed, replace the previous vehicle PAK and restart. Open Vehicle Book on foot with **N** in 0.3.1 or **F8** in 0.3.0. No refresh utility is needed.
+Keep the same ID for revisions. Close the game and replace the previous vehicle PAK, including any older shortcut edition of that ID. Restart the game to refresh the book. Back up your save first. If an older merged PAK still references that vehicle, rebuild it without the old version.
 
 ### Materials and textures
 
@@ -190,7 +198,7 @@ The editor checks a rectangular load against sampled panel positions at interval
 
 **Check attachments and collision.** Review socket estimates and engine clearance. Omitted mounts disappear from the placement steps, markers and exported PAK. Their positions stay in the project, so you can restore them later. This leaves any geometry already modeled into the body intact. Frame changes refit Surface collision. Previous Collision Workshop shapes remain available for review. Traced panels can limit shell resizing.
 
-**Save the project and export a test PAK.** Give each vehicle a unique ID and shortcut. Keep its ID when revising it. Use Clean game for a stock installation. Clean exports load below UTTAF. To keep the vehicle spawn shortcut with UTTAF, choose Installed mods and include every active patch. Re-export after updating your mods, then replace the previous PAK for that vehicle ID.
+**Save the project and export a test PAK.** Give each vehicle a unique ID. Choose **UTTAF + Vehicle Book** for a portable car or reserve a distinct Ctrl shortcut for each classic export. Keep its ID when revising it. Use Clean game for a stock installation. Clean exports load below UTTAF. To keep the vehicle spawn shortcut with UTTAF, choose Installed mods and include every active patch. Re-export after updating your mods, then replace the previous PAK for that vehicle ID.
 
 ## Close gaps with Panel Builder
 
@@ -219,7 +227,7 @@ Select Engine, Battery or Radiator. Use **R** to switch Move and Rotate. The arr
 
 ## Testing in game
 
-Back up your save and close the game. Copy the exported file into `UnderTheSandREDUX/Content/Paks/` with its generated filename intact. Stand on foot in an open area and press **Ctrl+F7** or your chosen shortcut. Check driving, panel movement, fuel and save persistence on a test save.
+Back up your save and close the game. Copy the exported file into `UnderTheSandREDUX/Content/Paks/` with its generated filename intact. Stand on foot in an open area and press **N** for a portable car, or **Ctrl+F7** or your chosen shortcut for a classic export. Check driving, panel movement, fuel and save persistence on a test save.
 
 ## Development
 

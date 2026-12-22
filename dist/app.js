@@ -201,7 +201,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  if(!assets.stock)return status('Choose the original WindowsNoEditor PAK to preview fitted parts.')
  if(busy){pending=true;return status('Updating preview. Retry export once the preview is ready.')}
  busy=true;$('#build').disabled=true;status(build||extra.inspectFit?'Checking sockets, access, glass and moving panels…':'Preparing local preview…')
- if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.1-preview')}
+ if(!worker){displayedScene=0;worker=new Worker('./worker.js?v=0.30.1-preview-book4')}
  const finish=()=>{busy=false;$('#build').disabled=false;if(pending){pending=false;run()}else if(queuedCollision){queuedCollision=false;launchCollision()}}
  worker.onerror=e=>{status(e.message||'Worker unavailable. Try the desktop edition.');worker.terminate();worker=null;finish()}
  let uid=state.uid
@@ -224,7 +224,7 @@ function run(build=false,assemble=null,panelAction=null,checkClearance=false,col
  else if(data.materialView&&!pending){status('');openMaterials(extra.materialPart,data.materialView,extra.materialDraft)}
  else if(data.manager&&!pending){status('');openObjects(data.manager)}
  else if(data.inspection&&!pending){status('');showFitReport(data.inspection,build)}
- else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status('Archive checked. Vehicle Book registration included. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
+ else if(data.pak){download('UnderTheSand_Workshop_'+uid+'_'+priority+'_P.pak',data.pak);status(state.settings.bookOnly?'Portable PAK checked. Install with UTTAF 2.17.1 + Vehicle Book 0.4. Restart and press N on foot.':'Archive checked. Vehicle Book registration included. Test spawn with Ctrl + '+state.settings.key+' on foot.')}
  else if(data.cw&&!pending){status("");collisionEditor(data.cw,collisionEdit)}
  else if(!pending){
  if(panelAction&&(tab!==5||parts[part]!==panelAction.part)){finish();run();return}
@@ -482,7 +482,8 @@ function vehicleBookOptions(parent,s){
  const heading=document.createElement('summary')
  heading.textContent='Vehicle Book · automatic registration'
  section.append(heading);parent.append(section)
- label('Optional listing details. The car also works without the book.',section)
+ section.open=!!s.bookOnly
+ label(s.bookOnly?'A blank name uses the dashboard name or vehicle ID.':'Optional listing details. The car also works without the book.',section)
  const fields=document.createElement('div')
  section.append(fields)
  function save(key,value){
@@ -513,7 +514,7 @@ function vehicleBookOptions(parent,s){
  }
 }
 $('#build').onclick=()=>{
- let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Clean game exports at low priority. To keep installed mods and your spawn shortcut working together, choose Installed mods and select all active _P.pak files.</p>')
+ let s=state.settings,m=modal('<h2>Export vehicle</h2><p>Use the original game PAK. Choose UTTAF + Vehicle Book to share a car without binding a shortcut. For a Ctrl shortcut alongside other mods, select Installed mods and all active _P.pak files.</p>')
  function source(k,t,multi=false){button(m,t+((multi?assets.mods.length:assets[k])?' ✓':''),()=>file('.pak',f=>{if(k==='stock')setStock(f);else assets[k]=f;$('#build').click()},multi))}
  const enabled=parts.filter((_,i)=>enabledPart(i))
  const edited=enabled.filter(k=>s.collisionParts?.[k]).length
@@ -521,11 +522,12 @@ $('#build').onclick=()=>{
  label('Export checks sockets, access, glass and moving panels. Review any warnings before downloading.',m)
  button(m,'Review collision · '+edited+' of '+enabled.length+' customized',()=>{dialog.close();launchCollision()},'active')
  source('stock','Stock WindowsNoEditor')
- select('Target',['Clean game','Installed mods'],+s.active,i=>{s.active=!!i;$('#build').click()},m)
+ select('Target',['Clean game','Installed mods','UTTAF + Vehicle Book'],s.bookOnly?2:+s.active,i=>{s.active=i===1;s.bookOnly=i===2;checkpoint();$('#build').click()},m)
  if(s.active)source('mods','Active patches ('+assets.mods.length+')',true)
- let keys=['F7','F6','F8','F5','F9','F4','F3'];select('On foot · Ctrl +',keys,keys.indexOf(s.key),(_,v)=>s.key=v,m)
+ if(s.bookOnly)label('Press N on foot. Players need UTTAF 2.17.1 with Vehicle Book 0.4. This portable PAK leaves shared Blueprints and shortcut slots untouched.',m)
+ else{let keys=['F7','F6','F8','F5','F9','F4','F3'];select('On foot · Ctrl +',keys,keys.indexOf(s.key),(_,v)=>s.key=v,m)}
  const bookReady=vehicleBookOptions(m,s)
- label('Re-export older vehicles to include the wheel and windshield fixes. Existing saves are not migrated. Overrides shared player, vehicle base and windshield Blueprints. Back up your save before testing.',m)
+ label(s.bookOnly?'Replace any older PAK with the same vehicle ID. Keep a save backup. Restart the game to refresh the list.':'Re-export older vehicles to include the wheel and windshield fixes. Existing saves are not migrated. Overrides shared player, vehicle base and windshield Blueprints. Back up your save before testing.',m)
  button(m,'Build and download PAK',()=>{if(!bookReady())return;if(!assets.stock||(s.active&&!assets.mods.length))return alert('Choose all required PAKs.');if(!/^VW[A-Z0-9]{6,16}$/.test(state.uid))return alert('Use VW followed by 6 to 16 uppercase letters or digits.');dialog.close();run(true)},'gold')
 }
 $('#save').onclick=async()=>{let media={};for(let k of [...parts,'skin'])if(assets[k])media[k]=await new Promise(res=>{let r=new FileReader();r.onload=()=>res([assets[k].name,r.result]);r.readAsDataURL(assets[k])});download(state.uid+'.vwproject',JSON.stringify({state,media}))}
@@ -544,7 +546,7 @@ $('#help').onclick=()=>{
   <p>Surface follows exterior panels. In Collision Workshop, use Collision tools → Generate from mesh. Increase the box budget for more detail or use Add box and drag either end. Mesh skin also follows interior layers. Blue boxes belong to attached parts. Lock adjusted boxes before regenerating. Apply to vehicle replaces that component’s collision. Inspect the result in Move and save your project. Reset restores the current base generation settings.</p>
   <p>1. Choose the original UnderTheSandREDUX-WindowsNoEditor.pak in UnderTheSandREDUX/Content/Paks. The first preview downloads the Python browser runtime.</p>
   <p>2. Import models or a ZIP. Review suggested assignments. Use Auto Assemble to preserve shared coordinates or Smart fit for loose panels. Check your fit in Move and review unchanged stock panels in Full build. Auto shows your imported body with a teal chassis reference. Select Vehicle base on the left. Use Frame to resize it. Sockets guides you through mounting points. In Move, Refit hinge to open upward corrects an inverted trunk lid. Use Include hatch / tailgate to remove or restore it. Full build shows the panels and stock geometry included in the export. Fit selects a stock panel or traces an outline with up to 128 points on your body. Move the hinge first and click points in order. Adjust each part, sockets, collision boxes and tuning. Save your web project to retain imported files.</p>
-  <p>3. Collision fits collision to custom parts. Fit → Suggest cut proposes an editable outline on a fused panel. Use Smart Surface Cut to follow folds and split triangles. Select interior chooses which side moves. Include face moves a triangle with the panel, Exclude face keeps it on the body, and Restore face removes an override. Check the teal preview, then Apply cut. Move → Check body clearance samples panel travel against the body. Export using the stock game archive. For a modded installation include every active patch. Close the game and place the output in UnderTheSandREDUX/Content/Paks. Use Ctrl + F7 by default.</p>
+  <p>3. Collision fits collision to custom parts. Fit → Suggest cut proposes an editable outline on a fused panel. Use Smart Surface Cut to follow folds and split triangles. Select interior chooses which side moves. Include face moves a triangle with the panel, Exclude face keeps it on the body, and Restore face removes an override. Check the teal preview, then Apply cut. Move → Check body clearance samples panel travel against the body. Export using the stock game archive. For a portable car choose UTTAF + Vehicle Book, enter the listing details and press N on foot after installing. This target requires UTTAF 2.17.1 with Vehicle Book 0.4. For a Ctrl shortcut with other mods use Installed mods and include all active patches. Close the game and place the output in UnderTheSandREDUX/Content/Paks.</p>
   <p>Web projects and desktop projects use separate formats. The initial illustration is a guide. Test the exported vehicle on a backup save.</p>`)
  const books=guide.querySelector('.guideBooks')
  for(const link of document.querySelectorAll('footer a[data-cover]')){
@@ -561,7 +563,7 @@ $('#help').onclick=()=>{
 render()
 function importArchive(f){
  if(f.size>512*1024*1024)return status('Browser ZIP limit is 512 MiB.')
- const w=new Worker('./worker.js?v=0.30.1-preview')
+ const w=new Worker('./worker.js?v=0.30.1-preview-book4')
  const m=modal('<h2>Import ZIP</h2><p>Scanning folders locally…</p>')
  dialog.addEventListener('close',()=>w.terminate(),{once:true})
  w.onerror=e=>{m.lastChild.textContent=e.message;w.terminate()}

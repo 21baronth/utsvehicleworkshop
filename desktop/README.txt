@@ -18,17 +18,21 @@ https://21baronth.github.io/utsvehicleworkshop/dist/Vehicle-Workshop-Guide-0.30.
 
 ## Automatic Vehicle Book registration
 
-Every export includes an individual listing for Vehicle Book 0.3.0.
+Every export includes a Vehicle Book v1 listing.
 In Build, optionally set the display name, author, version and preferred
 spawn distance (950–2000 cm). A blank name uses the dashboard name, then
 the vehicle ID. Clear Allow Add to Discovered for a spawn-only listing.
 These details are public in the PAK. Leave author blank for no credit.
 Keep the permanent vehicle ID when updating the same car.
 
-For Road Rituals and UTTAF installations, use Installed mods and include
-all active patches. With the game closed, replace the earlier vehicle PAK
-and restart. Open Vehicle Book on foot with N in 0.3.1 or F8 in 0.3.0.
-The normal Ctrl shortcut works independently of Vehicle Book.
+Choose UTTAF + Vehicle Book for a portable car. Build with the original
+game PAK. The player needs UTTAF 2.17.1 with the Vehicle Book 0.4 module.
+Road Rituals 1.0.1 is optional. No per-car Ctrl shortcut or shared override
+is needed. Close the game, back up the save and replace any earlier PAK for
+this ID. Restart and press N on foot to browse and spawn.
+
+Clean game and Installed mods keep the Ctrl shortcut. Use Installed mods to
+merge existing patches. Rebuild those exports after changing shared mods.
 
 ## Close gaps with Panel Builder
 
@@ -479,12 +483,12 @@ FIRST BUILD
 3. Drag to orbit. Scroll to zoom. In Sockets or Collision right-drag a marker in the view plane. Use the numeric fields for precise placement, then click Move socket or Update box. Dimensions are full extents in cm. The boxes are body collision only. Choose Stock to retain the original convex hulls. Driver and engine mounting points can be moved. The program retains the standard engine attachment rules and factory engine. It does not implement a custom engine whitelist.
 4. Tune adjusts wheelbase, track, height, drive layout, springs, damping, travel, brakes, steering, gear torque, gear speed thresholds and mass override. Mechanical changes may be superseded by game scripts or other mods. Check wheel clearance, seating, doors and panel fit in game.
 5. Build generates an independent class, vehicle tag, door items, meshes and materials. Keep the permanent VW ID unchanged when revising a project. Generate a fresh ID for a different vehicle. Save project records local source paths and settings. Keep the original mesh files and texture accessible.
-6. Export outside Paks. Close the game, back up saves, then copy the generated _P.pak to UnderTheSandREDUX/Content/Paks. On foot in an open area, press Ctrl plus the selected function key (F7 by default). The shortcut skips spawning if an instance of that class exists. No automatic world spawn or trader registration is added.
+6. Export outside Paks. Close the game, back up saves, then copy the generated _P.pak to UnderTheSandREDUX/Content/Paks. On foot in an open area, press N for a portable export or Ctrl plus the selected function key for a classic export (F7 by default). The shortcut skips spawning if an instance of that class exists. No automatic world spawn or trader registration is added.
 7. Test on a disposable save. Check startup, original vehicles, spawn, steering, lights, attachment and removal, driving and saving/reloading. Avoid removing a package referenced by an active save. Restore a pre-test save when uninstalling.
 
 PROFILES
-Installed mods is for this PC. It layers the spawn and windshield edits over recognized uncompressed v8 patch PAKs in numeric priority order. Keep the same mod stack. Each new Workshop export needs a different key and must be built after the prior exports are installed. To update a lower layer, move that package and later Workshop packages outside Paks and rebuild in order. Duplicate Workshop IDs and reserved Workshop keys are checked in this profile only. Other mods can bind the same key.
-Clean game builds directly from stock and exports at low priority. Use Installed mods with UTTAF so the vehicle shortcut and UTTAF grab collision work together. Replace the previous PAK when updating the same vehicle ID. Neither profile replaces any existing car class, but both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
+Installed mods is for this PC. It layers the spawn and windshield edits over recognized uncompressed v8 patch PAKs in numeric priority order. Keep the same mod stack. Each new Installed mods export needs a different key and must be built after the prior exports are installed. To update a lower layer, move that package and later Workshop packages outside Paks and rebuild in order. Duplicate Workshop IDs and reserved Workshop keys are checked in this profile only. Other mods can bind the same key.
+Clean game builds directly from stock and exports at low priority. Use Installed mods with UTTAF so the vehicle shortcut and UTTAF grab collision work together. Replace the previous PAK when updating the same vehicle ID. Clean game and Installed mods keep the original car classes. Both override BP_Hero, Vehicle_DemoBase and _ITEM_Windshield_parent. Independently built patches touching those Blueprints can conflict. Rebuild after changing the game or mods. UTTAF compatibility is based on the installed packages, not a guarantee of compatibility with future releases.
 
 IMPORT
 Use triangulated static models with baked transforms. Up to 100,000 triangles per part, preferably much fewer for interactive preview. OBJ supports negative indices and UVs. GLB 2.0 supports embedded dense triangle geometry and node transforms. Binary FBX uses the UV set linked to layer 0. Without that link, it prefers set 0, then the first available UV set. Keep paint on the primary layer and lightmaps on a secondary layer. Reopen older FBX projects and rebuild the PAK to update their mapping. No rigging, animations, sparse accessors or compressed GLB geometry. For unsupported groups, prepare separate parts in a modeling tool.

@@ -604,11 +604,19 @@ def compile_car(files,car,uid,groups,settings):
 def export(files,car,uid,groups,settings,dest,paks=PAKS):
     out=compile_car(files,car,uid,groups,settings)
     key=settings.get('key','F7')
-    used=merge(paks,uid,key,out,settings.get('active',False))
+    portable=settings.get('bookOnly',False)
+    if type(portable) is not bool or (portable and settings.get('active')):
+        raise ValueError('Select one export target. Vehicle Book exports do not merge installed mods.')
+    # Portable cars never carry a copy of the shared player, factory or glass logic.
+    # The UTTAF integration resolves their windshield by permanent vehicle ID.
+    used=[] if portable else merge(paks,uid,key,out,settings.get('active',False))
     manifest={k:v for k,v in settings.items() if k not in ('skin','hingeHistory','previousCollision')}
     if manifest.get('engineBay'):
         manifest['engineBay']={k:v for k,v in manifest['engineBay'].items() if k!='source'}
-    out['UnderTheSandREDUX/Content/VWManifest/'+uid+'/'+key+'.json']=json.dumps(dict(uid=uid,settings=manifest,mods=used)).encode()
+    if portable:
+        manifest.pop('key',None)
+        manifest['requires']='UTTAF 2.17.1 + Vehicle Book 0.4'
+    out[ROOT+'VWManifest/'+uid+'/'+('book' if portable else key)+'.json']=json.dumps(dict(uid=uid,settings=manifest,mods=used)).encode()
     register_workshop(out,uid,settings)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         path=Path(tmp)/'check.pak';path.write_bytes(make_patch_pak(out))
@@ -628,7 +636,15 @@ def export(files,car,uid,groups,settings,dest,paks=PAKS):
         needed=refs-f.keys()
         missing=needed-read_base_assets(paks/STOCK,{},optional_paths=needed).keys()
         if missing:raise ValueError('Missing vehicle references: '+str(missing))
-        assert ('/Game/_CARS/'+uid+'/CAR_'+uid).encode() in package(f,'BP_Hero')[1].exports
+        if portable:
+            allowed=tuple(ROOT+n for n in ('_CARS/'+uid+'/', '_ITEMS/Doors/'+uid+'/', 'VWManifest/'+uid+'/', 'VehicleBook/'))
+            unexpected=[k for k in f if not k.startswith(allowed)]
+            if unexpected:raise ValueError('Shared files in Vehicle Book export: '+str(unexpected[:3]))
+            for ext in ('.uasset','.uexp'):
+                if ROOT+'_CARS/'+uid+'/Meshes/SM_Car_'+uid+'_Windshield'+ext not in f:
+                    raise ValueError('Vehicle Book export is missing its windshield mesh')
+        else:
+            assert ('/Game/_CARS/'+uid+'/CAR_'+uid).encode() in package(f,'BP_Hero')[1].exports
         os.replace(path,dest)
     return used
 def boxes(p):
